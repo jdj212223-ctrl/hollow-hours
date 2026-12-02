@@ -30,6 +30,8 @@ pub enum Look {
     Green,
     /// Every Claude AI is corrupted.
     BloodRed,
+    /// 5.0: the power's out in the game: the room drops to a faint deep-red glow.
+    Blackout,
 }
 
 /// Where pairing is at (the Hue tab in Settings shows it).
@@ -88,6 +90,7 @@ fn colour(l: Look, phase: bool) -> (f32, f32, u8) {
     const GREEN: (f32, f32) = (0.17, 0.70);
     match l {
         Look::BloodRed => (0.70, 0.29, 254),
+        Look::Blackout => (0.70, 0.29, 1),
         Look::Green => (GREEN.0, GREEN.1, 200),
         Look::RedGreen => if phase { (RED.0, RED.1, 150) } else { (GREEN.0, GREEN.1, 150) },
         Look::Normal => (0.0, 0.0, 0),
@@ -394,7 +397,7 @@ fn run(rx: std::sync::mpsc::Receiver<Msg>, shared: Arc<Mutex<Shared>>) {
         if !(changed || pulse) { continue; }
         if pulse { phase = !phase; next_pulse = Instant::now() + Duration::from_secs(2); }
         let (x, y, bri) = colour(look, phase);
-        paint(&a, &base, &before, x, y, bri, if look == Look::BloodRed { 2 } else { 15 });
+        paint(&a, &base, &before, x, y, bri, match look { Look::BloodRed => 2, Look::Blackout => 20, _ => 15 });
     }
 }
 

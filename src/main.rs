@@ -10,6 +10,7 @@ mod ai;
 mod haptics;
 mod hue;
 mod rewrite;
+mod hunt;
 mod screens;
 mod meta;
 mod net;
@@ -1333,6 +1334,7 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
 }
 
 fn start_infection(g: &mut Game) {
+    hunt::reset();
     reset_world();
     g.after = false;
     g.infection = true;
@@ -2725,7 +2727,7 @@ async fn main() {
             let fam = g.chars.iter().filter(|c| c.claude);
             let (total, sick) = fam.fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
             let l = hue::look(matches!(g.screen, Screen::Play | Screen::Typing(_)), g.infection, g.inf, g.lost_control, total, sick);
-            let l = rewrite::hue_override().unwrap_or(l);
+            let l = rewrite::hue_override().or(hunt::hue()).unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }
         next_frame().await;
@@ -3068,6 +3070,8 @@ fn update(g: &mut Game, dt: f32) {
         }
     }
 
+    // 5.0: flankers pick where you're going, Watchers you look at freeze.
+    let frozen = hunt::before(g, dt);
     // Characters wander; a crazy one walks toward you.
     let chase_on = g.on(3);
     let crowds_on = g.on(4);
@@ -3120,6 +3124,7 @@ fn update(g: &mut Game, dt: f32) {
             if !solid(c.map, c.pos.x, c.pos.y + step.y) { c.pos.y += step.y; }
         }
     }
+    hunt::after(g, &frozen, dt);
     for name in sprinters {
         g.sfx.caption(&format!("[{name} breaks into a sprint]"));
         g.log.push(format!("{name} is SPRINTING at you!"));

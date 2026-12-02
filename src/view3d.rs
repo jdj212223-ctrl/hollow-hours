@@ -74,6 +74,9 @@ pub fn render(g: &Game, view: &RenderTarget) {
     set_camera(&cam);
     let m = g.map;
     let dark = if g.on(0) { map_dark(m) } else { 0.1 };
+    // 5.0 blackouts: everything past your beam goes black.
+    let out = super::hunt::blackout();
+    let dark = dark.max(out);
     let inside = indoors(m);
     // Every place has its own air (4.0): warm house, cold lab, sodium subway, red tower, deep blue beach.
     let sky = match map_name(m).as_str() {
@@ -96,7 +99,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
     clear_background(sky);
     let look = (cam.target - cam.position).normalize_or_zero();
     let beam = if gone { Color::new(1.0, 0.3, 0.25, 1.0) } else { mix3(Color::new(1.0, 0.9, 0.7, 1.0), Color::new(0.6, 1.0, 0.6, 1.0), if g.infection { g.inf } else { 0.0 }) };
-    let fog = Fog { eye: cam.position, dist: (17.0 - dark * 10.0 - g.fear * 3.0).max(4.5), col: sky, look, dark: dark.clamp(0.2, 1.0), beam };
+    let fog = Fog { eye: cam.position, dist: (17.0 - dark * 10.0 - g.fear * 3.0).max(4.5) * (1.0 - out * 0.35), col: if out > 0.0 { mix3(sky, BLACK, out) } else { sky }, look, dark: dark.clamp(0.2, 1.0), beam };
     let (floor, wall, drained) = (map_floor(m), map_wall(m), map_drained(m));
     let t = get_time() as f32;
     let me = vec2(cam.position.x, cam.position.z);
@@ -227,7 +230,8 @@ pub fn render(g: &Game, view: &RenderTarget) {
                 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'x' => furniture(&fog, c, center, x, y, t, m),
                 'L' => {
                     draw_cylinder(center, 0.03, 0.05, 1.3, None, fog.at(Color::new(0.25, 0.25, 0.27, 1.0), center));
-                    draw_sphere(center + vec3(0.0, 1.35, 0.0), 0.16, None, Color::new(1.0, 0.85, 0.5, 1.0));
+                    let on = 1.0 - out;
+                    draw_sphere(center + vec3(0.0, 1.35, 0.0), 0.16, None, Color::new(0.15 + 0.85 * on, 0.12 + 0.73 * on, 0.1 + 0.4 * on, 1.0));
                 }
                 'd' if g.on(2) => {
                     // A doll on the floor that turns its eyes toward you.
@@ -265,7 +269,8 @@ pub fn render(g: &Game, view: &RenderTarget) {
             let c = vec3(x as f32 + 0.5, 0.012, y as f32 + 0.5);
             if vec2(c.x, c.z).distance(me) > fog.dist + 2.0 { continue; }
             let h = (x * 31 + y * 17) as f32;
-            let flick = if calm { 1.0 } else { 0.85 + 0.15 * ((t * 7.0 + h).sin() * (t * 2.3 + h * 0.5).sin()).abs() };
+            let flick = if calm { 1.0 } else { 0.85 + 0.15 * ((t * 7.0 + h).sin() * (t * 2.3 + h * 0.5).sin()).abs() } * (1.0 - out);
+            if flick <= 0.01 { continue; }
             for (r, a) in [(2.6, 0.06), (1.7, 0.08), (0.9, 0.1)] {
                 draw_cylinder(c, r, r, 0.004, None, Color::new(1.0, 0.8, 0.45, a * flick));
             }
@@ -362,7 +367,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
         }
         // The Mimic's eyes give it away only for a blink now and then.
         let flicker = disguised && (t * 3.1 + base.x).sin() > 0.985;
-        let eye = if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
+        let eye = if super::hunt::watcher(k, c) && !disguised { if c.stun > 0.0 { GRAY } else { Color::new(0.92, 0.95, 1.0, 1.0) } } else if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
         let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
         eyes(head, 0.22, cam.position, eye, if chasing { 0.06 } else { 0.045 });
         // 5.0: infected eyes glow in the dark, and they drip.

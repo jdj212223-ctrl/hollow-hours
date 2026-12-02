@@ -219,35 +219,57 @@ pub fn screen(g: &mut Game) {
     ui::backdrop();
     ui::header("Settings", "");
     ui::text(crate::rewrite::ghost_note().unwrap_or(crate::rewrite::settings_sub()), 290.0, 84.0, 14.0, Color::new(1.0, 0.55, 0.45, 0.9));
-    if let Some(t) = ui::tabs(&TABS, g.settings_ui.tab, 124.0) { g.settings_ui.tab = t; g.settings_ui.row = 0; }
+    // 5.0 layout: the sections down the left, the chosen one's options on the right.
+    const SUBS: [&str; 6] = ["volume", "mic, AI voices, modes", "updates, deep meta", "your room's lights", "keys, mouse", "HH-Link, worlds"];
+    let (sx, sy, sw) = (ui::LEFT - 14.0, 132.0, 190.0);
+    ui::panel(sx - 6.0, sy - 8.0, sw + 12.0, TABS.len() as f32 * 50.0 + 12.0);
+    for (i, name) in TABS.iter().enumerate() {
+        let y = sy + i as f32 * 50.0;
+        let on = i == g.settings_ui.tab;
+        let (over, click) = ui::hit(sx, y, sw, 44.0);
+        if click { g.settings_ui.tab = i; g.settings_ui.row = 0; }
+        if on {
+            ui::rrect(sx, y, sw, 44.0, 10.0, Color::new(ui::warm().r, ui::warm().g, ui::warm().b, 0.9));
+            ui::text(name, sx + 16.0, y + 22.0, 19.0, Color::new(0.12, 0.06, 0.04, 1.0));
+            draw_text(SUBS[i], sx + 16.0, y + 38.0, 13.0, Color::new(0.2, 0.1, 0.06, 0.8));
+        } else {
+            if over { ui::rrect(sx, y, sw, 44.0, 10.0, Color::new(1.0, 1.0, 1.0, 0.06)); }
+            ui::text(name, sx + 16.0, y + 22.0, 19.0, ui::ink());
+            draw_text(SUBS[i], sx + 16.0, y + 38.0, 13.0, ui::dim());
+        }
+    }
     if g.settings_ui.tab == 5 && g.settings_ui.mc.is_none() { g.settings_ui.mc = Some((crate::mclink::installs(), crate::mclink::worlds())); }
     let list = rows(g.settings_ui.tab, &s, &g.settings_ui, &g.hue);
-    let row_h = if big { 40.0 } else { 34.0 };
-    let size = if big { 26.0 } else { 22.0 };
+    let row_h = if big { 40.0 } else { 36.0 };
+    let size = if big { 22.0 } else { 18.0 };
+    // The right column.
+    let (x0, cw) = (sx + sw + 24.0, VW - ui::LEFT + 14.0 - (sx + sw + 24.0));
+    let (lx, value_x) = (x0 + 16.0, x0 + cw - 230.0);
+    ui::text(&TABS[g.settings_ui.tab].to_uppercase(), x0 + 4.0, 146.0, 15.0, ui::accent());
     let mut desc = String::new();
     let mut clicked = false;
     // Controls have more rows: scroll so the chosen one stays on screen.
     let first = g.settings_ui.row.saturating_sub(8);
     for (i, r) in list.iter().enumerate().skip(first).take(9) {
-        let y = 200.0 + (i - first) as f32 * row_h;
+        let y = 186.0 + (i - first) as f32 * row_h;
         let on = i == g.settings_ui.row;
-        ui::row(ui::LEFT - 14.0, y - row_h + 10.0, VW - 2.0 * ui::LEFT + 28.0, row_h - 2.0, on);
-        let (over, click) = ui::hit(ui::LEFT - 14.0, y - row_h + 10.0, VW - 2.0 * ui::LEFT + 28.0, row_h - 2.0);
+        ui::row(x0, y - row_h + 12.0, cw, row_h - 2.0, on);
+        let (over, click) = ui::hit(x0, y - row_h + 12.0, cw, row_h - 2.0);
         if over && click { g.settings_ui.row = i; clicked = true; }
         let col = if on { WHITE } else { Color::new(0.82, 0.84, 0.9, 1.0) };
         match r {
             Row::Slider(label, v, _) => {
-                draw_text(label, 70.0, y, size, col);
-                ui::slider(crate::rewrite::ghost_slider(label, *v), 560.0, y, 240.0);
+                draw_text(label, lx, y, size, col);
+                ui::slider(crate::rewrite::ghost_slider(label, *v), value_x - 10.0, y, 160.0);
             }
             Row::Toggle(label, v, _, d) => {
-                draw_text(label, 70.0, y, size, col);
-                ui::switch(*v, 600.0, y);
+                draw_text(label, lx, y, size, col);
+                ui::switch(*v, value_x + 90.0, y);
                 if on { desc = d.to_string(); }
             }
             Row::Browser(b) => {
-                draw_text("Helix pages open in", 70.0, y, size, col);
-                draw_text(&format!("< {b} >"), 470.0, y, size, Color::new(0.85, 0.47, 0.32, 1.0));
+                draw_text("Helix pages open in", lx, y, size, col);
+                draw_text(&format!("< {b} >"), value_x - 40.0, y, size, Color::new(0.85, 0.47, 0.32, 1.0));
                 if on {
                     let n = platform::browsers().len();
                     desc = format!("When the game opens a page (the Helix Dynamics site, only with Outside the window allowed): your default browser, or one of the {n} browsers found on this computer. Left/Right to choose.");
@@ -256,29 +278,32 @@ pub fn screen(g: &mut Game) {
             Row::Info(t, d) => {
                 let hot = t.contains(">>");
                 let c = if hot { Color::new(1.0, 0.85, 0.3, 1.0) } else if t.contains("LINKED") { Color::new(0.5, 1.0, 0.6, 1.0) } else { col };
-                draw_text(t, 70.0, y, size, c);
+                draw_text(t, lx, y, size, c);
                 if on { desc = d.to_string(); }
             }
             Row::Text(t) => {
                 let waiting = g.settings_ui.tab == 4 && g.settings_ui.binding == Some(i);
-                draw_text(&if waiting { format!("{}   press the new key... (Esc cancels)", ACTIONS[i].0) } else { t.clone() }, 70.0, y, size, if waiting { YELLOW } else { col });
+                draw_text(&if waiting { format!("{}   press the new key... (Esc cancels)", ACTIONS[i].0) } else { t.clone() }, lx, y, size, if waiting { YELLOW } else { col });
             }
         }
+    }
+    if list.len() > 9 {
+        draw_text(&format!("{} / {}", g.settings_ui.row + 1, list.len()), x0 + cw - 60.0, 146.0, 14.0, ui::dim());
     }
     // The Hue tab: what the bridge said, wrapped, in its own box under the rows.
     if g.settings_ui.tab == 3 {
         let text = g.hue.info().1;
         let msg = if text.is_empty() { "Turn Hue lights on, or choose Find my Hue Bridge.".to_string() } else { text };
-        let lines = wrap(&msg, VW - 2.0 * ui::LEFT - 40.0, 18.0);
-        let y0 = 200.0 + list.len() as f32 * row_h - 4.0;
-        ui::panel(ui::LEFT, y0, VW - 2.0 * ui::LEFT, 16.0 + lines.len() as f32 * 23.0);
-        for (k, l) in lines.iter().enumerate() { draw_text(l, ui::LEFT + 18.0, y0 + 24.0 + k as f32 * 23.0, 18.0, Color::new(1.0, 0.85, 0.4, 1.0)); }
+        let lines = wrap(&msg, cw - 36.0, 16.0);
+        let y0 = 186.0 + list.len() as f32 * row_h - 10.0;
+        ui::panel(x0, y0, cw, 14.0 + lines.len() as f32 * 21.0);
+        for (k, l) in lines.iter().enumerate() { draw_text(l, x0 + 18.0, y0 + 22.0 + k as f32 * 21.0, 16.0, Color::new(1.0, 0.85, 0.4, 1.0)); }
     }
     if !desc.is_empty() {
-        let lines = wrap(&desc, VW - 2.0 * ui::LEFT - 40.0, 17.0);
-        let h = 18.0 + lines.len() as f32 * 21.0;
-        ui::panel(ui::LEFT, VH - 64.0 - h, VW - 2.0 * ui::LEFT, h);
-        for (k, l) in lines.iter().enumerate() { draw_text(l, ui::LEFT + 18.0, VH - 64.0 - h + 22.0 + k as f32 * 21.0, 17.0, soft); }
+        let lines = wrap(&desc, cw - 36.0, 15.0);
+        let h = 16.0 + lines.len() as f32 * 19.0;
+        ui::panel(x0, VH - 64.0 - h, cw, h);
+        for (k, l) in lines.iter().enumerate() { draw_text(l, x0 + 18.0, VH - 64.0 - h + 20.0 + k as f32 * 19.0, 15.0, soft); }
     }
     ui::status(&g.status.clone());
     if g.settings_ui.tab == 4 { ui::hints(&[("↑↓", "choose"), ("Enter", "rebind"), ("Tab", "next section"), ("Esc", "back")]); }

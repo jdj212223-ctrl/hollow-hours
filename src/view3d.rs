@@ -137,6 +137,26 @@ pub fn render(g: &Game, view: &RenderTarget) {
                 '#' => {
                     let k = 0.85 + 0.15 * (((x * 7 + y * 13) % 5) as f32 / 4.0);
                     draw_cube(center + vec3(0.0, WALL_H / 2.0, 0.0), vec3(1.0, WALL_H, 1.0), None, fog.at(mul(wall, k * 1.6), center + vec3(0.0, 1.0, 0.0)));
+                    // 5.0: a dark baseboard and a trim along the top, so rooms read as rooms.
+                    draw_cube(center + vec3(0.0, 0.07, 0.0), vec3(1.025, 0.14, 1.025), None, fog.at(mul(wall, 0.7), center));
+                    draw_cube(center + vec3(0.0, WALL_H - 0.04, 0.0), vec3(1.02, 0.08, 1.02), None, fog.at(mul(wall, 1.9), center + vec3(0.0, WALL_H, 0.0)));
+                    // Windows in the outside walls of indoor places: night, rain, and a green glow far away.
+                    let edge = x == 0 || y == 0 || x == MW - 1 || y == MH - 1;
+                    if inside && edge && (x * 3 + y * 5) % 6 == 0 {
+                        let inward = vec3(if x == 0 { 1.0 } else if x == MW - 1 { -1.0 } else { 0.0 }, 0.0, if y == 0 { 1.0 } else if y == MH - 1 { -1.0 } else { 0.0 });
+                        let along = vec3(inward.z.abs(), 0.0, inward.x.abs());
+                        let pane = center + inward * 0.51 + vec3(0.0, 1.0, 0.0);
+                        let size = along * 0.7 + vec3(0.0, 0.6, 0.0) + inward.abs() * 0.01;
+                        let glow = 0.1 + 0.06 * (t * 0.7 + x as f32).sin() + if g.infection { g.inf * 0.2 } else { 0.0 };
+                        draw_cube(pane, size, None, Color::new(0.02, 0.05 + glow * 0.4, 0.09, 1.0));
+                        for r in 0..5 {
+                            let off = (r as f32 / 5.0 - 0.4) * 0.6;
+                            let fall = 0.28 - ((t * 1.8 + r as f32 * 0.37 + x as f32) % 1.0) * 0.56;
+                            draw_cube(pane + along * off + vec3(0.0, fall, 0.0) + inward * 0.005, along * 0.008 + vec3(0.0, 0.07, 0.0) + inward.abs() * 0.005, None, Color::new(0.6, 0.7, 0.85, 0.35));
+                        }
+                        draw_cube(pane + inward * 0.01, along * 0.04 + vec3(0.0, 0.62, 0.0) + inward.abs() * 0.02, None, fog.at(mul(wall, 0.6), pane));
+                        draw_cube(pane + inward * 0.01, along * 0.74 + vec3(0.0, 0.04, 0.0) + inward.abs() * 0.02, None, fog.at(mul(wall, 0.6), pane));
+                    }
                 }
                 '~' => {
                     if !g.on(1) {
@@ -157,12 +177,29 @@ pub fn render(g: &Game, view: &RenderTarget) {
                     // A stairwell down has no floor (its steps go below).
                     if way != Some(super::passage::Kind::Stairs { up: false }) {
                         draw_plane(center, vec2(0.5, 0.5), None, fog.at(f, center));
+                        let hh = (x * 92821 + y * 68917) % 97;
+                        if !inside && hh < 9 && c != ',' {
+                            // Outside: puddles that catch the sky, and tufts of grass.
+                            draw_cylinder(center + vec3(0.1, 0.004, -0.1), 0.32, 0.32, 0.002, None, Color::new(0.25, 0.3, 0.42, 0.45));
+                        } else if !inside && hh < 22 {
+                            for b in 0..4 {
+                                let a = (hh + b * 23) as f32;
+                                draw_cube(center + vec3(a.sin() * 0.3, 0.05, a.cos() * 0.3), vec3(0.015, 0.1, 0.015), None, fog.at(Color::new(0.2, 0.4, 0.18, 1.0), center));
+                            }
+                        }
                     }
                 }
             }
             let stair_up = c.is_ascii_uppercase() && super::passage::tile_kind(m, x as i32, y as i32) == Some(super::passage::Kind::Stairs { up: true });
             if inside && c != '#' && !stair_up {
                 draw_plane(center + vec3(0.0, WALL_H, 0.0), vec2(0.5, 0.5), None, fog.at(mul(wall, 0.55), center + vec3(0.0, WALL_H, 0.0)));
+                // A ceiling light every few tiles: a soft panel and a little pool under it (out in a blackout).
+                if x % 5 == 2 && y % 4 == 2 {
+                    let on = (1.0 - out) * (0.8 + 0.2 * (t * 3.0 + x as f32 * 1.7).sin().abs());
+                    let lc = if super::tube::robot() { Color::new(0.5, 0.9, 1.0, 1.0) } else { Color::new(1.0, 0.92, 0.75, 1.0) };
+                    draw_cube(center + vec3(0.0, WALL_H - 0.02, 0.0), vec3(0.4, 0.03, 0.4), None, Color::new(0.2 + lc.r * 0.7 * on, 0.2 + lc.g * 0.7 * on, 0.2 + lc.b * 0.7 * on, 1.0));
+                    if on > 0.05 { draw_cylinder(center + vec3(0.0, 0.01, 0.0), 1.1, 1.1, 0.003, None, Color::new(lc.r, lc.g, lc.b, 0.05 * on)); }
+                }
             }
             match c {
                 'b' => {

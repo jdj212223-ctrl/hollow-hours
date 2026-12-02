@@ -10,6 +10,7 @@ mod ai;
 mod haptics;
 mod hue;
 mod rewrite;
+mod tube;
 mod hunt;
 mod screens;
 mod meta;
@@ -887,6 +888,7 @@ impl Game {
     }
 
     fn system_prompt(&self, c: &Character) -> String {
+        if let Some(p) = tube::prompt(self, c) { return p; }
         let mut s = format!(
             "You are {}, a character in a small cozy-but-creepy game called Hollow Hours. Personality: {}. \
              You are an AI and you know it. You are in \"{}\". It is {} at night. Reply in 1-3 short sentences, \
@@ -1198,9 +1200,11 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
             let name = a["name"].as_str().unwrap_or("");
             let text: String = a["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(120).collect();
             let Some(i) = g.chars.iter().position(|c| c.map == g.map && c.name.eq_ignore_ascii_case(name)) else { return Some(json!({"error": "nobody by that name on this map"})) };
-            if g.chars[i].pos.distance(g.pos) > 3.0 * T { return Some(json!({"error": "walk closer first (within 3 tiles)"})); }
+            let through_glass = tube::inside() && g.chars[i].name == tube::OPUS;
+            if g.chars[i].pos.distance(g.pos) > 3.0 * T && !through_glass { return Some(json!({"error": "walk closer first (within 3 tiles)"})); }
             if text.is_empty() { return Some(json!({"error": "say something"})); }
-            g.say(i, Some(text), "Hmm?");
+            g.say(i, Some(text.clone()), "Hmm?");
+            tube::typed(g, &text);
             json!({"ok": true, "note": "they're thinking: read their answer in state (characters[].saying) in a few seconds"})
         }
         "panic" => { g.panic(); g.ai = None; json!({"ok": true, "note": "everything stopped"}) }
@@ -1335,6 +1339,7 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
 
 fn start_infection(g: &mut Game) {
     hunt::reset();
+    tube::reset();
     reset_world();
     g.after = false;
     g.infection = true;
@@ -2655,9 +2660,11 @@ async fn main() {
             }
             // 5.0: the fake crash holds the whole game.
             Screen::Play | Screen::Typing(_) if rewrite::crashing() => rewrite::draw_crash(&mut g, dt),
+            // The conversion: 10 seconds of black (the game keeps time, nothing else is drawn).
+            Screen::Play | Screen::Typing(_) if tube::blacked() => { tube::update(&mut g, dt); tube::draw_black(); }
             Screen::Play | Screen::Typing(_) => {
                 // What the screen was at the start of this frame: Esc that just closed the chat doesn't also pause.
-                let was_playing = g.screen == Screen::Play && g.note.is_none();
+                let was_playing = g.screen == Screen::Play && g.note.is_none() && !tube::inside();
                 update(&mut g, dt);
                 if g.screen == Screen::Play && pressed(KeyCode::Tab) { g.view3d = !g.view3d; }
                 // Looking around with the mouse: click to capture it, Esc lets go.
@@ -2686,6 +2693,7 @@ async fn main() {
                     set_camera(&cam);
                 }
                 draw_world(&g, &light, &view);
+                tube::draw(&g);
                 rewrite::draw_prompt(&mut g);
                 mclink::ask(&mut g);
                 if let Screen::Typing(i) = g.screen {
@@ -2729,7 +2737,7 @@ async fn main() {
             let fam = g.chars.iter().filter(|c| c.claude);
             let (total, sick) = fam.fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
             let l = hue::look(matches!(g.screen, Screen::Play | Screen::Typing(_)), g.infection, g.inf, g.lost_control, total, sick);
-            let l = rewrite::hue_override().or(hunt::hue()).unwrap_or(l);
+            let l = rewrite::hue_override().or(tube::hue()).or(hunt::hue()).unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }
         next_frame().await;
@@ -2820,6 +2828,7 @@ fn typing(g: &mut Game, i: usize) {
     if pressed(KeyCode::Enter) {
         let text = std::mem::take(&mut g.input);
         g.screen = Screen::Play;
+        tube::typed(g, &text);
         if !text.trim().is_empty() {
             let fallback = if g.chars[i].crazy > 0.0 { "Stay. Just stay here with me. Forever is not that long." } else { "Hmm. Say that again? I was thinking." };
             g.say(i, Some(text), fallback);
@@ -2838,6 +2847,7 @@ fn update(g: &mut Game, dt: f32) {
     if g.screen == Screen::Play && mclink::asking() { return; }
     pymod::update(g, dt);
     rewrite::tick(g, dt);
+    tube::update(g, dt);
     g.clock += dt;
     // Answers from the AIs.
     while let Ok(r) = g.brains.rx.try_recv() {
@@ -2903,7 +2913,7 @@ fn update(g: &mut Game, dt: f32) {
     g.noise = (g.noise - dt * 1.5).max(0.0);
     g.ai_t += dt;
     // Voice: hold V to talk out loud (nearby players hear you), hold R for the radio (everyone hears you).
-    if g.screen == Screen::Play {
+    if g.screen == Screen::Play && !tube::inside() {
         let want = if down(KeyCode::R) { Some(true) } else if down(KeyCode::V) { Some(false) } else { None };
         if g.net.is_none() {
             if want.is_some() && !g.voice_hint {
@@ -2920,7 +2930,7 @@ fn update(g: &mut Game, dt: f32) {
             g.voice.set_talking(want);
             if let Some(e) = g.voice.error.take() { g.log.push(format!("Voice chat: {e}")); }
         }
-    } else if g.voice.talking.is_some() {
+    } else if g.voice.talking.is_some() && !tube::inside() {
         g.voice.set_talking(None);
     }
     if g.screen == Screen::Play { passage::update(g, dt); } else { g.pass = None; }
@@ -3014,6 +3024,10 @@ fn update(g: &mut Game, dt: f32) {
         // The stove: E fries one raw food (if you have some and the pan is free).
         if g.resting {
             if pressed(KeyCode::E) && g.rest_t > 0.4 { wake_up(g, "You get up."); }
+        } else if pressed(KeyCode::E) && tube::inside() {
+            tube::chat(g);
+        } else if pressed(KeyCode::E) && tube::can_use(g) {
+            tube::use_it(g);
         } else if pressed(KeyCode::E) && g.infection && disguise::robot_to_pay(g).is_some() {
             disguise::pay_robot(g);
         } else if pressed(KeyCode::E) && nearest(g, 2.2).is_none() && near_tile(g, 'y') {
@@ -3398,9 +3412,9 @@ mod tests {
         assert_eq!(door('N', 11).map(|d| d.0), Some(3), "the Town's south side leads to the Marketplace");
         assert_eq!(door('M', 3).map(|d| d.0), Some(11), "and back to the Town");
         // The new places: house <-> park <-> subway, Marketplace <-> Helix Lab, and every arrival is on open floor.
-        assert_eq!(maps_len(), 12);
+        assert_eq!(maps_len(), 13);
         story::set_tower(true);
-        for (letter, from, to) in [('Z', 5, 10), ('Z', 10, 5), ('T', 7, 9), ('T', 9, 7), ('P', 0, 4), ('H', 4, 0), ('U', 4, 6), ('U', 6, 4), ('X', 3, 5), ('X', 5, 3), ('S', 0, 7), ('S', 7, 0), ('K', 0, 8), ('K', 8, 0)] {
+        for (letter, from, to) in [('Z', 5, 10), ('Z', 10, 5), ('T', 7, 9), ('T', 9, 7), ('P', 0, 4), ('H', 4, 0), ('U', 4, 6), ('U', 6, 4), ('X', 3, 5), ('X', 5, 3), ('S', 0, 7), ('S', 7, 0), ('K', 0, 8), ('K', 8, 0), ('D', 5, 12), ('D', 12, 5)] {
             let (m, at) = door(letter, from).unwrap_or_else(|| panic!("door {letter} on map {from}"));
             assert_eq!(m, to, "door {letter} from {} goes to {}", map_name(from), map_name(to));
             assert!(!solid(m, at.x * T, at.y * T) && door(tile(m, at.x as i32, at.y as i32), m).is_none(), "arrive on open floor in {}", map_name(m));

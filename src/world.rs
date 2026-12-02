@@ -16,7 +16,7 @@ pub(crate) struct Map {
 }
 
 /// The three built-in maps. Mods can add to them or replace them (see MapData).
-pub(crate) const BUILTIN: [Map; 12] = [
+pub(crate) const BUILTIN: [Map; 13] = [
     Map {
         name: "The cozy house",
         rows: [
@@ -167,7 +167,7 @@ pub(crate) const BUILTIN: [Map; 12] = [
             "#..kk.......x............kk..#",
             "#...p....................p...#",
             "#.t....i.i.........i.i.....t.#",
-            "##############################",
+            "##############D###############",
         ],
         dark: 0.5,
         liminal: 0.85,
@@ -329,6 +329,32 @@ pub(crate) const BUILTIN: [Map; 12] = [
         liminal: 0.6,
         floor: Color::new(0.17, 0.17, 0.19, 1.0),
     },
+    Map {
+        name: "The Helix Lab: sublevel",
+        rows: [
+            "##############D###############",
+            "#....iii..............iii....#",
+            "#........L..........L........#",
+            "#.l........................l.#",
+            "#...........tt..tt...........#",
+            "#.l........................l.#",
+            "#.......q............q.......#",
+            "#.l........................l.#",
+            "#...........++..++...........#",
+            "#.l........................l.#",
+            "#..........L......L..........#",
+            "#.l.....q............q.....l.#",
+            "#.............x..............#",
+            "#.l........................l.#",
+            "#.....l...l........l...l.....#",
+            "#........................x...#",
+            "#...x........................#",
+            "##############################",
+        ],
+        dark: 0.62,
+        liminal: 0.9,
+        floor: Color::new(0.2, 0.24, 0.25, 1.0),
+    },
 ];
 
 /// A map as the game uses it: the built-in ones, or one from a .hh mod.
@@ -347,19 +373,20 @@ pub(crate) struct MapData {
 }
 
 pub(crate) fn builtin_maps() -> Vec<MapData> {
-    let doors: [Vec<(char, usize, Vec2)>; 12] = [
+    let doors: [Vec<(char, usize, Vec2)>; 13] = [
         vec![('B', 1, vec2(1.5, 9.5)), ('P', 4, vec2(27.5, 8.5)), ('S', 7, vec2(11.5, 15.5)), ('K', 8, vec2(26.5, 15.5))],
         vec![('A', 0, vec2(28.5, 13.5)), ('C', 2, vec2(1.5, 8.5)), ('M', 11, vec2(14.5, 1.5))],
         vec![('B', 1, vec2(28.5, 14.5))],
         vec![('M', 11, vec2(14.5, 15.5)), ('X', 5, vec2(1.5, 8.5))],
         vec![('H', 0, vec2(1.5, 10.5)), ('U', 6, vec2(14.5, 1.5))],
-        vec![('X', 3, vec2(27.5, 8.5)), ('Z', 10, vec2(14.5, 15.5))],
+        vec![('X', 3, vec2(27.5, 8.5)), ('Z', 10, vec2(14.5, 15.5)), ('D', 12, vec2(14.5, 1.5))],
         vec![('U', 4, vec2(14.5, 15.5))],
         vec![('S', 0, vec2(11.5, 15.5)), ('T', 9, vec2(3.5, 15.5))],
         vec![('K', 0, vec2(27.5, 15.5))],
         vec![('T', 7, vec2(26.5, 1.5))],
         vec![('Z', 5, vec2(7.5, 1.5))],
         vec![('M', 1, vec2(14.5, 15.5)), ('N', 3, vec2(14.5, 1.5))],
+        vec![('D', 5, vec2(14.5, 15.5))],
     ];
     BUILTIN.iter().zip(doors).enumerate().map(|(i, (m, d))| MapData {
         name: m.name.into(), rows: m.rows.iter().map(|r| r.as_bytes().to_vec()).collect(), dark: m.dark, liminal: m.liminal,
@@ -418,7 +445,7 @@ pub(crate) fn solid(m: usize, x: f32, y: f32) -> bool {
 /// (r rug / path and x debris are floor.)
 pub(crate) fn blocks(c: char) -> bool {
     matches!(c, '#' | 'b' | '~' | 'm' | 's' | '*' | 'n' | 't' | 'o' | '=' | 'y' | 'g' | 'w' | 'a'
-        | 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z')
+        | 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'l' | '+')
 }
 
 /// Door letter → (map, where you arrive)

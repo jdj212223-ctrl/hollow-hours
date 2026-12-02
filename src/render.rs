@@ -151,6 +151,8 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
                     'y' => Color::new(0.88, 0.88, 0.92, 1.0),         // your bed
                     'g' => Color::new(0.35, 0.38, 0.3, 1.0),          // the generator
                     'w' => Color::new(0.3, 0.45, 0.7, 1.0),           // Kigo's lookout window
+                    'l' => Color::new(0.3, 0.85, 0.7, 1.0),           // a conversion tube
+                    '+' => Color::new(0.85, 0.9, 0.92, 1.0),          // the perma-cure bench
                     '~' if !g.on(1) => Color::new(0.6, 0.62, 0.6, 1.0), // Water phobia off: no water at all (calm tiles)
                     '~' if drained => Color::new(0.55, 0.78, 0.8, 1.0), // the drained pool
                     '~' => Color::new(0.05, 0.12 + 0.03 * (get_time() as f32 + x as f32 * 0.3).sin(), 0.25, 1.0),
@@ -329,7 +331,8 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     for c in g.chars.iter().filter(|c| c.map == g.map && c.bubble_t > 0.0) {
         if let Some(p) = at(c.pos, 1.3) { bubble(&c.bubble, &c.via, p.x, p.y); }
     }
-    let prompt = if let (true, Some(i)) = (g.infection, disguise::robot_to_pay(g)) { Some(format!("E: pay {} H$ {}{}", g.chars[i].name, disguise::PAY, if g.disguise_t > 0.0 && !g.intel_from.contains(&g.chars[i].name) { " (receipt = intel)" } else { "" })) }
+    let prompt = if let Some(h) = tube::hint(g) { if h.is_empty() { None } else { Some(h) } }
+        else if let (true, Some(i)) = (g.infection, disguise::robot_to_pay(g)) { Some(format!("E: pay {} H$ {}{}", g.chars[i].name, disguise::PAY, if g.disguise_t > 0.0 && !g.intel_from.contains(&g.chars[i].name) { " (receipt = intel)" } else { "" })) }
         else if story::can_face(g) { Some("E: face ASTRA".to_string()) }
         else if disguise::lab_ready(g) { Some("E: synthesize the ASTRA Cure (stay 15 s)".to_string()) }
         else if near_tile(g, 'Z') && !story::tower_open() && map_name(g.map) == "The Helix Lab" { Some(if g.story.is_some() { "Helix Tower: SEALED. (The Conductor in the Subway has the pass.)" } else { "Helix Tower: SEALED. (It opens once the ASTRA Cure is made.)" }.to_string()) }
@@ -438,9 +441,15 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     for k in 0..6 { draw_rectangle(-margin(), y0 + 2.0 + k as f32 * 2.0, vw(), 2.0, Color::new(accent.r, accent.g, accent.b, 0.09 - k as f32 * 0.015)); }
     if !g.infection { meter(14.0, y0 + 24.0, "Fear", g.fear, Color::new(0.9, 0.2, 0.2, 1.0), 0.0); }
     if g.infection {
-        meter(14.0, y0 + 24.0, "Infection", g.inf, Color::new(0.35, 0.95, 0.3, 1.0), if g.inf > 0.5 { g.inf * 2.0 } else { 0.0 });
-        meter(14.0, y0 + 48.0, "Food", g.food, Color::new(0.9, 0.55, 0.2, 1.0), 0.0);
-        meter(14.0, y0 + 72.0, "Water", g.water, Color::new(0.3, 0.6, 1.0, 1.0), 0.0);
+        meter(14.0, y0 + 24.0, if tube::robot() { "Corruption" } else { "Infection" }, g.inf, Color::new(0.35, 0.95, 0.3, 1.0), if g.inf > 0.5 { g.inf * 2.0 } else { 0.0 });
+        if tube::robot() {
+            // An AI body: nothing to eat or drink.
+            draw_text("AI BODY", 14.0, y0 + 52.0, 15.0, Color::new(0.4, 0.9, 1.0, 1.0));
+            draw_text(if tube::perma() { "no food, no water, immune" } else { "no food, no water" }, 14.0, y0 + 72.0, 14.0, Color::new(0.4, 0.9, 1.0, 0.7));
+        } else {
+            meter(14.0, y0 + 48.0, "Food", g.food, Color::new(0.9, 0.55, 0.2, 1.0), 0.0);
+            meter(14.0, y0 + 72.0, "Water", g.water, Color::new(0.3, 0.6, 1.0, 1.0), 0.0);
+        }
     } else {
         meter(14.0, y0 + 48.0, "Discomfort", g.discomfort, Color::new(0.75, 0.3, 0.75, 1.0), g.discomfort * 3.0);
         meter(14.0, y0 + 72.0, "Liminality", g.liminality, Color::new(0.55, 0.7, 0.85, 1.0), 0.0);
@@ -468,7 +477,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         let (w, h) = (140.0, 30.0);
         let (x, y) = (right, y0 + 10.0);
         draw_rectangle(x, y, w, h, Color::new(0.0, 0.0, 0.0, 0.35));
-        let stress = (g.fear + if g.infection { g.inf } else { g.discomfort }).clamp(0.0, 1.5);
+        let stress = if tube::robot() { 0.0 } else { (g.fear + if g.infection { g.inf } else { g.discomfort }).clamp(0.0, 1.5) };
         let bpm = 62.0 + stress * 80.0;
         let col = if g.infection && g.inf > 0.5 { Color::new(0.4, 1.0, 0.4, 1.0) } else if stress > 0.8 { Color::new(1.0, 0.35, 0.3, 1.0) } else { Color::new(0.4, 0.9, 1.0, 1.0) };
         let t = get_time() as f32;
@@ -476,14 +485,15 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         for i in 0..70 {
             let fx = i as f32 / 69.0;
             let phase = (t * bpm / 60.0 - fx * 2.2).rem_euclid(1.0);
-            let beat = if g.lost_control { 0.0 } else if phase < 0.04 { -0.9 } else if phase < 0.08 { 0.7 } else if phase < 0.11 { -0.3 } else { 0.0 };
+            let beat = if g.lost_control || tube::robot() { 0.0 } else if phase < 0.04 { -0.9 } else if phase < 0.08 { 0.7 } else if phase < 0.11 { -0.3 } else { 0.0 };
             let noise = if g.infection { (g.inf * 0.25) * ((fx * 90.0 + t * 30.0).sin()) } else { 0.0 };
             let p = vec2(x + fx * w, y + h / 2.0 + (beat + noise) * h * 0.45);
             if let Some(q) = last { draw_line(q.x, q.y, p.x, p.y, 1.5, col); }
             last = Some(p);
         }
-        draw_text(&if g.lost_control { "---".to_string() } else { format!("{}", bpm as i32) }, x + w + 8.0, y + 21.0, 18.0, col);
-        draw_text("BPM", x + w + 8.0, y + 33.0, 11.0, Color::new(col.r, col.g, col.b, 0.6));
+        let (num, unit) = if tube::robot() { ("--".to_string(), "NO HEART") } else if g.lost_control { ("---".to_string(), "BPM") } else { (format!("{}", bpm as i32), "BPM") };
+        draw_text(&num, x + w + 8.0, y + 21.0, 18.0, col);
+        draw_text(unit, x + w + 8.0, y + 33.0, 11.0, Color::new(col.r, col.g, col.b, 0.6));
     }
     if g.infection {
         let infected = g.chars.iter().filter(|c| c.infected).count();

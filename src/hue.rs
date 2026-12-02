@@ -32,6 +32,8 @@ pub enum Look {
     BloodRed,
     /// 5.0: the power's out in the game: the room drops to a faint deep-red glow.
     Blackout,
+    /// You just woke up as an AI: a cold cyan.
+    Robot,
 }
 
 /// Where pairing is at (the Hue tab in Settings shows it).
@@ -91,6 +93,7 @@ fn colour(l: Look) -> (f32, f32, u8) {
     match l {
         Look::BloodRed => (0.70, 0.29, 254),
         Look::Blackout => (0.70, 0.29, 1),
+        Look::Robot => (0.16, 0.33, 200),
         Look::Green => (GREEN.0, GREEN.1, 254),
         Look::KindaGreen(k) => {
             // From a pale, washed-out green (1) to almost full green (4).

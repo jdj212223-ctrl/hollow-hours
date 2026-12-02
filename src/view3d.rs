@@ -81,6 +81,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
     // Every place has its own air (4.0): warm house, cold lab, sodium subway, red tower, deep blue beach.
     let sky = match map_name(m).as_str() {
         "The Helix Lab" => Color::new(0.01, 0.035, 0.03, 1.0),
+        super::tube::SUBLEVEL => Color::new(0.005, 0.03, 0.035, 1.0),
         "The Subway" => Color::new(0.04, 0.025, 0.008, 1.0),
         super::story::TOWER_MAP => Color::new(0.045, 0.006, 0.012, 1.0),
         "The Marketplace" => Color::new(0.02, 0.03, 0.03, 1.0),
@@ -227,6 +228,19 @@ pub fn render(g: &Game, view: &RenderTarget) {
                     draw_sphere(center + vec3(0.0, WALL_H * 0.75, 0.52), 0.07, None, Color::new(1.0, 0.15 + 0.1 * (t * 3.0).sin(), 0.12, 1.0));
                 }
                 's' => stove(&fog, center, t, g.fry_t > 0.0),
+                'l' => tube(&fog, center, t, x, y, super::tube::robot()),
+                '+' => {
+                    // The perma-cure bench: a white steel table, a rack of syringes glowing with something clean.
+                    draw_cube(center + vec3(0.0, 0.42, 0.0), vec3(0.98, 0.84, 0.7), None, fog.at(Color::new(0.82, 0.85, 0.88, 1.0), center));
+                    draw_cube(center + vec3(0.0, 0.86, 0.0), vec3(1.0, 0.04, 0.74), None, fog.at(Color::new(0.92, 0.94, 0.96, 1.0), center));
+                    for k in 0..3 {
+                        let p = center + vec3(-0.25 + k as f32 * 0.25, 0.93, 0.05);
+                        draw_cylinder(p, 0.03, 0.03, 0.16, None, Color::new(0.85, 0.9, 0.95, 0.8));
+                        draw_cylinder(p + vec3(0.0, 0.02, 0.0), 0.022, 0.022, 0.09, None, Color::new(0.3, 0.9 + 0.1 * (t * 2.0 + k as f32).sin(), 1.0, 1.0));
+                        draw_cylinder(p + vec3(0.0, 0.16, 0.0), 0.004, 0.004, 0.08, None, Color::new(0.8, 0.8, 0.82, 1.0));
+                    }
+                    draw_cylinder(center + vec3(0.0, 0.01, 0.0), 0.7, 0.7, 0.003, None, Color::new(0.3, 0.9, 1.0, 0.08 + 0.04 * (t * 1.5).sin()));
+                }
                 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'x' => furniture(&fog, c, center, x, y, t, m),
                 'L' => {
                     draw_cylinder(center, 0.03, 0.05, 1.3, None, fog.at(Color::new(0.25, 0.25, 0.27, 1.0), center));
@@ -538,6 +552,32 @@ fn eyes(head: Vec3, r: f32, cam: Vec3, color: Color, size: f32) {
     for s in [-1.0, 1.0] {
         draw_sphere(head + to * (r * 0.9) + side * (r * 0.38 * s) + vec3(0.0, r * 0.15, 0.0), size, None, color);
     }
+}
+
+/// A conversion tube: a tall glass cylinder on a steel base, full of glowing liquid with bubbles going up. Some
+/// have someone floating in them (a dark, still shape), which is the point of the place.
+fn tube(fog: &Fog, c: Vec3, t: f32, x: usize, y: usize, you_did_it: bool) {
+    let steel = Color::new(0.35, 0.37, 0.4, 1.0);
+    draw_cylinder(c, 0.46, 0.48, 0.18, None, fog.at(steel, c));
+    draw_cylinder(c + vec3(0.0, WALL_H - 0.12, 0.0), 0.46, 0.46, 0.12, None, fog.at(steel, c));
+    let h = (x * 31 + y * 17) as f32;
+    let liquid = Color::new(0.25, 0.95, 0.75, 0.22 + 0.04 * (t * 1.2 + h).sin());
+    draw_cylinder(c + vec3(0.0, 0.18, 0.0), 0.4, 0.4, (WALL_H - 0.3) * 0.92, None, liquid);
+    // Someone inside: in one tube in three (and never the one you came out of... they're all empty for you after).
+    if (x + y) % 3 == 0 && !you_did_it {
+        let bob = 0.03 * (t * 0.6 + h).sin();
+        let body = Color::new(0.12, 0.2, 0.2, 0.85);
+        draw_cube(c + vec3(0.0, 0.75 + bob, 0.0), vec3(0.22, 0.6, 0.16), None, body);
+        draw_sphere(c + vec3(0.0, 1.2 + bob, 0.0), 0.12, None, body);
+    }
+    for k in 0..6 {
+        let rise = ((t * (0.3 + k as f32 * 0.07) + h + k as f32 * 0.31) % 1.0) * (WALL_H - 0.4);
+        let a = h + k as f32 * 1.7;
+        draw_sphere(c + vec3(a.cos() * 0.22, 0.25 + rise, a.sin() * 0.22), 0.025, None, Color::new(0.8, 1.0, 0.95, 0.5));
+    }
+    draw_cylinder(c + vec3(0.0, 0.18, 0.0), 0.43, 0.43, WALL_H - 0.3, None, Color::new(0.8, 1.0, 0.95, 0.07));
+    // A light at the foot of each tube.
+    draw_cylinder(c + vec3(0.0, 0.012, 0.0), 0.9, 0.9, 0.003, None, Color::new(0.3, 1.0, 0.8, 0.07));
 }
 
 /// The stove: a dark cooker with four burners; glowing, with a pan and steam, while something's frying.

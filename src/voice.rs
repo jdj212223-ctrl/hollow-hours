@@ -181,6 +181,17 @@ impl Voice {
         if t.is_none() { if let Ok(mut b) = self.captured.lock() { b.clear(); } }
     }
 
+    /// How loud the microphone is right now (0..1, the loudest bit since last time). Used by the conversion tube
+    /// to hear that you said something; it drops what it measured, nothing is kept.
+    pub fn mic_level(&mut self) -> f32 {
+        let Ok(mut b) = self.captured.lock() else { return 0.0 };
+        let n = b.len();
+        if n == 0 { return 0.0; }
+        let rms = (b.iter().map(|s| s * s).sum::<f32>() / n as f32).sqrt();
+        b.clear();
+        rms
+    }
+
     /// What's been recorded since last time, ready to send ({"t": "vc", "r": radio, "d": base64}), every ~100 ms.
     pub fn take_packet(&mut self) -> Option<serde_json::Value> {
         let radio = self.talking?;

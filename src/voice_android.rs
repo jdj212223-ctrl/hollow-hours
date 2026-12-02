@@ -18,6 +18,7 @@ impl Voice {
         self.talking = None;
     }
     pub fn take_packet(&mut self) -> Option<serde_json::Value> { None }
+    pub fn mic_level(&mut self) -> f32 { 0.0 }
     pub fn hear(&mut self, from: &str, _data: &str, radio: bool, _gain: f32, now: f64) {
         self.heard.insert(from.to_string(), (now, radio));
     }

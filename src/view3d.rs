@@ -43,13 +43,28 @@ fn indoors(m: usize) -> bool {
 }
 
 /// Things far away fade into the dark (how far you can see depends on the map's darkness and your fear).
-struct Fog { eye: Vec3, dist: f32, col: Color }
+/// 5.0: and your flashlight. Where you look is lit (a warm cone that reaches further than the fog), everything
+/// outside it sinks into the dark. The darker the place, the more the beam matters.
+struct Fog { eye: Vec3, dist: f32, col: Color, look: Vec3, dark: f32, beam: Color }
 impl Fog {
     fn at(&self, c: Color, p: Vec3) -> Color {
-        let k = (p.distance(self.eye) / self.dist).clamp(0.0, 1.0).powf(1.3);
+        let to = p - self.eye;
+        let d = to.length();
+        let cosa = if d > 0.01 { to.dot(self.look) / d } else { 1.0 };
+        let cone = ((cosa - 0.80) / 0.16).clamp(0.0, 1.0);
+        let cone = cone * cone * (3.0 - 2.0 * cone);
+        let reach = (1.0 - d / (self.dist * 1.6)).clamp(0.0, 1.0);
+        let lit = cone * reach;
+        // Out of the beam: darker (more so in dark places). In it: warmer, brighter.
+        let shade = 1.0 - self.dark * 0.72 * (1.0 - lit) + lit * 0.4;
+        let c = Color::new(c.r * shade + self.beam.r * lit * 0.08, c.g * shade + self.beam.g * lit * 0.08, c.b * shade + self.beam.b * lit * 0.08, c.a);
+        // The fog lifts a little inside the beam.
+        let k = (d / (self.dist * (1.0 + lit * 0.5))).clamp(0.0, 1.0).powf(1.3);
         Color::new(c.r + (self.col.r - c.r) * k, c.g + (self.col.g - c.g) * k, c.b + (self.col.b - c.b) * k, c.a)
     }
 }
+
+fn mix3(a: Color, b: Color, k: f32) -> Color { Color::new(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k, a.a) }
 
 fn mul(c: Color, k: f32) -> Color { Color::new(c.r * k, c.g * k, c.b * k, c.a) }
 
@@ -73,8 +88,15 @@ pub fn render(g: &Game, view: &RenderTarget) {
         _ if inside => Color::new(0.01, 0.01, 0.015, 1.0),
         _ => Color::new(0.02, 0.03, 0.07, 1.0),
     };
+    // 5.0: the air itself gets sick with you: green as your infection grows, blood red once every Claude is gone.
+    let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
+    let gone = g.infection && total > 0 && sick == total;
+    let sky = mix3(sky, Color::new(0.02, 0.09, 0.03, 1.0), if g.infection { g.inf * 0.8 } else { 0.0 });
+    let sky = if gone { mix3(sky, Color::new(0.12, 0.0, 0.01, 1.0), 0.8) } else { sky };
     clear_background(sky);
-    let fog = Fog { eye: cam.position, dist: (17.0 - dark * 10.0 - g.fear * 3.0).max(4.5), col: sky };
+    let look = (cam.target - cam.position).normalize_or_zero();
+    let beam = if gone { Color::new(1.0, 0.3, 0.25, 1.0) } else { mix3(Color::new(1.0, 0.9, 0.7, 1.0), Color::new(0.6, 1.0, 0.6, 1.0), if g.infection { g.inf } else { 0.0 }) };
+    let fog = Fog { eye: cam.position, dist: (17.0 - dark * 10.0 - g.fear * 3.0).max(4.5), col: sky, look, dark: dark.clamp(0.2, 1.0), beam };
     let (floor, wall, drained) = (map_floor(m), map_wall(m), map_drained(m));
     let t = get_time() as f32;
     let me = vec2(cam.position.x, cam.position.z);
@@ -308,8 +330,17 @@ pub fn render(g: &Game, view: &RenderTarget) {
         for (s, sgn) in [(-0.09, 1.0), (0.09, -1.0)] {
             let hip = base + side * s * grow;
             draw_cube(hip + fwd * swing * sgn + vec3(0.0, 0.17 * grow, 0.0), vec3(0.09, 0.34 * grow, 0.09), None, fog.at(limb, hip));
-            let arm = base + side * (s * 2.7) * grow + vec3(0.0, 0.55 * grow, 0.0) - fwd * swing * sgn * 0.8;
-            draw_cube(arm, vec3(0.07, 0.36 * grow, 0.07), None, fog.at(limb, arm));
+            // 5.0: the infected reach for you when they chase (arms out in front, shaking a little).
+            let hunting = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0) && c.stun <= 0.0;
+            if hunting {
+                let shake = 0.02 * (t * 23.0 + s * 40.0).sin();
+                let arm = base + side * (s * 2.4) * grow + vec3(0.0, 0.78 * grow + shake, 0.0) + fwd * 0.3 * grow;
+                draw_cube(arm, vec3(0.07, 0.07, 0.07), None, fog.at(limb, arm));
+                for j in 1..5 { let a = arm + fwd * 0.07 * j as f32 * grow; draw_cube(a, vec3(0.07, 0.07, 0.07), None, fog.at(limb, a)); }
+            } else {
+                let arm = base + side * (s * 2.7) * grow + vec3(0.0, 0.55 * grow, 0.0) - fwd * swing * sgn * 0.8;
+                draw_cube(arm, vec3(0.07, 0.36 * grow, 0.07), None, fog.at(limb, arm));
+            }
         }
         // A soft shadow under everyone.
         draw_cylinder(base + vec3(0.0, 0.015, 0.0), 0.34 * grow, 0.34 * grow, 0.003, None, Color::new(0.0, 0.0, 0.0, 0.38));
@@ -317,12 +348,33 @@ pub fn render(g: &Game, view: &RenderTarget) {
         // A blocky robot body: a square chunk, same width top to bottom (no skirt, no waist). They're AIs.
         let chest = base + vec3(0.0, 0.3 * grow, 0.0);
         draw_cube(chest, vec3(0.38 * grow, 0.56 * grow, 0.38 * grow), None, fog.at(body, chest));
-        let head = base + vec3(sway, 0.78 * grow + (swing.abs() * 0.08), 0.0);
+        // The infected's heads hang off to one side (a little more the longer they've had it).
+        let tilt = if c.infected && !disguised { side * 0.07 - vec3(0.0, 0.05, 0.0) } else { Vec3::ZERO };
+        let head = base + vec3(sway, 0.78 * grow + (swing.abs() * 0.08), 0.0) + tilt;
         draw_sphere(head, 0.22 * grow, None, fog.at(mul(body, 1.1), head));
+        // A neck joint, so the head sits on the body instead of floating.
+        draw_cylinder(base + vec3(0.0, 0.56 * grow, 0.0), 0.07, 0.07, 0.06, None, fog.at(mul(body, 0.6), head));
+        if c.kind && !c.infected && !painted {
+            // The kind ones: a small antenna with a light in their own colour.
+            let tip = head + vec3(0.0, 0.34 * grow, 0.0);
+            draw_cylinder(head + vec3(0.0, 0.2, 0.0), 0.012, 0.012, 0.14, None, fog.at(Color::new(0.6, 0.6, 0.62, 1.0), tip));
+            draw_sphere(tip, 0.035, None, Color::new(c.color.r, c.color.g, c.color.b, 0.6 + 0.4 * (t * 2.0 + k as f32).sin().abs()));
+        }
         // The Mimic's eyes give it away only for a blink now and then.
         let flicker = disguised && (t * 3.1 + base.x).sin() > 0.985;
         let eye = if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
-        eyes(head, 0.22, cam.position, eye, 0.045);
+        let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
+        eyes(head, 0.22, cam.position, eye, if chasing { 0.06 } else { 0.045 });
+        // 5.0: infected eyes glow in the dark, and they drip.
+        if (c.infected && !disguised && c.stun <= 0.0) || c.crazy > 0.0 {
+            let pulse = 0.5 + 0.5 * (t * 4.0 + k as f32).sin();
+            eyes(head, 0.24, cam.position, Color::new(eye.r, eye.g, eye.b, 0.18 + 0.12 * pulse), if chasing { 0.14 } else { 0.1 });
+            for d in 0..3 {
+                let fall = ((t * 0.9 + d as f32 * 0.33 + k as f32 * 0.17) % 1.0) * 0.9;
+                let drip = head + vec3((d as f32 - 1.0) * 0.08, -0.15 - fall, 0.12 * (d as f32 * 2.1).sin());
+                draw_sphere(drip, 0.018, None, Color::new(eye.r * 0.6, eye.g * 0.9, eye.b * 0.5, 0.7 * (1.0 - fall)));
+            }
+        }
         if c.kind {
             // A small halo over the kind ones.
             for k in 0..10 {
@@ -344,6 +396,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
         draw_cylinder(base, 0.18, 0.22, 0.85, None, fog.at(col, base));
         draw_sphere(base + vec3(0.0, 1.05, 0.0), 0.19, None, fog.at(col, base));
     }
+    atmosphere(g, &fog, cam.position, inside, t);
     // The tornado: a spinning grey funnel (a ring of dust where it will touch down during the warning).
     if let Some(tw) = &g.tornado {
         let base = vec3((tw.pos.x / T).clamp(1.0, MW as f32 - 1.0), 0.0, tw.pos.y / T);
@@ -513,4 +566,40 @@ fn mac_studio(fog: &Fog, c: Vec3, t: f32) {
     let glow = 0.75 + 0.25 * (t * 1.5).sin();
     draw_cube(c + vec3(-0.08, 0.95, 0.13), vec3(0.58, 0.32, 0.01), None, Color::new(0.85 * glow, 0.47 * glow, 0.32 * glow, 1.0));
     draw_cube(c + vec3(-0.08, 0.76, -0.12), vec3(0.4, 0.02, 0.14), None, fog.at(silver, c));
+}
+
+/// 5.0 air: dust drifting through your flashlight everywhere, rain outside, ash once the Claudes are gone.
+fn atmosphere(g: &Game, fog: &Fog, eye: Vec3, inside: bool, t: f32) {
+    let n = |v: f32| ((v * 12.9898).sin() * 43758.547).fract().abs();
+    // Dust motes: they live in a box around you and wrap, so there are always some.
+    for i in 0..70 {
+        let f = i as f32;
+        let p = vec3(
+            (n(f) * 10.0 + (t * 0.07 + f).sin() * 0.3 + eye.x - 5.0).rem_euclid(10.0) + (eye.x / 10.0).floor() * 10.0,
+            (n(f + 3.3) * 2.0 + t * 0.03 * (n(f + 1.1) - 0.5)).rem_euclid(2.0),
+            (n(f + 7.7) * 10.0 + (t * 0.05 + f * 1.3).cos() * 0.3 + eye.z - 5.0).rem_euclid(10.0) + (eye.z / 10.0).floor() * 10.0,
+        );
+        let lit = fog.at(Color::new(1.0, 1.0, 1.0, 1.0), p);
+        let bright = (lit.r + lit.g + lit.b) / 3.0;
+        if bright < 0.35 { continue; }
+        draw_cube(p, vec3(0.015, 0.015, 0.015), None, Color::new(fog.beam.r, fog.beam.g, fog.beam.b, 0.25 * bright));
+    }
+    if inside { return; }
+    let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
+    let ash = g.infection && total > 0 && sick == total;
+    // Rain (or ash, slow and red-grey): streaks falling around you.
+    let count = if ash { 120 } else { 220 };
+    for i in 0..count {
+        let f = i as f32;
+        let speed = if ash { 0.6 } else { 9.0 };
+        let x = eye.x + n(f) * 16.0 - 8.0 + if ash { (t * 0.5 + f).sin() * 0.4 } else { 0.0 };
+        let z = eye.z + n(f + 5.1) * 16.0 - 8.0;
+        let y = 4.0 - (t * speed + n(f + 2.7) * 4.0).rem_euclid(4.0);
+        let p = vec3(x, y, z);
+        if ash {
+            draw_cube(p, vec3(0.03, 0.03, 0.03), None, fog.at(Color::new(0.5, 0.35, 0.33, 0.8), p));
+        } else {
+            draw_cube(p, vec3(0.008, 0.35, 0.008), None, fog.at(Color::new(0.55, 0.6, 0.75, 0.35), p));
+        }
+    }
 }

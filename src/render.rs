@@ -70,6 +70,25 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     };
     if g.view3d {
         draw_texture_ex(&view.texture, -margin(), 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(vw(), sh)), flip_y: true, ..Default::default() });
+        // 5.0: the picture splits as the infection takes you (a red and a green ghost of the view, drifting apart).
+        let split = if g.infection { (g.inf - 0.25).max(0.0) * 8.0 + if g.lost_control { 4.0 } else { 0.0 } } else { 0.0 } + g.fear * 1.5;
+        if split > 0.6 {
+            let wob = (get_time() as f32 * 3.0).sin();
+            draw_texture_ex(&view.texture, -margin() + split * (1.0 + 0.3 * wob), 0.0, Color::new(1.0, 0.2, 0.2, 0.18), DrawTextureParams { dest_size: Some(vec2(vw(), sh)), flip_y: true, ..Default::default() });
+            draw_texture_ex(&view.texture, -margin() - split, 0.0, Color::new(0.2, 1.0, 0.4, 0.14), DrawTextureParams { dest_size: Some(vec2(vw(), sh)), flip_y: true, ..Default::default() });
+        }
+        // Film grain: never quite still.
+        {
+            let tick = (get_time() * 24.0).floor() as f32;
+            let n = |v: f32| ((v * 12.9898).sin() * 43758.547).fract().abs();
+            for i in 0..260 {
+                let f = i as f32 + tick * 0.37;
+                let gx = -margin() + n(f) * vw();
+                let gy = n(f + 4.2) * sh;
+                let v = n(f + 9.9);
+                draw_rectangle(gx, gy, 1.5, 1.5, if v > 0.5 { Color::new(1.0, 1.0, 1.0, 0.05) } else { Color::new(0.0, 0.0, 0.0, 0.1) });
+            }
+        }
         // Fear closes in at the edges of your eyes.
         let r = (1.25 - g.fear * 0.45) * sw;
         draw_texture_ex(light, sw / 2.0 - r / 2.0, sh / 2.0 - r / 2.0, Color::new(1.0, 1.0, 1.0, 0.55 + g.fear * 0.4),

@@ -10,6 +10,7 @@ mod ai;
 mod haptics;
 mod hue;
 mod rewrite;
+mod screens;
 mod meta;
 mod net;
 mod bridge;
@@ -2588,15 +2589,10 @@ async fn main() {
                 if pressed(KeyCode::Escape) { g.intro_join = None; g.screen = Screen::Title; }
             }
             Screen::Over => {
-                ui::backdrop();
-                let t = get_time() as f32;
-                for k in 0..6 { draw_circle(VW / 2.0, 190.0, 160.0 + k as f32 * 30.0, Color::new(0.2, 0.9, 0.3, 0.025 + 0.01 * (t * 2.0).sin())); }
-                let mins = (g.survived / 60.0) as i32;
-                ui::header_center("INFECTED", &g.over_reason.clone(), 200.0, Color::new(0.45, 0.95, 0.35, 1.0));
-                centered(&format!("You survived {} min {} s as the last human.", mins, g.survived as i32 % 60), 290.0, 22.0, ui::INK);
+                screens::game_over(&g);
                 let retry = if let Some(s) = &g.story { format!("Try Night {} again", s.night + 1) } else { "Try again".into() };
                 let items = [retry.as_str(), "Back to the title"];
-                let (hover, click) = ui::choices(&items, g.pause_sel.min(1), VW / 2.0 - 200.0, 340.0, 400.0);
+                let (hover, click) = ui::choices(&items, g.pause_sel.min(1), VW / 2.0 - 200.0, 420.0, 400.0);
                 if let Some(h) = hover { g.pause_sel = h; }
                 if pressed(KeyCode::Up) || pressed(KeyCode::W) { g.pause_sel = 0; }
                 if pressed(KeyCode::Down) || pressed(KeyCode::S) { g.pause_sel = 1; }
@@ -2632,6 +2628,7 @@ async fn main() {
                 ui::header_center("PAUSED", if g.net.is_some() { "online: the game keeps going while you're here" } else { "" }, 200.0, WHITE);
                 let place = format!("{}  ·  {}{}", map_name(g.map), g.time_text(), g.story.as_ref().map(|s| format!("  ·  Night {}", s.night + 1)).unwrap_or_default());
                 centered(&place, 268.0, 18.0, ui::SOFT);
+                screens::pause_extras(&g);
                 let (hover, click) = ui::choices(&["Back to the game", "Settings", "Quit to the title"], g.pause_sel, VW / 2.0 - 200.0, 300.0, 400.0);
                 if let Some(h) = hover { g.pause_sel = h; }
                 if click { inject_key(KeyCode::Enter); }

@@ -445,36 +445,67 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         meter(14.0, y0 + 48.0, "Discomfort", g.discomfort, Color::new(0.75, 0.3, 0.75, 1.0), g.discomfort * 3.0);
         meter(14.0, y0 + 72.0, "Liminality", g.liminality, Color::new(0.55, 0.7, 0.85, 1.0), 0.0);
     }
+    // 5.0 HUD: three columns that never run into each other.
+    //   left: the meters   ·   middle: where, when, what just happened   ·   right: the heart monitor and your status.
+    let (mid, right) = (300.0, sw - 300.0);
+    let courage = match g.courage { Courage::Brave => "Brave", Courage::Normal => "Normal", Courage::Phobias => "Phobias" };
+    let place = if g.infection { format!("{}  ·  {}", m_name, g.time_text()) } else { format!("{}  ·  {}  ·  {}", m_name, g.time_text(), courage) };
+    ui::text(&place, mid, y0 + 24.0, 18.0, ui::ink());
+    let max_w = right - mid - 24.0;
+    for (i, l) in g.log.iter().rev().take(2).enumerate() {
+        let mut t = l.clone();
+        let mut cut = false;
+        while t.len() > 3 && measure_text(&t, None, 16, 1.0).width > max_w - 20.0 {
+            t.pop();
+            while !t.is_char_boundary(t.len()) { t.pop(); }
+            cut = true;
+        }
+        if cut { t = format!("{}...", t.trim_end_matches(['.', ' '])); }
+        draw_text(&t, mid, y0 + 48.0 + i as f32 * 20.0, 16.0, if i == 0 { Color::new(0.8, 0.82, 0.88, 1.0) } else { Color::new(0.55, 0.58, 0.65, 1.0) });
+    }
+    // The heart monitor: faster and more ragged with fear and infection; a flat line when you've lost control.
+    {
+        let (w, h) = (140.0, 30.0);
+        let (x, y) = (right, y0 + 10.0);
+        draw_rectangle(x, y, w, h, Color::new(0.0, 0.0, 0.0, 0.35));
+        let stress = (g.fear + if g.infection { g.inf } else { g.discomfort }).clamp(0.0, 1.5);
+        let bpm = 62.0 + stress * 80.0;
+        let col = if g.infection && g.inf > 0.5 { Color::new(0.4, 1.0, 0.4, 1.0) } else if stress > 0.8 { Color::new(1.0, 0.35, 0.3, 1.0) } else { Color::new(0.4, 0.9, 1.0, 1.0) };
+        let t = get_time() as f32;
+        let mut last: Option<Vec2> = None;
+        for i in 0..70 {
+            let fx = i as f32 / 69.0;
+            let phase = (t * bpm / 60.0 - fx * 2.2).rem_euclid(1.0);
+            let beat = if g.lost_control { 0.0 } else if phase < 0.04 { -0.9 } else if phase < 0.08 { 0.7 } else if phase < 0.11 { -0.3 } else { 0.0 };
+            let noise = if g.infection { (g.inf * 0.25) * ((fx * 90.0 + t * 30.0).sin()) } else { 0.0 };
+            let p = vec2(x + fx * w, y + h / 2.0 + (beat + noise) * h * 0.45);
+            if let Some(q) = last { draw_line(q.x, q.y, p.x, p.y, 1.5, col); }
+            last = Some(p);
+        }
+        draw_text(&if g.lost_control { "---".to_string() } else { format!("{}", bpm as i32) }, x + w + 8.0, y + 21.0, 18.0, col);
+        draw_text("BPM", x + w + 8.0, y + 33.0, 11.0, Color::new(col.r, col.g, col.b, 0.6));
+    }
     if g.infection {
         let infected = g.chars.iter().filter(|c| c.infected).count();
-        draw_text(&format!("INFECTION · last human · {} min {} s · {} infected", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected),
-            sw - 470.0, y0 + 48.0, 16.0, Color::new(0.5, 0.95, 0.4, 1.0));
-        if g.hidden { draw_text("HIDDEN (H to come out)", sw - 470.0, y0 + 24.0, 18.0, Color::new(0.8, 0.85, 1.0, 1.0)); }
+        let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
+        draw_text(&format!("{}:{:02} alive  ·  {} infected  ·  {}/{} kind left", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected, total - sick, total),
+            right, y0 + 58.0, 14.0, Color::new(0.5, 0.95, 0.4, 1.0));
+        if g.hidden { draw_text("HIDDEN (H to come out)", mid + 260.0, y0 + 24.0, 15.0, Color::new(0.8, 0.85, 1.0, 1.0)); }
         if let Some(n) = &g.net {
             let status = if !n.connected { format!("room {}: connecting...", n.room) } else {
-                format!("room {} · {} players · {}", n.room, n.players, if n.is_host() { "you're the host" } else { "guest" }) };
-            draw_text(&status, sw - 250.0, y0 + 24.0, 16.0, Color::new(0.55, 0.75, 1.0, 1.0));
+                format!("room {} · {} players · {}", n.room, n.players, if n.is_host() { "host" } else { "guest" }) };
+            draw_text(&status, sw / 2.0 - 120.0, 22.0, 16.0, Color::new(0.55, 0.75, 1.0, 1.0));
         }
         if g.tornado.as_ref().is_some_and(|t| t.warn > 0.0) && (get_time() * 2.0) as i32 % 2 == 0 {
             draw_text("TORNADO WARNING", sw / 2.0 - 120.0, 40.0, 32.0, Color::new(1.0, 0.85, 0.2, 1.0));
         }
     }
-    let courage = match g.courage { Courage::Brave => "Brave", Courage::Normal => "Normal", Courage::Phobias => "Phobias" };
-    draw_text(&format!("{}  ·  {}  ·  {}", m_name, g.time_text(), courage), 320.0, y0 + 24.0, 18.0, Color::new(0.85, 0.85, 0.9, 1.0));
-    // Recent events, cut to fit so they never run into the status text on the right.
-    let max_w = if g.infection { sw - 480.0 - 320.0 } else { sw - 400.0 - 320.0 };
-    for (i, l) in g.log.iter().rev().take(2).enumerate() {
-        let mut t = l.clone();
-        while t.len() > 3 && measure_text(&t, None, 16, 1.0).width > max_w {
-            t.pop();
-            while !t.is_char_boundary(t.len()) { t.pop(); }
-            if !t.ends_with("...") { t.truncate(t.trim_end_matches('.').len()); }
-        }
-        if &t != l { t = format!("{}...", t.trim_end_matches('.')); }
-        draw_text(&t, 320.0, y0 + 48.0 + i as f32 * 20.0, 16.0, Color::new(0.65, 0.68, 0.75, 1.0));
-    }
-    draw_text(if pad::name().is_some() { "stick · L3 sprint · A use · B hit · D-right kick · X hide · LT sneak · D-up drone · View PANIC" } else if g.infection { if g.net.is_some() { "WASD · Space sprint · Shift sneak · H hide · E talk · V voice · R radio · P PANIC" } else if g.view3d { "WASD · mouse · Space sprint · Shift sneak · H hide · E use · F hit · G kick · Q drone · P PANIC" } else { "WASD · Space sprint · Shift sneak · H hide · E use · F hit · G kick · Q drone · P PANIC" } } else { "WASD move · E talk · P PANIC (everything off) · Esc menu" },
-        sw - 380.0, y0 + 72.0, 14.0, Color::new(0.5, 0.52, 0.6, 1.0));
+    // The keys: the whole list for the first minute, then just the one that matters.
+    let keys = if pad::name().is_some() { "L3 run · A use · B hit · X hide · View PANIC" }
+        else if g.survived > 60.0 || !g.infection && g.clock > 60.0 { "P = panic  ·  Esc = menu" }
+        else if g.infection { if g.net.is_some() { "Space run · Shift sneak · H hide · V voice · R radio" } else { "Space run · Shift sneak · H hide · F hit · Q drone" } }
+        else { "WASD move · E talk · P PANIC · Esc menu" };
+    draw_text(keys, right, y0 + 76.0, 12.0, Color::new(0.5, 0.52, 0.6, 1.0));
     if g.vest.enabled { draw_text("vest ON", sw - 70.0, y0 + 24.0, 16.0, Color::new(0.4, 0.9, 0.5, 1.0)); }
     story::draw(g, sw, sh);
 }

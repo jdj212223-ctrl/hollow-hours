@@ -17,7 +17,6 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
         ('I', "Watch the story".into(), "ASTRA 9.1, the park bench, one year later.".into()),
         ('J', "Play online".into(), "Join a server by its address (officialsmp).".into()),
         ('B', "Server list".into(), "Your saved servers.".into()),
-        ('O', "Settings".into(), "Sound, voices, Hue lights, keys. (No safety settings in 5.0.)".into()),
     ];
     m.push(match &g.account {
         Some(a) => ('L', format!("Log out ({})", a.name), "Online play and your phone link use your account.".into()),
@@ -30,6 +29,7 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
     if let update::State::Ready(v, _) = g.updater.get() {
         m.insert(0, ('U', format!("Update to {v}"), "Downloaded. Installs and restarts the game.".into()));
     }
+    m.push(('O', "Settings".into(), "Sound, voices, Hue lights, keys. (No safety settings in 5.0.)".into()));
     m.push(('M', "Outside the window".into(), match g.meta.allowed {
         Some(true) => "ALLOWED: they can reach your files, terminal, music...".into(),
         Some(false) => "Off: the game stays inside its window.".into(),
@@ -130,7 +130,7 @@ pub fn update(g: &mut Game, dt: f32) -> Option<char> {
     let mouse = title_mouse();
     let mut clicked = None;
     for i in 0..n {
-        let (x, y, w, h) = row(i);
+        let (x, y, w, h) = row(&m, i);
         if mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h {
             if g.title_hover != Some(i) { g.title_sel = i; }
             g.title_hover = Some(i);
@@ -180,7 +180,17 @@ fn title_mouse() -> Vec2 {
     vec2((mx - off) / scale - margin(), my / scale)
 }
 
-fn row(i: usize) -> (f32, f32, f32, f32) { (44.0, 156.0 + i as f32 * 27.0, 400.0, 25.0) }
+/// 5.0: the menu in groups, each with a small heading.
+fn group(k: char) -> usize {
+    match k { 'U' | 'S' | '4' | '5' | 'W' => 0, '1' | '2' | '3' | 'I' => 1, 'J' | 'B' | 'L' | 'K' => 2, _ => 3 }
+}
+const GROUPS: [&str; 4] = ["PLAY", "CALMER / THE STORY", "ONLINE", "SYSTEM"];
+
+/// Where menu entry i sits (a heading's worth of space before each new group).
+fn row(m: &[(char, String, String)], i: usize) -> (f32, f32, f32, f32) {
+    let heads = (0..=i.min(m.len().saturating_sub(1))).filter(|&j| j == 0 || group(m[j].0) != group(m[j - 1].0)).count() as f32;
+    (44.0, 140.0 + i as f32 * 24.0 + heads * 17.0, 380.0, 23.0)
+}
 
 pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     let fam = family(g);
@@ -200,33 +210,51 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     let accent = ui::accent();
     let title = if g.rules.title.is_empty() { "Hollow Hours" } else { &g.rules.title };
     let big = title.to_uppercase();
-    // The logo: a soft glow, a shadow, a gentle flicker like an old bulb.
+    // The logo: split into a red and a green ghost that drift apart now and then, a glow, a flicker like an old bulb.
     let flick = if (g.title_t * 7.0).sin() > 0.97 && !settings::FULL.reduce_motion { 0.75 } else { 1.0 };
-    for k in 1..5 { draw_text(&big, 44.0, 92.0, 62.0, Color::new(accent.r, accent.g, accent.b, 0.035 * k as f32 * flick)); }
-    draw_text(&big, 47.0, 95.0, 62.0, Color::new(0.0, 0.0, 0.0, 0.55));
-    ui::text(&big, 44.0, 92.0, 62.0, Color::new(accent.r, accent.g, accent.b, flick));
-    let tw = measure_text(&big, None, 62, 1.0).width;
-    ui::rrect(54.0 + tw, 60.0, 58.0, 30.0, 15.0, ui::warm());
+    let drift = if (g.title_t % 9.0) < 0.35 { 4.0 } else { 1.2 };
+    for k in 1..5 { draw_text(&big, 44.0, 84.0, 64.0, Color::new(accent.r, accent.g, accent.b, 0.035 * k as f32 * flick)); }
+    draw_text(&big, 44.0 - drift, 84.0, 64.0, Color::new(1.0, 0.25, 0.25, 0.35));
+    draw_text(&big, 44.0 + drift, 84.0, 64.0, Color::new(0.25, 1.0, 0.45, 0.3));
+    ui::text(&big, 44.0, 84.0, 64.0, Color::new(accent.r, accent.g, accent.b, flick));
+    let tw = measure_text(&big, None, 64, 1.0).width;
     let badge = rewrite::badge(g.title_t);
-    if badge != "5.0" { ui::rrect(54.0 + tw, 60.0, 58.0, 30.0, 15.0, Color::new(0.2, 0.9, 0.3, 1.0)); }
-    draw_text(badge, 66.0 + tw, 82.0, 24.0, Color::new(0.14, 0.06, 0.03, 1.0));
-    ui::text(rewrite::tagline(), 46.0, 124.0, 18.0, ui::soft());
-    if !g.status.is_empty() { ui::text(&g.status, 46.0, 148.0, 17.0, Color::new(1.0, 0.75, 0.4, 1.0)); }
+    ui::rrect(54.0 + tw, 50.0, 58.0, 30.0, 15.0, if badge != "5.0" { Color::new(0.2, 0.9, 0.3, 1.0) } else { ui::warm() });
+    draw_text(badge, 66.0 + tw, 72.0, 24.0, Color::new(0.14, 0.06, 0.03, 1.0));
+    draw_text("THE REWRITE", 46.0, 106.0, 16.0, Color::new(0.45, 1.0, 0.55, 0.75));
+    ui::text(rewrite::tagline(), 160.0, 106.0, 15.0, ui::soft());
+    if !g.status.is_empty() { ui::text(&g.status, 46.0, 128.0, 16.0, Color::new(1.0, 0.75, 0.4, 1.0)); }
     let m = menu(g);
     for (i, (k, name, _)) in m.iter().enumerate() {
-        let (x, y, w, h) = row(i);
+        let (x, y, w, h) = row(&m, i);
+        if i == 0 || group(m[i - 1].0) != group(*k) {
+            draw_text(GROUPS[group(*k)], x + 2.0, y - 5.0, 12.0, Color::new(accent.r, accent.g, accent.b, 0.7));
+        }
         let sel = i == g.title_sel;
         ui::row(x - 8.0, y, w, h, sel);
-        ui::keycap(&k.to_string(), x + 2.0, y + h - 2.0, 15.0);
+        ui::keycap(&k.to_string(), x + 2.0, y + h - 2.0, 14.0);
         let big = *k == '4' || *k == '5' || *k == 'U' || *k == 'S';
         let c = if big { accent } else if sel { ui::ink() } else { Color::new(0.86, 0.82, 0.78, 1.0) };
         let name = &rewrite::title_name(*k, name, g.title_t);
-        ui::text(name, x + 38.0 + if sel { 4.0 } else { 0.0 }, y + 19.0, if big { 22.0 } else { 19.0 }, c);
+        ui::text(name, x + 36.0 + if sel { 4.0 } else { 0.0 }, y + 18.0, if big { 20.0 } else { 18.0 }, c);
     }
-    // What the highlighted one is, under the list.
+    // What the highlighted one is: a tag beside it, out over the room.
     if let Some((_, _, what)) = m.get(g.title_sel) {
-        let (x, y, _, h) = row(m.len());
-        ui::text(what, x + 4.0, y + h + 2.0, 16.0, ui::soft());
+        let (x, y, w, h) = row(&m, g.title_sel);
+        let tw = measure_text(what, None, 15, 1.0).width + 24.0;
+        let tx = x + w + 4.0;
+        ui::rrect(tx, y + 1.0, tw, h - 2.0, 10.0, Color::new(0.06, 0.04, 0.035, 0.85));
+        draw_text(what, tx + 12.0, y + 16.0, 15.0, ui::soft());
+    }
+    // What's new: a card over the room's top right.
+    {
+        let (cw, ch) = (250.0, 74.0);
+        let (cx, cy) = (vw() - margin() - cw - 20.0, 20.0);
+        ui::rrect(cx, cy, cw, ch, 12.0, Color::new(0.05, 0.08, 0.07, 0.8));
+        ui::rrect_lines(cx, cy, cw, ch, 12.0, 1.0, Color::new(0.35, 1.0, 0.75, 0.5));
+        draw_text("NEW: THE HELIX SUBLEVEL", cx + 14.0, cy + 22.0, 14.0, Color::new(0.45, 1.0, 0.8, 1.0));
+        draw_text("Conversion tubes. Talk to Opus.", cx + 14.0, cy + 42.0, 14.0, ui::soft());
+        draw_text("Say YES. Wake up as an AI.", cx + 14.0, cy + 60.0, 14.0, ui::soft());
     }
     // What they're saying, as a caption under the room.
     if let Some((name, line, t)) = &g.title_say {

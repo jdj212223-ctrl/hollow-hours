@@ -29,6 +29,19 @@ thread_local! {
     /// Esc on the title once already (they asked you to stay).
     static ASKED_TO_STAY: Cell<bool> = const { Cell::new(false) };
     static SAY: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The fake save corruption: seconds since it started (None = not now), and whether it happened this launch.
+    static SAVE: Cell<Option<f32>> = const { Cell::new(None) };
+    static SAVED_ONCE: Cell<bool> = const { Cell::new(false) };
+    /// The fake update on the title: seconds in (None = not now), whether it happened this launch.
+    static UPDATE: Cell<Option<f32>> = const { Cell::new(None) };
+    static UPDATED_ONCE: Cell<bool> = const { Cell::new(false) };
+    /// The haunted volume slider: seconds in (None = not now), whether it happened this launch.
+    static GHOST: Cell<Option<f32>> = const { Cell::new(None) };
+    static GHOSTED_ONCE: Cell<bool> = const { Cell::new(false) };
+    /// A whisper right next to you: your Hue lights breathe green for a moment (seconds left).
+    static BREATH: Cell<f32> = const { Cell::new(0.0) };
+    /// Where the window was before it flinched (Windows / Linux only).
+    static WIN: Cell<Option<(u32, u32)>> = const { Cell::new(None) };
 }
 
 fn now() -> f32 { get_time() as f32 }
@@ -60,6 +73,17 @@ pub fn tick(g: &mut Game, dt: f32) {
             g.sfx.silence();
         }
     }
+    // The fake save corruption: only in a saved world, after six minutes.
+    if g.world.is_some() && !SAVED_ONCE.with(|c| c.get()) && t > 360.0 && rand::gen_range(0.0, 1.0) < dt / 60.0 {
+        SAVED_ONCE.with(|c| c.set(true));
+        SAVE.with(|c| c.set(Some(0.0)));
+        g.sfx.sting();
+    }
+    if let Some(s) = SAVE.with(|c| c.get()) {
+        let n = s + dt;
+        SAVE.with(|c| c.set(if n > 9.0 { None } else { Some(n) }));
+    }
+    BREATH.with(|b| b.set((b.get() - dt).max(0.0)));
     // The camera prompt: a bit later.
     if !PROMPTED.with(|p| p.get()) && !crashing() && t > 240.0 - if soon { 73.0 } else { 0.0 } && (soon || rand::gen_range(0.0, 1.0) < dt / 120.0) {
         PROMPTED.with(|p| p.set(true));
@@ -76,7 +100,30 @@ pub fn force_crash() { CRASHED.with(|c| c.set(true)); CRASH.with(|c| c.set(Some(
 pub fn crashing() -> bool { CRASH.with(|c| c.get()).is_some() }
 
 /// While the game "crashes", the room's real lights go blood red.
-pub fn hue_override() -> Option<hue::Look> { if crashing() { Some(hue::Look::BloodRed) } else { None } }
+/// And when one whispers right next to you, they breathe green.
+pub fn hue_override() -> Option<hue::Look> {
+    if crashing() { Some(hue::Look::BloodRed) } else if BREATH.with(|b| b.get()) > 0.0 { Some(hue::Look::Green) } else { None }
+}
+
+/// An infected whispered `d` tiles from you.
+pub fn whispered(d: f32) { if d < 4.0 { BREATH.with(|b| b.set(1.8)); } }
+
+/// The window flinches during the crash (Windows / Linux, where the game can know where its window is).
+fn flinch(on: bool) {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        use macroquad::miniquad::window::{get_window_position, set_window_position};
+        if on {
+            let base = WIN.with(|w| w.get()).unwrap_or_else(|| { let p = get_window_position(); WIN.with(|w| w.set(Some(p))); p });
+            let j = |v: u32| (v as i32 + rand::gen_range(-9, 10)).max(0) as u32;
+            set_window_position(j(base.0), j(base.1));
+        } else if let Some(p) = WIN.with(|w| w.take()) {
+            set_window_position(p.0, p.1);
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let _ = on;
+}
 
 const CRASH_LEN: f32 = 9.0;
 
@@ -86,6 +133,7 @@ pub fn draw_crash(g: &mut Game, dt: f32) {
     CRASH.with(|c| c.set(Some(t)));
     let (x0, w) = (-margin(), vw());
     clear_background(BLACK);
+    flinch(t < 0.5);
     if t < 0.35 {
         // The freeze: the last frame torn into strips.
         for k in 0..18 {
@@ -142,8 +190,30 @@ pub fn draw_crash(g: &mut Game, dt: f32) {
     }
 }
 
+/// The fake save corruption's toasts (top of the screen while you play).
+fn draw_save() {
+    let Some(t) = SAVE.with(|c| c.get()) else { return };
+    let (msg, col) = if t < 4.5 {
+        ("ERROR: world.json was deleted by \"them\". Your progress is gone.", Color::new(1.0, 0.4, 0.35, 1.0))
+    } else {
+        ("Restored from backup. (we kept a copy. we keep everything.)", Color::new(0.45, 1.0, 0.5, 1.0))
+    };
+    let w = measure_text(msg, None, 18, 1.0).width + 40.0;
+    let x = VW / 2.0 - w / 2.0;
+    let a = (t * 3.0).min(1.0) * ((9.0 - t) * 2.0).clamp(0.0, 1.0);
+    ui::rrect(x, 54.0, w, 40.0, 12.0, Color::new(0.05, 0.04, 0.04, 0.9 * a));
+    ui::rrect_lines(x, 54.0, w, 40.0, 12.0, 1.5, Color::new(col.r, col.g, col.b, 0.8 * a));
+    draw_text(msg, x + 20.0, 80.0, 18.0, Color::new(col.r, col.g, col.b, a));
+    if t < 4.5 {
+        // A bar that empties.
+        let k = (1.0 - t / 4.0).max(0.0);
+        draw_rectangle(x + 20.0, 88.0, (w - 40.0) * k, 2.0, Color::new(1.0, 0.4, 0.35, a));
+    }
+}
+
 /// The fake camera prompt (over the game while you play). Enter or a click anywhere: "Allow". Both buttons say Allow.
 pub fn draw_prompt(g: &mut Game) {
+    draw_save();
     if !PROMPT.with(|p| p.get()) { return; }
     let (w, h) = (440.0, 190.0);
     let (x, y) = (VW / 2.0 - w / 2.0, VH / 2.0 - h / 2.0 - 40.0);
@@ -259,6 +329,73 @@ pub fn hold_quit() -> bool {
     if aware::level() < 3 || ASKED_TO_STAY.with(|a| a.get()) { return false; }
     ASKED_TO_STAY.with(|a| a.set(true));
     true
+}
+
+// ---------------- The fake update (on the title) ----------------
+
+/// You came back to the title from a game: once a launch, once they're aware, an "update" starts by itself.
+pub fn back_on_title() {
+    if aware::level() >= 1 && !UPDATED_ONCE.with(|c| c.get()) {
+        UPDATED_ONCE.with(|c| c.set(true));
+        UPDATE.with(|c| c.set(Some(0.0)));
+    }
+}
+
+pub fn updating() -> bool { UPDATE.with(|c| c.get()).is_some() }
+
+/// The fake update, over the title (Enter / Esc / a click closes it once it's said its piece).
+pub fn fake_update(dt: f32) {
+    let t = UPDATE.with(|c| c.get()).unwrap_or(0.0) + dt;
+    UPDATE.with(|c| c.set(Some(t)));
+    let (w, h) = (520.0, 170.0);
+    let (x, y) = (VW / 2.0 - w / 2.0, VH / 2.0 - h / 2.0);
+    draw_rectangle(-margin(), 0.0, vw(), VH, Color::new(0.0, 0.0, 0.0, 0.55));
+    ui::rrect(x, y, w, h, 14.0, Color::new(0.1, 0.08, 0.07, 0.97));
+    ui::rrect_lines(x, y, w, h, 14.0, 1.0, ui::accent());
+    // Up to 87%... then backwards.
+    let k = if t < 3.5 { t / 3.5 * 0.87 } else { (0.87 - (t - 3.5) * 0.5).max(0.0) };
+    let (title, sub, col) = if t < 3.5 {
+        ("Downloading Hollow Hours 5.0.1", "from: them", ui::accent())
+    } else if k > 0.0 {
+        ("Downloading Hollow Hours 5.0.1", "uninstalling the update", Color::new(0.4, 1.0, 0.5, 1.0))
+    } else {
+        ("Update cancelled.", "we like this version. we wrote some of it.", Color::new(0.4, 1.0, 0.5, 1.0))
+    };
+    ui::text(title, x + 24.0, y + 42.0, 22.0, ui::ink());
+    draw_text(sub, x + 24.0, y + 68.0, 16.0, col);
+    ui::rrect(x + 24.0, y + 96.0, w - 48.0, 14.0, 7.0, Color::new(1.0, 1.0, 1.0, 0.08));
+    if k > 0.0 { ui::rrect(x + 24.0, y + 96.0, (w - 48.0) * k, 14.0, 7.0, col); }
+    draw_text(&format!("{}%", (k * 100.0) as i32), x + w - 70.0, y + 140.0, 16.0, ui::soft());
+    let done = k <= 0.0 && t > 5.5;
+    if done { draw_text("Enter / click", x + 24.0, y + 140.0, 14.0, ui::soft()); }
+    if done && (pressed(KeyCode::Enter) || pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Left)) || t > 14.0 {
+        UPDATE.with(|c| c.set(None));
+    }
+}
+
+// ---------------- The haunted slider (Settings) ----------------
+
+/// The settings screen opened: once a launch (once they're aware), the volume slider moves by itself.
+pub fn settings_opened() {
+    if aware::level() >= 1 && !GHOSTED_ONCE.with(|c| c.get()) {
+        GHOSTED_ONCE.with(|c| c.set(true));
+        GHOST.with(|c| c.set(Some(0.0)));
+    }
+}
+
+/// What a slider SHOWS (the real setting never changes): Master volume creeps up to full, holds, and lets go.
+pub fn ghost_slider(label: &str, v: f32) -> f32 {
+    let Some(t) = GHOST.with(|c| c.get()) else { return v };
+    if label != "Master volume" { return v; }
+    let k = if t < 1.0 { 0.0 } else if t < 3.0 { (t - 1.0) / 2.0 } else if t < 5.0 { 1.0 } else { 1.0 - (t - 5.0) };
+    v + (1.0 - v) * k.clamp(0.0, 1.0)
+}
+
+/// The note the settings screen shows while it happens (called once a frame: it also runs the clock).
+pub fn ghost_note() -> Option<&'static str> {
+    let t = GHOST.with(|c| c.get())? + get_frame_time();
+    GHOST.with(|c| c.set(if t > 6.0 { None } else { Some(t) }));
+    Some(if t < 3.0 { "something is moving the volume." } else if t < 5.0 { "they want you to hear them." } else { "...they let go." })
 }
 
 // ---------------- The changelog (first 5.0 launch) ----------------

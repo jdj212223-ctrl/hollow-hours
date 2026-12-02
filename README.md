@@ -39,10 +39,10 @@ The cozy house · the beach at 3 AM · the empty pool (very liminal).
    chased, crowds, empty places
 
 ## Story mode (S on the title screen)
-Five nights in Infection mode, each with its own goals (top left), a title card before it and a dawn after it:
+Five nights (six, if you ask the right question) in Infection mode, each with its own goals (top left), a title card before it and a dawn after it:
 **1 Lights Out** (survive, check the generator, hide once) · **2 Wear Their Face** (disguise, overhear 3 pieces of intel,
 get home) · **3 The Lab** (make the ASTRA Cure) · **4 The Last Train** (pay the Conductor for a Tower pass) ·
-**5 Helix Tower** (a new place above the Lab: climb to the top and face ASTRA 9.1). Two endings, and you choose.
+**5 Helix Tower** (a new place above the Lab: climb to the top and face ASTRA 9.1). Three endings, and you choose.
 Die and you retry that night; progress is saved. In normal Infection the Tower opens once you've made the cure.
 
 ## Infection mode (4 on the title screen)
@@ -136,8 +136,33 @@ The infected got into the game itself.
 - **A fake permission prompt**: "Hollow Hours would like to access the camera." Both buttons say Allow. (Nothing is
   accessed. It's the game pretending.)
 - **They read your settings**: your volume, rebound keys, mouse, microphone, Hue lights, and they say so in whispers.
-- `HOLLOW_REWRITE_NOW=1` makes the crash and the prompt happen within seconds (for testing);
-  `HOLLOW_SKIP_CHANGELOG=1` skips the changelog.
+- **A fake save corruption** (saved worlds): "world.json was deleted by them"... then "restored from backup. we kept a
+  copy." Nothing real is touched.
+- **A fake update** when you come back to the title: 5.0.1 "from: them" downloads to 87%, then runs backwards.
+- **Haunted settings**: the first time you open Settings, the volume slider drags itself to full while you watch, then
+  lets go. (Only what it shows; your setting never changes.)
+- **The window flinches** when the game "crashes" (Windows and Linux).
+- **Hue**: a whisper right next to you makes your real lights breathe green.
+- `HOLLOW_REWRITE_NOW=1` makes the crash and the prompt happen within seconds, `HOLLOW_BLACKOUT_NOW=1` the first
+  blackout (for testing); `HOLLOW_SKIP_CHANGELOG=1` skips the changelog.
+
+### Looks (5.0)
+A flashlight: where you look is lit and reaches further, everything else sinks into the dark. The air sickens with
+you (green, then blood red). Infected eyes glow and drip, their heads hang, and they reach for you when they chase.
+The kind ones wear a small antenna light. Rain outside (ash once every Claude is gone), dust in your beam, film grain,
+and your vision splits red/green as the infection takes you. A new HUD with a heart monitor, a SIGNAL LOST game-over
+screen, and a pause menu that shows who's still kind.
+
+### Hunting (5.0)
+- **Flanking**: when several chase you, the extra ones run to where you're going and come from the sides.
+- **Watchers** (white eyes): they only move when you're not looking. Keep your light on them.
+- **Blackouts**: every few minutes the power dies for ~20 s. Darker, faster infected, and linked Hue lights drop to a
+  faint red.
+
+### Story (5.0): Night 6 and Ending 3
+At ASTRA's pod there's a third choice: **3 Ask who made you**. That starts **Night 6: The Rewrite**: get home to the
+Mac Studio, hold on for 90 seconds while the game rewrites itself (the developer's comments leak into your log), then
+press E at the Mac: **Ending 3, The Patch**.
 
 ## Hue lights (Settings > Hue lights)
 Your Philips Hue lights follow the infection: red/green pulses when you're a bit infected, sick green when it's bad,

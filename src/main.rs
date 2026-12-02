@@ -2287,6 +2287,7 @@ async fn main() {
             }
             if last_screen == Screen::Play && g.world.is_some() { saves::save(&g); }
             if matches!(g.screen, Screen::Title) { g.world = None; g.story = None; }
+            if g.screen == Screen::Title && matches!(last_screen, Screen::Paused | Screen::Over | Screen::Ending) { rewrite::back_on_title(); }
             last_screen = g.screen;
         }
         if g.screen == Screen::Play { memories::tick(dt); }
@@ -2349,6 +2350,7 @@ async fn main() {
 
         match g.screen {
             Screen::Title if rewrite::changelog_up() => rewrite::changelog(get_frame_time()),
+            Screen::Title if rewrite::updating() => { title::draw(&g, &view, &cam); rewrite::fake_update(get_frame_time()); }
             Screen::Title => {
                 let act = title::update(&mut g, get_frame_time());
                 title::draw(&g, &view, &cam);
@@ -2881,6 +2883,7 @@ fn update(g: &mut Game, dt: f32) {
             c.via = String::new();
             let (on, vol) = settings::with(|s| (s.ai_voices, s.master * s.voices));
             if on { tts::speak(name, line, 1.0, vol * (1.0 - d / 9.0).max(0.25)); }
+            rewrite::whispered(d);
             g.sfx.caption(&format!("[whisper: \"{line}\"]"));
         }
     }

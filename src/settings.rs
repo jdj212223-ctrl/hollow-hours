@@ -136,6 +136,7 @@ pub struct Ui {
 pub fn open(g: &mut Game, from_pause: bool) {
     g.settings_ui = Ui { back_to_pause: from_pause, ..Default::default() };
     g.screen = Screen::Settings;
+    crate::rewrite::settings_opened();
 }
 
 enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String), Info(String, &'static str) }
@@ -217,7 +218,7 @@ pub fn screen(g: &mut Game) {
     let soft = Color::new(0.65, 0.67, 0.75, 1.0);
     ui::backdrop();
     ui::header("Settings", "");
-    ui::text(crate::rewrite::settings_sub(), 290.0, 84.0, 14.0, Color::new(1.0, 0.55, 0.45, 0.9));
+    ui::text(crate::rewrite::ghost_note().unwrap_or(crate::rewrite::settings_sub()), 290.0, 84.0, 14.0, Color::new(1.0, 0.55, 0.45, 0.9));
     if let Some(t) = ui::tabs(&TABS, g.settings_ui.tab, 124.0) { g.settings_ui.tab = t; g.settings_ui.row = 0; }
     if g.settings_ui.tab == 5 && g.settings_ui.mc.is_none() { g.settings_ui.mc = Some((crate::mclink::installs(), crate::mclink::worlds())); }
     let list = rows(g.settings_ui.tab, &s, &g.settings_ui, &g.hue);
@@ -237,7 +238,7 @@ pub fn screen(g: &mut Game) {
         match r {
             Row::Slider(label, v, _) => {
                 draw_text(label, 70.0, y, size, col);
-                ui::slider(*v, 560.0, y, 240.0);
+                ui::slider(crate::rewrite::ghost_slider(label, *v), 560.0, y, 240.0);
             }
             Row::Toggle(label, v, _, d) => {
                 draw_text(label, 70.0, y, size, col);

@@ -165,8 +165,8 @@ Mac Studio, hold on for 90 seconds while the game rewrites itself (the developer
 press E at the Mac: **Ending 3, The Patch**.
 
 ## Hue lights (Settings > Hue lights)
-Your Philips Hue lights follow the infection: red/green pulses when you're a bit infected, sick green when it's bad,
-blood red when every Claude AI is corrupted, and back to exactly how they were on the menus and when you quit.
+Your Philips Hue lights follow the infection: kinda green when you're a bit infected (greener and brighter as it
+spreads), FULL bright green when you're fully infected, blood red when every AI is corrupted, and back to exactly how they were on the menus and when you quit.
 - **Finding the bridge**: turn it on (or choose *Find my Hue Bridge*). The game looks at the address from last time,
   asks your network (SSDP and mDNS), asks Philips (discovery.meethue.com), then checks every address on your network.
   Only a real bridge counts. `HOLLOW_HUE_IP=192.168.1.20` skips the search.

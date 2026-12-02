@@ -183,7 +183,7 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
                 Phase::NotFound => "Bridge: none found on this network".to_string(),
             };
             vec![
-                Toggle("Hue lights", s.hue_lights, |s, v| s.hue_lights = v, "Your Philips Hue lights follow the infection: red and green when you're infected a bit, sick green when it's bad, and bright blood red when every Claude AI is corrupted. Back to normal on the menus and when you quit. Turning it on starts looking for your bridge. (Pause the Hue Sync app's sync while you play.)"),
+                Toggle("Hue lights", s.hue_lights, |s, v| s.hue_lights = v, "Your Philips Hue lights follow the infection: kinda green when you're infected a bit (greener as it spreads), FULL bright green when you're fully infected, and blood red when every AI is corrupted. Back to normal on the menus and when you quit. Turning it on starts looking for your bridge. (Pause the Hue Sync app's sync while you play.)"),
                 Info(bridge, "The bridge the game found. When it says 'press its button': press the big round button on top of your Hue Bridge, then come back and press Enter or click this row. There's no time limit: take as long as you need."),
                 Info("Find my Hue Bridge (Enter or click)".into(), "Looks everywhere: the address from last time, your network (SSDP and mDNS), Philips' lookup, then every address on your network. Set HOLLOW_HUE_IP to its address to skip the search."),
                 Info("I pressed the button: link it now (Enter or click)".into(), "After pressing the round button on top of the bridge. If the bridge says it wasn't pressed, press it again and come back: no timer, no rush."),

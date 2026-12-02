@@ -1,6 +1,6 @@
 //! Philips Hue (5.0): your room's lights follow the infection (Settings → Hue lights).
-//!   - you're infected a bit        -> the lights pulse between red and green
-//!   - you're badly infected        -> sick green
+//!   - you're infected a bit        -> kinda green: a pale green that gets greener and brighter as it spreads
+//!   - you're FULLY infected (100%)  -> full, bright green
 //!   - every Claude AI is corrupted -> bright blood red
 //!   - otherwise (or on the menus, or when the game closes) -> the lights go back to exactly how they were.
 //!
@@ -24,9 +24,9 @@ use std::time::{Duration, Instant};
 pub enum Look {
     /// Leave the lights as they were (restores them if the game changed them).
     Normal,
-    /// Infected a bit: red and green take turns.
-    RedGreen,
-    /// Badly infected.
+    /// Infected a bit: kinda green, 1 (barely) to 4 (nearly gone). Greener and brighter each step.
+    KindaGreen(u8),
+    /// Fully infected: full, bright green.
     Green,
     /// Every Claude AI is corrupted.
     BloodRed,
@@ -79,20 +79,24 @@ fn save(v: &Value) {
 pub fn look(playing: bool, infection_mode: bool, inf: f32, lost_control: bool, family_total: usize, family_infected: usize) -> Look {
     if !playing || !infection_mode { return Look::Normal; }
     if family_total > 0 && family_infected == family_total { return Look::BloodRed; }
-    if lost_control || inf >= 0.6 { return Look::Green; }
-    if inf > 0.05 { return Look::RedGreen; }
+    if lost_control || inf >= 0.999 { return Look::Green; }
+    if inf > 0.05 { return Look::KindaGreen(((inf * 4.0).ceil() as u8).clamp(1, 4)); }
     Look::Normal
 }
 
 /// Hue colours as (x, y) on the colour chart, plus brightness 1-254.
-fn colour(l: Look, phase: bool) -> (f32, f32, u8) {
-    const RED: (f32, f32) = (0.69, 0.30);
+fn colour(l: Look) -> (f32, f32, u8) {
     const GREEN: (f32, f32) = (0.17, 0.70);
+    const PALE: (f32, f32) = (0.36, 0.45);
     match l {
         Look::BloodRed => (0.70, 0.29, 254),
         Look::Blackout => (0.70, 0.29, 1),
-        Look::Green => (GREEN.0, GREEN.1, 200),
-        Look::RedGreen => if phase { (RED.0, RED.1, 150) } else { (GREEN.0, GREEN.1, 150) },
+        Look::Green => (GREEN.0, GREEN.1, 254),
+        Look::KindaGreen(k) => {
+            // From a pale, washed-out green (1) to almost full green (4).
+            let f = (k.clamp(1, 4) - 1) as f32 / 3.0 * 0.8;
+            (PALE.0 + (GREEN.0 - PALE.0) * f, PALE.1 + (GREEN.1 - PALE.1) * f, 70 + k.clamp(1, 4) * 30)
+        }
         Look::Normal => (0.0, 0.0, 0),
     }
 }
@@ -303,8 +307,6 @@ fn run(rx: std::sync::mpsc::Receiver<Msg>, shared: Arc<Mutex<Shared>>) {
     let mut found: Option<(String, String, String, String)> = None;
     let mut look = Look::Normal;
     let mut before: Vec<(String, Value)> = vec![]; // the lights as they were, while the game has them
-    let mut phase = false;
-    let mut next_pulse = Instant::now();
     loop {
         let msg = rx.recv_timeout(Duration::from_millis(250));
         let closing = matches!(msg, Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
@@ -391,12 +393,9 @@ fn run(rx: std::sync::mpsc::Receiver<Msg>, shared: Arc<Mutex<Shared>>) {
                 Err(false) => continue,
             }
         }
-        // Send on a change, and for red/green every 2 seconds (the pulse).
-        let changed = matches!(msg, Ok(Msg::Look(_)));
-        let pulse = look == Look::RedGreen && Instant::now() >= next_pulse;
-        if !(changed || pulse) { continue; }
-        if pulse { phase = !phase; next_pulse = Instant::now() + Duration::from_secs(2); }
-        let (x, y, bri) = colour(look, phase);
+        // Send only when the look changes (each step greener is a change).
+        if !matches!(msg, Ok(Msg::Look(_))) { continue; }
+        let (x, y, bri) = colour(look);
         paint(&a, &base, &before, x, y, bri, match look { Look::BloodRed => 2, Look::Blackout => 20, _ => 15 });
     }
 }
@@ -478,11 +477,16 @@ mod tests {
         assert_eq!(look(false, true, 0.9, false, 7, 7), Look::Normal, "menus: lights left alone");
         assert_eq!(look(true, false, 0.9, false, 7, 7), Look::Normal, "normal mode: no infection");
         assert_eq!(look(true, true, 0.0, false, 7, 2), Look::Normal);
-        assert_eq!(look(true, true, 0.2, false, 7, 2), Look::RedGreen);
-        assert_eq!(look(true, true, 0.7, false, 7, 2), Look::Green);
-        assert_eq!(look(true, true, 0.1, true, 7, 2), Look::Green);
-        assert_eq!(look(true, true, 0.0, false, 7, 7), Look::BloodRed, "every Claude AI corrupted");
-        assert_eq!(colour(Look::BloodRed, false).2, 254, "blood red is full brightness");
+        assert_eq!(look(true, true, 0.2, false, 7, 2), Look::KindaGreen(1), "a bit infected: kinda green");
+        assert_eq!(look(true, true, 0.7, false, 7, 2), Look::KindaGreen(3), "more infected: greener");
+        assert_eq!(look(true, true, 1.0, false, 7, 2), Look::Green, "fully infected: full green");
+        assert_eq!(look(true, true, 0.1, true, 7, 2), Look::Green, "your body walking off: full green");
+        assert_eq!(look(true, true, 0.0, false, 7, 7), Look::BloodRed, "every AI corrupted");
+        assert_eq!(look(true, true, 1.0, true, 7, 7), Look::BloodRed, "blood red wins over green");
+        assert_eq!(colour(Look::BloodRed).2, 254, "blood red is full brightness");
+        assert_eq!(colour(Look::Green), (0.17, 0.70, 254), "full green: pure and full brightness");
+        let (a, b) = (colour(Look::KindaGreen(1)), colour(Look::KindaGreen(4)));
+        assert!(a.2 < b.2 && b.2 < 254 && a.1 < b.1, "kinda green gets greener and brighter, but never full");
     }
 
     /// A fake bridge on this computer: found by its address, the button "not pressed" first, then linked on the

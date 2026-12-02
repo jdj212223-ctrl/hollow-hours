@@ -9,6 +9,7 @@
 mod ai;
 mod haptics;
 mod hue;
+mod rewrite;
 mod meta;
 mod net;
 mod bridge;
@@ -252,7 +253,7 @@ enum Screen {
     Worlds,
     /// Deep meta: "Tell us what's wrong." (a family member's file was deleted).
     Wrong,
-    /// Settings: sound, voice chat, accessibility, flashing lights, keys.
+    /// Settings: sound, voice and AI, web and meta, Hue lights, keys, Minecraft.
     Settings,
     /// The ending at the top of Helix Tower.
     Ending,
@@ -1016,9 +1017,9 @@ impl Game {
         self.scare_t = 0.0;
         self.vest.play(haptics::Effect::StopAll);
         self.sfx.silence();
-        settings::flashing_off();
         self.fry_t = 0.0;
         self.voice.set_talking(None);
+        rewrite::stop();
         self.meta.paused = true; // no more files, Terminal windows or window switching this session
         self.lost_control = false;
         self.screen = Screen::Safe;
@@ -1168,7 +1169,8 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
                 "X" => KeyCode::X, "R" => KeyCode::R, "TAB" => KeyCode::Tab, "ESCAPE" | "ESC" => KeyCode::Escape, "ENTER" => KeyCode::Enter,
                 "UP" => KeyCode::Up, "DOWN" => KeyCode::Down, "1" => KeyCode::Key1, "2" => KeyCode::Key2, "3" => KeyCode::Key3,
                 "4" => KeyCode::Key4, "5" => KeyCode::Key5, "SHIFT" | "LEFTSHIFT" => KeyCode::LeftShift,
-                _ => return Some(json!({"error": "key: E, Z, C, H, F, Q, X, R, Tab, Escape, Enter, Up, Down, 1-5, Shift (next chapter in a book)"})),
+                "O" => KeyCode::O, "N" => KeyCode::N, "Y" => KeyCode::Y, "LEFT" => KeyCode::Left, "RIGHT" => KeyCode::Right, "SPACE" => KeyCode::Space,
+                _ => return Some(json!({"error": "key: E, Z, C, H, F, Q, X, R, Tab, Escape, Enter, Up, Down, Left, Right, Space, O, Y, N, 1-5, Shift (next chapter in a book)"})),
             };
             inject_key(k);
             json!({"ok": true, "pressed": a["key"]})
@@ -2250,8 +2252,8 @@ async fn main() {
         }
         set_camera(&cam);
         settings::set_playing(g.screen == Screen::Play);
-        // Accessibility: a slower game (the menus and animations still run at full speed).
-        let dt = get_frame_time().min(0.05) * if g.screen == Screen::Play { settings::with(|s| s.game_speed) } else { 1.0 };
+        // 5.0: always full speed (the game speed setting is gone).
+        let dt = get_frame_time().min(0.05) * if g.screen == Screen::Play { settings::FULL.game_speed } else { 1.0 };
         inject_frame();
         // The window went to the back (you switched apps, or the game opened your browser/TextEdit/Finder):
         // offline the game pauses; online (the world can't pause) the infected can't see or infect you meanwhile,
@@ -2343,6 +2345,7 @@ async fn main() {
         }
 
         match g.screen {
+            Screen::Title if rewrite::changelog_up() => rewrite::changelog(get_frame_time()),
             Screen::Title => {
                 let act = title::update(&mut g, get_frame_time());
                 title::draw(&g, &view, &cam);
@@ -2649,6 +2652,8 @@ async fn main() {
                     g.screen = Screen::Title;
                 }
             }
+            // 5.0: the fake crash holds the whole game.
+            Screen::Play | Screen::Typing(_) if rewrite::crashing() => rewrite::draw_crash(&mut g, dt),
             Screen::Play | Screen::Typing(_) => {
                 // What the screen was at the start of this frame: Esc that just closed the chat doesn't also pause.
                 let was_playing = g.screen == Screen::Play && g.note.is_none();
@@ -2680,6 +2685,7 @@ async fn main() {
                     set_camera(&cam);
                 }
                 draw_world(&g, &light, &view);
+                rewrite::draw_prompt(&mut g);
                 mclink::ask(&mut g);
                 if let Screen::Typing(i) = g.screen {
                     typing(&mut g, i);
@@ -2722,6 +2728,7 @@ async fn main() {
             let fam = g.chars.iter().filter(|c| c.claude);
             let (total, sick) = fam.fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
             let l = hue::look(matches!(g.screen, Screen::Play | Screen::Typing(_)), g.infection, g.inf, g.lost_control, total, sick);
+            let l = rewrite::hue_override().unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }
         next_frame().await;
@@ -2829,6 +2836,7 @@ fn update(g: &mut Game, dt: f32) {
     // The Minecraft question holds the game too: nothing moves while you decide.
     if g.screen == Screen::Play && mclink::asking() { return; }
     pymod::update(g, dt);
+    rewrite::tick(g, dt);
     g.clock += dt;
     // Answers from the AIs.
     while let Ok(r) = g.brains.rx.try_recv() {
@@ -2886,7 +2894,7 @@ fn update(g: &mut Game, dt: f32) {
         if g.screen != Screen::Play && !matches!(g.screen, Screen::Typing(_)) { return; }
     }
     // Player movement (not while typing, hiding, or once you've lost control). Shift = sneak: slow and silent.
-    let (tsprint, tsneak) = settings::with(|s| (s.toggle_sprint, s.toggle_sneak));
+    let (tsprint, tsneak) = (settings::FULL.toggle_sprint, settings::FULL.toggle_sneak);
     if tsneak && pressed(KeyCode::LeftShift) { g.sneak_on = !g.sneak_on; }
     if tsprint && pressed(KeyCode::Space) { g.sprint_on = !g.sprint_on; }
     g.sneaking = if tsneak { g.sneak_on } else { down(KeyCode::LeftShift) || down(KeyCode::RightShift) };
@@ -2969,7 +2977,7 @@ fn update(g: &mut Game, dt: f32) {
         if g.down_t > 0.0 { d = Vec2::ZERO; } // knocked flat after a dropkick
         if drone::fly(g, d, dt) { d = Vec2::ZERO; }
         // Sprint: hold Space (L3 on a controller). Fast and loud, and it tires you out.
-        let sprint_key = if settings::with(|s| s.toggle_sprint) { g.sprint_on } else { down(KeyCode::Space) };
+        let sprint_key = if settings::FULL.toggle_sprint { g.sprint_on } else { down(KeyCode::Space) };
         let sprint_key = sprint_key || (g.ai.is_some() && g.ai_sprint);
         g.sprinting = d != Vec2::ZERO && !g.sneaking && !g.winded && sprint_key;
         if g.sprinting {
@@ -3186,12 +3194,12 @@ fn update(g: &mut Game, dt: f32) {
         g.sfx.growl(hunter, side);
         g.growl_t = rand::gen_range(1.6, 3.2);
     }
-    // Lightning over the beach (only with flashing lights turned on in Settings).
+    // Lightning over the beach (5.0: flashing lights are always on).
     g.flash_t = (g.flash_t - dt).max(0.0);
     g.next_flash -= dt;
     if g.next_flash <= 0.0 {
         g.next_flash = rand::gen_range(12.0, 30.0);
-        if settings::with(|s| s.flashing) && !indoors_map(g.map) {
+        if settings::FULL.flashing && !indoors_map(g.map) {
             g.flash_t = 0.15;
             g.sfx.caption("[thunder]");
         }

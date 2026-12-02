@@ -122,12 +122,42 @@ If you allow it, Infection mode reaches outside the game:
 - **Your window switches** to TextEdit (75%) or Finder (100%).
 - **M** on the title screen changes your answer. **P** (panic) stops all of it for the rest of the session.
 
+## 5.0: The Rewrite
+The infected got into the game itself.
+- **No more safety settings.** The Accessibility tab and the four flashing-light warnings are gone. Flashing lights,
+  strobing jumpscares, lightning, screen shake and head bob are **always on**. (Mouse sensitivity and invert-Y moved to
+  Settings > Controls.) **Warning: this game contains flashing lights that may trigger seizures in people with
+  photosensitive epilepsy.**
+- **The changelog** greets you the first time 5.0 starts... and someone edited it.
+- **The title screen rewrites itself** once they're self-aware: entries flicker into *their* names ("COME TO THE BEACH"),
+  the 5.0 badge reads "OURS" for a moment, the tagline knows you're reading it, and the first Esc gets a word from them.
+- **A fake crash**: the game "panics" like a real Rust program, in a real-looking terminal... and then it isn't over.
+  With Hue linked, your room goes blood red while it "crashes".
+- **A fake permission prompt**: "Hollow Hours would like to access the camera." Both buttons say Allow. (Nothing is
+  accessed. It's the game pretending.)
+- **They read your settings**: your volume, rebound keys, mouse, microphone, Hue lights, and they say so in whispers.
+- `HOLLOW_REWRITE_NOW=1` makes the crash and the prompt happen within seconds (for testing);
+  `HOLLOW_SKIP_CHANGELOG=1` skips the changelog.
+
+## Hue lights (Settings > Hue lights)
+Your Philips Hue lights follow the infection: red/green pulses when you're a bit infected, sick green when it's bad,
+blood red when every Claude AI is corrupted, and back to exactly how they were on the menus and when you quit.
+- **Finding the bridge**: turn it on (or choose *Find my Hue Bridge*). The game looks at the address from last time,
+  asks your network (SSDP and mDNS), asks Philips (discovery.meethue.com), then checks every address on your network.
+  Only a real bridge counts. `HOLLOW_HUE_IP=192.168.1.20` skips the search.
+- **Linking, no time limit**: press the round button on top of the bridge, then press **Enter or click** the bridge's
+  row in the game. If the bridge says it wasn't pressed, press it again and Enter/click again. No timer, no rush.
+- Bridges that only speak HTTPS work too. *Test* turns your lights blood red for two seconds; *Forget* deletes the key.
+- The address and key live in `hue.json` in the game's folder (readable only by you). Pause the Hue Sync app while
+  you play.
+
 ## Crazy mode
 At night a character on your map can snap: red eyes, too-calm voice, and it walks toward you. If it catches you: a
-jumpscare (one quick fade, **no flashing**) and you wake up in the cozy house. Nobody dies.
+jumpscare (a strobing face, 5.0) and you wake up in the cozy house. Nobody dies.
 
 ## Safety
-- **P = panic**, any time: every scare stops, meters reset, vest effects stop, a calm "You're safe" screen.
+- **P = panic**, any time: every scare stops, meters reset, vest effects stop, a calm "You're safe" screen. (In 5.0 it
+  no longer turns flashing lights off: they're always on.)
 - **Haptic vest** (bHaptics, through the bHaptics Player app): found automatically, but **OFF** until you press V on
   the title screen. Mild patterns (a chill down the back, a heartbeat, a tense pulse), capped at 60%, `[` `]` to make
   them weaker or stronger. Don't use it with a heart condition.

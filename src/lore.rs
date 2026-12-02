@@ -101,7 +101,7 @@ pub fn draw(g: &Game, sw: f32, sh: f32) {
     let pages: Vec<&str> = text.split('|').collect();
     let page = g.note_page % pages.len();
     let text = &pages[page].to_string();
-    let big = settings::with(|s| s.big_text);
+    let big = settings::FULL.big_text;
     let fs = if big { 24.0 } else { 20.0 };
     let w = (sw * 0.7).min(720.0);
     let memo = title.starts_with("MEMO") || title.contains("HELIX");

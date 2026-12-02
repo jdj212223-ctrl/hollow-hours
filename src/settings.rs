@@ -1,7 +1,8 @@
-//! Settings (O on the title, or the pause menu): sound, voice chat, accessibility, flashing lights and key bindings.
+//! Settings (O on the title, or the pause menu): sound, voice chat, the web and meta, Hue lights, keys, Minecraft.
 //! Saved in settings.json in the game's data folder.
 //!  - Voice chat is OFF until you turn your microphone on yourself.
-//!  - Flashing lights are OFF; turning them on takes four separate warnings, and PANIC turns them straight off.
+//!  - 5.0: there are no accessibility or flashing-light settings any more. The game is always the full thing:
+//!    flashing lights, strobing jumpscares, screen shake and head bob are always ON (see `FULL`).
 
 use super::*;
 use std::cell::RefCell;
@@ -47,17 +48,8 @@ pub struct Settings {
     pub hear_voice: bool,
     /// The AIs read their lines aloud (the computer's own speech; the infected sound corrupted).
     pub ai_voices: bool,
-    pub captions: bool,
-    pub big_text: bool,
-    pub reduce_motion: bool,
-    pub high_contrast: bool,
-    pub jumpscares: bool,
-    pub toggle_sprint: bool,
-    pub toggle_sneak: bool,
-    pub game_speed: f32,
     pub mouse_sens: f32,
     pub invert_y: bool,
-    pub flashing: bool,
     /// Which browser opens the Helix pages ("" = your default browser).
     pub browser: String,
     /// Official builds download new releases by themselves (installed with U on the title, or when you quit).
@@ -82,9 +74,8 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { master: 1.0, ambience: 0.8, effects: 1.0, voices: 1.0, mic_on: false, hear_voice: true, ai_voices: true, captions: false,
-            big_text: false, reduce_motion: false, high_contrast: false, jumpscares: true, toggle_sprint: false,
-            toggle_sneak: false, game_speed: 1.0, mouse_sens: 1.0, invert_y: false, flashing: false, browser: String::new(), auto_update: true, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, container_mode: false, binds: Default::default() }
+        Settings { master: 1.0, ambience: 0.8, effects: 1.0, voices: 1.0, mic_on: false, hear_voice: true, ai_voices: true,
+            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, container_mode: false, binds: Default::default() }
     }
 }
 
@@ -118,20 +109,20 @@ pub fn bound(k: KeyCode) -> KeyCode {
     })
 }
 
-/// Turns flashing lights off (PANIC does this).
-pub fn flashing_off() { change(|s| s.flashing = false); }
+/// 5.0: what used to be accessibility and flashing settings, now fixed: the full experience, always.
+pub struct Full { pub flashing: bool, pub jumpscares: bool, pub reduce_motion: bool, pub big_text: bool, pub high_contrast: bool, pub captions: bool, pub toggle_sprint: bool, pub toggle_sneak: bool, pub game_speed: f32 }
+pub const FULL: Full = Full { flashing: true, jumpscares: true, reduce_motion: false, big_text: false, high_contrast: false, captions: false, toggle_sprint: false, toggle_sneak: false, game_speed: 1.0 };
 
 // ---------------- The settings screen ----------------
 
-const TABS: [&str; 6] = ["Sound", "Voice chat", "Accessibility", "Flashing & web", "Controls", "Minecraft"];
+const TABS: [&str; 6] = ["Sound", "Voice & AI", "Web & meta", "Hue lights", "Controls", "Minecraft"];
 
-/// What the settings screen is doing: tab, row, waiting for a key to bind, the flashing warnings, where to go back.
+/// What the settings screen is doing: tab, row, waiting for a key to bind, where to go back.
 #[derive(Default)]
 pub struct Ui {
     pub tab: usize,
     pub row: usize,
     pub binding: Option<usize>,
-    pub warning: Option<usize>,
     pub back_to_pause: bool,
     fresh: bool,
     /// The Minecraft tab: the game folders and worlds found (looked up when the tab opens), which is chosen,
@@ -147,9 +138,9 @@ pub fn open(g: &mut Game, from_pause: bool) {
     g.screen = Screen::Settings;
 }
 
-enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String) }
+enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String), Info(String, &'static str) }
 
-fn rows(tab: usize, s: &Settings, ui: &Ui) -> Vec<Row> {
+fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
     use Row::*;
     match tab {
         5 => {
@@ -176,24 +167,30 @@ fn rows(tab: usize, s: &Settings, ui: &Ui) -> Vec<Row> {
             Toggle("Hear other players", s.hear_voice, |s, v| s.hear_voice = v, "Turn off to play online without hearing anyone's voice."),
             Toggle("Container mode", s.container_mode, |s, v| s.container_mode = v, "For playing over a remote desktop or in a container (noVNC, VNC, RDP), where the mouse spins wildly. The mouse isn't locked: move it gently to look, or hold it near the left or right edge to keep turning. Turns on by itself inside Docker."),
             Toggle("Gemini mode", s.gemini_mode, |s, v| s.gemini_mode = v, "The kind AIs become Gemini's family: Nova, Orbit, Prism, Glint, Halo, Rivet and Hue, talking through Gemini (the Gemini CLI signed in with your Google account, or GEMINI_API_KEY). Starts with the next run."),
-            Toggle("Hue lights", s.hue_lights, |s, v| s.hue_lights = v, "Your Philips Hue lights follow the infection: red and green when you're infected a bit, sick green when it's bad, and bright blood red when every Claude AI is corrupted. Back to normal on the menus and when you quit. First time: press the round button on your Hue Bridge within 30 seconds. (Pause the Hue Sync app's sync while you play.)"),
             Toggle("AI voices", s.ai_voices, |s, v| s.ai_voices = v, "The characters read their lines aloud with your computer's own speech (offline). The infected sound corrupted."),
             Text("Your voice only ever goes to the players in your room, while you hold the key. Nothing is recorded or stored.".into()),
         ],
+        3 => {
+            use crate::hue::Phase;
+            let phase = hue.info().0;
+            let bridge = match &phase {
+                Phase::Idle => "Bridge: not found yet".to_string(),
+                Phase::Searching => "Bridge: looking on your network...".to_string(),
+                Phase::Found(ip, n) => format!("Bridge: {n} ({ip})  >> press its button, then Enter/click <<"),
+                Phase::Linking => "Bridge: linking...".to_string(),
+                Phase::Paired(ip, n) => if ip.is_empty() { format!("Bridge: {n}  LINKED") } else { format!("Bridge: {n} ({ip})  LINKED") },
+                Phase::NotFound => "Bridge: none found on this network".to_string(),
+            };
+            vec![
+                Toggle("Hue lights", s.hue_lights, |s, v| s.hue_lights = v, "Your Philips Hue lights follow the infection: red and green when you're infected a bit, sick green when it's bad, and bright blood red when every Claude AI is corrupted. Back to normal on the menus and when you quit. Turning it on starts looking for your bridge. (Pause the Hue Sync app's sync while you play.)"),
+                Info(bridge, "The bridge the game found. When it says 'press its button': press the big round button on top of your Hue Bridge, then come back and press Enter or click this row. There's no time limit: take as long as you need."),
+                Info("Find my Hue Bridge (Enter or click)".into(), "Looks everywhere: the address from last time, your network (SSDP and mDNS), Philips' lookup, then every address on your network. Set HOLLOW_HUE_IP to its address to skip the search."),
+                Info("I pressed the button: link it now (Enter or click)".into(), "After pressing the round button on top of the bridge. If the bridge says it wasn't pressed, press it again and come back: no timer, no rush."),
+                Info("Test: turn my lights blood red for a moment (Enter)".into(), "Every reachable light goes blood red for two seconds, then back to exactly how it was."),
+                Info("Forget this bridge (Enter)".into(), "Deletes the saved address and key (hue.json). Your lights go back to how they were."),
+            ]
+        }
         2 => vec![
-            Toggle("Captions for sounds", s.captions, |s, v| s.captions = v, "Shows sounds as text, with where they come from: [growl, left], [door], [radio]."),
-            Toggle("Large text", s.big_text, |s, v| s.big_text = v, "Bigger speech bubbles, captions and messages."),
-            Toggle("Reduce motion", s.reduce_motion, |s, v| s.reduce_motion = v, "No head bob, no screen shake."),
-            Toggle("High-contrast infected", s.high_contrast, |s, v| s.high_contrast = v, "A yellow ! marker over every infected, so you don't need to tell the colours apart."),
-            Toggle("Jumpscares", s.jumpscares, |s, v| s.jumpscares = v, "Off: no face fills the screen when you're caught."),
-            Toggle("Sprint: toggle instead of hold", s.toggle_sprint, |s, v| s.toggle_sprint = v, "Press once to start sprinting, again to stop."),
-            Toggle("Sneak: toggle instead of hold", s.toggle_sneak, |s, v| s.toggle_sneak = v, "Press once to sneak, again to walk."),
-            Slider("Game speed", s.game_speed, |s, v| s.game_speed = v),
-            Slider("Mouse sensitivity", s.mouse_sens / 2.0, |s, v| s.mouse_sens = v * 2.0),
-            Toggle("Invert mouse up/down", s.invert_y, |s, v| s.invert_y = v, ""),
-        ],
-        3 => vec![
-            Toggle("Flashing lights", s.flashing, |s, v| s.flashing = v, "Strobing jumpscares and lightning on the beach. Off by default. PANIC turns it off at once."),
             Toggle("Auto-update", s.auto_update, |s, v| s.auto_update = v, "Official downloads look for a new version when the game starts and get it in the background. It's installed when you press U on the title screen or when you quit. Builds you made yourself never update."),
             Toggle("Deep meta (4.0)", s.deep_meta, |s, v| s.deep_meta = v, "Needs Outside the window. The infected learn about your computer and say it: your username, your computer's name, your Wi-Fi, your battery, the apps and AIs you have. They only read and say things, never change anything, and it never leaves your computer. Offline games only."),
             Text("Clean up Deep meta: removes everything it made (calendar, reminders, notes, Desktop files) and brings back any deleted file (Enter)".into()),
@@ -206,60 +203,36 @@ fn rows(tab: usize, s: &Settings, ui: &Ui) -> Vec<Row> {
                 Text(format!("{name:<20} {}", key_name(k)))
             }).collect();
             v.push(Text("Reset all keys to the defaults".into()));
+            v.push(Slider("Mouse sensitivity", s.mouse_sens / 2.0, |s, v| s.mouse_sens = v * 2.0));
+            v.push(Toggle("Invert mouse up/down", s.invert_y, |s, v| s.invert_y = v, ""));
             v
         }
     }
 }
 
-const WARNINGS: [&str; 4] = [
-    "WARNING 1 of 4\n\nThis turns on FLASHING LIGHTS: strobing jumpscares and lightning flashes.",
-    "WARNING 2 of 4\n\nFlashing lights can trigger seizures in people with photosensitive epilepsy, even in people who have never had one before.",
-    "WARNING 3 of 4\n\nStop playing at once if you feel dizzy, see differently, or your eyes or face twitch. Press P (PANIC) at any time: flashing turns off immediately.",
-    "WARNING 4 of 4\n\nLast check. Are you sure you want flashing lights on?",
-];
-
 /// Draws the settings screen and handles its keys.
 pub fn screen(g: &mut Game) {
     let s = get();
-    let big = s.big_text;
+    let big = FULL.big_text;
     let soft = Color::new(0.65, 0.67, 0.75, 1.0);
-    // The four flashing warnings, one at a time.
-    if let Some(w) = g.settings_ui.warning {
-        clear_background(Color::new(0.08, 0.0, 0.0, 1.0));
-        draw_rectangle(-margin(), 0.0, 3.0, VH, Color::new(1.0, 0.4, 0.35, 0.8));
-        draw_text(&format!("WARNING {} OF 4", w + 1), ui::LEFT, 120.0, 18.0, Color::new(1.0, 0.4, 0.35, 0.9));
-        let mut y = 200.0;
-        for (i, para) in WARNINGS[w].split("\n\n").enumerate() {
-            for l in wrap(para, VW - 160.0, if i == 0 { 34.0 } else { 26.0 }) {
-                draw_text(&l, 80.0, y, if i == 0 { 34.0 } else { 26.0 }, if i == 0 { Color::new(1.0, 0.4, 0.35, 1.0) } else { WHITE });
-                y += if i == 0 { 44.0 } else { 34.0 };
-            }
-            y += 20.0;
-        }
-        let _ = soft;
-        if w == 3 { ui::hints(&[("Enter", "YES, turn flashing lights on"), ("Esc", "no, keep them off")]); }
-        else { ui::hints(&[("Enter", "I understand, continue"), ("Esc", "keep flashing lights off")]); }
-        if pressed(KeyCode::Escape) { g.settings_ui.warning = None; }
-        else if pressed(KeyCode::Enter) {
-            if w == 3 { change(|s| s.flashing = true); g.settings_ui.warning = None; } else { g.settings_ui.warning = Some(w + 1); }
-        }
-        return;
-    }
     ui::backdrop();
     ui::header("Settings", "");
+    ui::text(crate::rewrite::settings_sub(), 290.0, 84.0, 14.0, Color::new(1.0, 0.55, 0.45, 0.9));
     if let Some(t) = ui::tabs(&TABS, g.settings_ui.tab, 124.0) { g.settings_ui.tab = t; g.settings_ui.row = 0; }
     if g.settings_ui.tab == 5 && g.settings_ui.mc.is_none() { g.settings_ui.mc = Some((crate::mclink::installs(), crate::mclink::worlds())); }
-    let list = rows(g.settings_ui.tab, &s, &g.settings_ui);
+    let list = rows(g.settings_ui.tab, &s, &g.settings_ui, &g.hue);
     let row_h = if big { 40.0 } else { 34.0 };
     let size = if big { 26.0 } else { 22.0 };
     let mut desc = String::new();
+    let mut clicked = false;
     // Controls have more rows: scroll so the chosen one stays on screen.
     let first = g.settings_ui.row.saturating_sub(8);
     for (i, r) in list.iter().enumerate().skip(first).take(9) {
         let y = 200.0 + (i - first) as f32 * row_h;
         let on = i == g.settings_ui.row;
         ui::row(ui::LEFT - 14.0, y - row_h + 10.0, VW - 2.0 * ui::LEFT + 28.0, row_h - 2.0, on);
-        if ui::hit(ui::LEFT - 14.0, y - row_h + 10.0, VW - 2.0 * ui::LEFT + 28.0, row_h - 2.0).1 { g.settings_ui.row = i; }
+        let (over, click) = ui::hit(ui::LEFT - 14.0, y - row_h + 10.0, VW - 2.0 * ui::LEFT + 28.0, row_h - 2.0);
+        if over && click { g.settings_ui.row = i; clicked = true; }
         let col = if on { WHITE } else { Color::new(0.82, 0.84, 0.9, 1.0) };
         match r {
             Row::Slider(label, v, _) => {
@@ -279,11 +252,26 @@ pub fn screen(g: &mut Game) {
                     desc = format!("When the game opens a page (the Helix Dynamics site, only with Outside the window allowed): your default browser, or one of the {n} browsers found on this computer. Left/Right to choose.");
                 }
             }
+            Row::Info(t, d) => {
+                let hot = t.contains(">>");
+                let c = if hot { Color::new(1.0, 0.85, 0.3, 1.0) } else if t.contains("LINKED") { Color::new(0.5, 1.0, 0.6, 1.0) } else { col };
+                draw_text(t, 70.0, y, size, c);
+                if on { desc = d.to_string(); }
+            }
             Row::Text(t) => {
                 let waiting = g.settings_ui.tab == 4 && g.settings_ui.binding == Some(i);
                 draw_text(&if waiting { format!("{}   press the new key... (Esc cancels)", ACTIONS[i].0) } else { t.clone() }, 70.0, y, size, if waiting { YELLOW } else { col });
             }
         }
+    }
+    // The Hue tab: what the bridge said, wrapped, in its own box under the rows.
+    if g.settings_ui.tab == 3 {
+        let text = g.hue.info().1;
+        let msg = if text.is_empty() { "Turn Hue lights on, or choose Find my Hue Bridge.".to_string() } else { text };
+        let lines = wrap(&msg, VW - 2.0 * ui::LEFT - 40.0, 18.0);
+        let y0 = 200.0 + list.len() as f32 * row_h - 4.0;
+        ui::panel(ui::LEFT, y0, VW - 2.0 * ui::LEFT, 16.0 + lines.len() as f32 * 23.0);
+        for (k, l) in lines.iter().enumerate() { draw_text(l, ui::LEFT + 18.0, y0 + 24.0 + k as f32 * 23.0, 18.0, Color::new(1.0, 0.85, 0.4, 1.0)); }
     }
     if !desc.is_empty() {
         let lines = wrap(&desc, VW - 2.0 * ui::LEFT - 40.0, 17.0);
@@ -321,23 +309,20 @@ pub fn screen(g: &mut Game) {
     if pressed(KeyCode::Up) { g.settings_ui.row = (g.settings_ui.row + n - 1) % n; }
     if pressed(KeyCode::Tab) { g.settings_ui.tab = (g.settings_ui.tab + 1) % TABS.len(); g.settings_ui.row = 0; }
     let row = g.settings_ui.row.min(n - 1);
-    let (left, right, enter) = (pressed(KeyCode::Left), pressed(KeyCode::Right), pressed(KeyCode::Enter) || pressed(KeyCode::Space));
+    let (left, right, enter) = (pressed(KeyCode::Left), pressed(KeyCode::Right), pressed(KeyCode::Enter) || pressed(KeyCode::Space) || clicked);
     match &list[row] {
         Row::Slider(label, v, set) => {
             let step = if label.starts_with("Game speed") { 0.25 } else { 0.1 };
-            let lo = if label.starts_with("Game speed") { 0.5 } else if label.starts_with("Mouse") { 0.1 } else { 0.0 };
+            let lo = if label.starts_with("Mouse") { 0.05 } else { 0.0 };
             let nv = if left { (v - step).max(lo) } else if right { (v + step).min(1.0) } else { *v };
             if nv != *v { let set = *set; change(|s| set(s, (nv * 100.0).round() / 100.0)); g.sfx.apply_volumes(); }
         }
         Row::Toggle(label, v, set, _) => {
             if enter || left || right {
-                if *label == "Flashing lights" && !v {
-                    g.settings_ui.warning = Some(0);
-                } else {
-                    let set = *set;
-                    let nv = !v;
-                    change(|s| set(s, nv));
-                }
+                let set = *set;
+                let nv = !v;
+                change(|s| set(s, nv));
+                if *label == "Hue lights" && nv { g.hue.enable(); }
             }
         }
         Row::Browser(cur) => {
@@ -352,7 +337,21 @@ pub fn screen(g: &mut Game) {
                 change(|s| s.browser = pick);
             }
         }
-        Row::Text(t) if g.settings_ui.tab == 3 && enter && t.starts_with("Clean up") => {
+        Row::Info(t, _) if g.settings_ui.tab == 3 && enter => {
+            use crate::hue::Phase;
+            let phase = g.hue.info().0;
+            if t.starts_with("Bridge:") {
+                match phase {
+                    Phase::Found(..) => g.hue.link(),
+                    Phase::Searching | Phase::Linking | Phase::Paired(..) => {}
+                    _ => g.hue.search(),
+                }
+            } else if t.starts_with("Find") { g.hue.search(); }
+            else if t.starts_with("I pressed") { if matches!(phase, Phase::Found(..)) { g.hue.link(); } else { g.status = "Find the bridge first (the row above).".into(); } }
+            else if t.starts_with("Test") { g.hue.test(); }
+            else if t.starts_with("Forget") { g.hue.forget(); }
+        }
+        Row::Text(t) if g.settings_ui.tab == 2 && enter && t.starts_with("Clean up") => {
             let r = crate::spread::clean_up(g);
             g.status = r.clone();
             g.log.push(r);
@@ -374,7 +373,7 @@ pub fn screen(g: &mut Game) {
                 _ => {}
             }
         }
-        Row::Text(_) if g.settings_ui.tab == 4 && enter => {
+        Row::Text(_) if g.settings_ui.tab == 4 && enter && row <= ACTIONS.len() => {
             if row == ACTIONS.len() { change(|s| s.binds.clear()); } else { g.settings_ui.binding = Some(row); g.settings_ui.fresh = true; }
         }
         _ => {}

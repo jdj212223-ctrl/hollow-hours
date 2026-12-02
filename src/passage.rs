@@ -164,7 +164,7 @@ fn arrive(g: &mut Game, p: Pass) {
 
 /// How high your eyes are above normal while on the stairs (and just after, coming off them).
 pub fn lift(g: &Game) -> f32 {
-    if settings::with(|s| s.reduce_motion) { return 0.0; }
+    if settings::FULL.reduce_motion { return 0.0; }
     if let Some(p) = g.pass {
         if let Kind::Stairs { up } = p.kind {
             let k = (p.t / duration(p.kind)).min(1.0);

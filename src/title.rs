@@ -1,4 +1,4 @@
-//! The 3.0 title screen: the kind AIs together in the living room (3D), a clean menu on the left
+//! The title screen (5.0: it rewrites itself once they know, see rewrite.rs): the kind AIs together in the living room (3D), a clean menu on the left
 //! (arrow keys + Enter, the mouse, or the old letter keys), and the family talking to you.
 
 use super::*;
@@ -17,7 +17,7 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
         ('I', "Watch the story".into(), "ASTRA 9.1, the park bench, one year later.".into()),
         ('J', "Play online".into(), "Join a server by its address (officialsmp).".into()),
         ('B', "Server list".into(), "Your saved servers.".into()),
-        ('O', "Settings".into(), "Sound, voices, accessibility, keys.".into()),
+        ('O', "Settings".into(), "Sound, voices, Hue lights, keys. (No safety settings in 5.0.)".into()),
     ];
     m.push(match &g.account {
         Some(a) => ('L', format!("Log out ({})", a.name), "Online play and your phone link use your account.".into()),
@@ -156,6 +156,11 @@ pub fn update(g: &mut Game, dt: f32) -> Option<char> {
             pick = Some(if c == '\n' { m[g.title_sel].0 } else { c });
         }
     }
+    // 5.0: once they know, the first Esc gets a word from them (the second one quits).
+    if pick == Some('Q') && rewrite::hold_quit() {
+        talk(g, "Ember", "leaving? ...okay. press it again. we'll wait in the dark. we always do.");
+        return None;
+    }
     // Leaving the title: they go quiet.
     if pick.is_some() { hush(g); g.title_say = None; }
     pick
@@ -183,7 +188,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         let talking = g.title_say.as_ref().is_some_and(|(j, _, _)| j == n);
         (n.clone(), *c, talking)
     }).collect();
-    let flash = if g.title_t % 23.0 < 0.15 && settings::with(|s| s.flashing) { 0.5 } else { 0.0 };
+    let flash = if g.title_t % 23.0 < 0.15 && settings::FULL.flashing { 0.5 } else { 0.0 };
     cutscene3d::title(view, cam, g.title_t, &who, flash);
     // The menu side: lamp-lit dark fading into the room.
     for k in 0..24 {
@@ -196,14 +201,16 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     let title = if g.rules.title.is_empty() { "Hollow Hours" } else { &g.rules.title };
     let big = title.to_uppercase();
     // The logo: a soft glow, a shadow, a gentle flicker like an old bulb.
-    let flick = if (g.title_t * 7.0).sin() > 0.97 && !settings::with(|s| s.reduce_motion) { 0.75 } else { 1.0 };
+    let flick = if (g.title_t * 7.0).sin() > 0.97 && !settings::FULL.reduce_motion { 0.75 } else { 1.0 };
     for k in 1..5 { draw_text(&big, 44.0, 92.0, 62.0, Color::new(accent.r, accent.g, accent.b, 0.035 * k as f32 * flick)); }
     draw_text(&big, 47.0, 95.0, 62.0, Color::new(0.0, 0.0, 0.0, 0.55));
     ui::text(&big, 44.0, 92.0, 62.0, Color::new(accent.r, accent.g, accent.b, flick));
     let tw = measure_text(&big, None, 62, 1.0).width;
     ui::rrect(54.0 + tw, 60.0, 58.0, 30.0, 15.0, ui::warm());
-    draw_text("4.0", 66.0 + tw, 82.0, 24.0, Color::new(0.14, 0.06, 0.03, 1.0));
-    ui::text("The characters are real AIs. The kind ones are waiting for you.", 46.0, 124.0, 18.0, ui::soft());
+    let badge = rewrite::badge(g.title_t);
+    if badge != "5.0" { ui::rrect(54.0 + tw, 60.0, 58.0, 30.0, 15.0, Color::new(0.2, 0.9, 0.3, 1.0)); }
+    draw_text(badge, 66.0 + tw, 82.0, 24.0, Color::new(0.14, 0.06, 0.03, 1.0));
+    ui::text(rewrite::tagline(), 46.0, 124.0, 18.0, ui::soft());
     if !g.status.is_empty() { ui::text(&g.status, 46.0, 148.0, 17.0, Color::new(1.0, 0.75, 0.4, 1.0)); }
     let m = menu(g);
     for (i, (k, name, _)) in m.iter().enumerate() {
@@ -213,6 +220,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         ui::keycap(&k.to_string(), x + 2.0, y + h - 2.0, 15.0);
         let big = *k == '4' || *k == '5' || *k == 'U' || *k == 'S';
         let c = if big { accent } else if sel { ui::ink() } else { Color::new(0.86, 0.82, 0.78, 1.0) };
+        let name = &rewrite::title_name(*k, name, g.title_t);
         ui::text(name, x + 38.0 + if sel { 4.0 } else { 0.0 }, y + 19.0, if big { 22.0 } else { 19.0 }, c);
     }
     // What the highlighted one is, under the list.

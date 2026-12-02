@@ -127,7 +127,7 @@ impl Sfx {
 
     /// A caption for people who can't hear the sounds (Settings > Accessibility > Captions).
     pub fn caption(&self, text: &str) {
-        if !crate::settings::with(|s| s.captions) { return; }
+        if !crate::settings::FULL.captions { return; }
         let mut c = self.captions.borrow_mut();
         let now = macroquad::time::get_time();
         if let Some(last) = c.iter_mut().find(|(t, _)| t == text) { last.1 = now; return; }

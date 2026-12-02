@@ -24,7 +24,7 @@ pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
 }
 
 pub(crate) fn bubble(text: &str, via: &str, x: f32, y: f32) {
-    let fs = if settings::with(|s| s.big_text) { 24.0 } else { 18.0 };
+    let fs = if settings::FULL.big_text { 24.0 } else { 18.0 };
     let w = fs / 18.0 * 280.0;
     let lines = wrap(text, w - 20.0, fs);
     let h = lines.len() as f32 * fs + if via.is_empty() { 10.0 } else { 24.0 };
@@ -61,7 +61,7 @@ pub(crate) fn light_texture() -> Texture2D {
 /// with black bars at the sides or top. VW x VH is that canvas.
 pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     let (floor, wall, m_name, drained) = (map_floor(g.map), map_wall(g.map), map_name(g.map), map_drained(g.map));
-    let shake = if g.fear > 0.75 && !settings::with(|s| s.reduce_motion) { rand::gen_range(-1.5, 1.5) } else { 0.0 };
+    let shake = if g.fear > 0.75 && !settings::FULL.reduce_motion { rand::gen_range(-1.5, 1.5) } else { 0.0 };
     let (sw, sh) = (MW as f32 * T, MH as f32 * T);
     let cam = view3d::camera(g, None);
     // Where something on this map shows up on screen: its tile spot in 2D, projected from 3D in first person.
@@ -331,7 +331,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         draw_text(t, sw - measure_text(t, None, 16, 1.0).width - 16.0, 23.0, 16.0, WHITE);
     }
     // Flashing lights (only if turned on through the four warnings): lightning, and a strobe when a jumpscare starts.
-    let (flashing, jumpscares, high_contrast, big) = settings::with(|s| (s.flashing, s.jumpscares, s.high_contrast, s.big_text));
+    let (flashing, jumpscares, high_contrast, big) = { let f = settings::FULL; (f.flashing, f.jumpscares, f.high_contrast, f.big_text) };
     if flashing && g.flash_t > 0.0 {
         draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(0.9, 0.92, 1.0, (g.flash_t / 0.15).min(1.0) * 0.8));
     }

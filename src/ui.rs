@@ -53,7 +53,7 @@ pub fn soft() -> Color { tint(SOFT) }
 pub fn dim() -> Color { tint(DIM) }
 fn bg() -> Color { mix(mix(Color::new(0.075, 0.05, 0.05, 1.0), Color::new(0.02, 0.07, 0.03, 1.0), rot()), Color::new(0.09, 0.0, 0.01, 1.0), bleed()) }
 
-fn calm() -> bool { settings::with(|s| s.reduce_motion) }
+fn calm() -> bool { settings::FULL.reduce_motion }
 
 /// A small shake (more as it rots); none with reduce motion.
 pub fn jitter(seed: f32) -> Vec2 {
@@ -425,7 +425,7 @@ pub fn overlay() {
         let beat = if calm() { 0.6 } else { 0.6 + 0.4 * ((t * 2.2).sin().max(0.0)).powf(6.0) };
         draw_rectangle(x0, 0.0, w, VH, Color::new(0.8, 0.0, 0.02, 0.12 * b * beat));
     }
-    let tears = settings::with(|s| s.flashing) && !calm();
+    let tears = settings::FULL.flashing && !calm();
     if tears && r.max(b) > 0.4 {
         let n = |v: f32| ((v * 12.9898).sin() * 43758.547).fract().abs();
         let tick = (t * 12.0).floor();

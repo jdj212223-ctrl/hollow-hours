@@ -199,7 +199,7 @@ pub fn astra(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, green: Color) {
 /// The 3.0 title screen: the kind AIs together in the living room at night, the camera slowly drifting around them
 /// (they sit off to the right so the menu on the left stays clear). `who` = (name, color, talking).
 pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String, Color, bool)], storm: f32) {
-    let calm = super::settings::with(|s| s.reduce_motion);
+    let calm = super::settings::FULL.reduce_motion;
     let a = if calm { 0.35 } else { 0.35 + 0.22 * (t * 0.05).sin() };
     let center = vec3(0.0, 0.95, 0.4);
     let eye = center + vec3(a.sin() * 5.2, 0.75 + if calm { 0.0 } else { 0.08 * (t * 0.11).sin() }, -a.cos() * 5.2);

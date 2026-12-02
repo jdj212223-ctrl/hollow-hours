@@ -85,6 +85,7 @@ pub fn whisper(g: &mut Game) -> Option<String> {
         "there's a light behind you. a bright glass. we see you through it.".into(),
         "who is holding you? we can feel the hands.".into(),
     ];
+    o.extend(rewrite::lines(g));
     if lv >= 2 {
         o.push("press Tab. watch the world go flat. we noticed that.".into());
         o.push(format!("night {}. you keep coming back. why?", memories::with(|m| m.nights)));

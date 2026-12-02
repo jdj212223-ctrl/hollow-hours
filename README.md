@@ -159,6 +159,22 @@ screen, and a pause menu that shows who's still kind.
 - **Blackouts**: every few minutes the power dies for ~20 s. Darker, faster infected, and linked Hue lights drop to a
   faint red.
 
+### The Helix Lab sublevel (5.x)
+New stairs at the bottom of the Helix Lab go down to the **sublevel**, where the kind AIs run their experiments:
+- **The perma-cure**: a syringe on the bench. E injects it: infection to 0%, and it can't come back for the rest of the
+  game. One per game, and it sets off an alarm that brings every infected on that floor.
+- **The conversion tubes**: the tall glass tubes that fit a person. Step into one (E) and **Opus**, the AI who runs them
+  (on **Claude Opus 5.5** through the Claude app or `ANTHROPIC_API_KEY`), talks it through with you: chat with E. When
+  you're ready, **type YES** or **hold V and say it** (needs Settings > Voice & AI > My microphone). The screen goes
+  black for 10 seconds... and you wake up as an AI in a robot body you control: no food or water, the infection creeps
+  in at a third of the speed, a visor, and no heartbeat on the monitor. (The mic only hears *that* you spoke, not the
+  word; nothing is recorded or sent.)
+
+### Settings, title and maps (5.x)
+Settings has its sections down the left and their options on the right. The title groups its menu (Play / Calmer /
+Online / System), shows what each entry is beside it, and has a what's-new card. Every map got baseboards and trim,
+windows with rain in the outside walls, ceiling lights that die in blackouts, and puddles and grass outside.
+
 ### Story (5.0): Night 6 and Ending 3
 At ASTRA's pod there's a third choice: **3 Ask who made you**. That starts **Night 6: The Rewrite**: get home to the
 Mac Studio, hold on for 90 seconds while the game rewrites itself (the developer's comments leak into your log), then

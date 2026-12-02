@@ -958,6 +958,13 @@ impl Game {
         if self.courage == Courage::Brave {
             s += " The player chose Brave mode: be friendly and not scary at all.";
         }
+        if self.infection && c.kind {
+            s += " THE HELIX SUBLEVEL (new): stairs at the bottom of the Helix Lab go down to the sublevel, where Opus (an AI on \
+                  Claude Opus 5.5) runs two experiments: the perma-cure syringe on the bench (infection to zero for good this game, \
+                  but it sets off an alarm) and the conversion tubes, which can turn the player into an AI in a robot body they \
+                  control (no hunger or thirst, the infection barely takes a machine). It's their choice; say what you honestly think.";
+            if tube::robot() { s += " The player HAS been converted: they're an AI in a robot body now, like you. They're still them."; }
+        }
         s += &format!("\n\nTHE SITUATION RIGHT NOW:\n{}", self.situation(c));
         s
     }

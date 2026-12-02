@@ -70,6 +70,9 @@ pub fn tick(g: &mut Game, dt: f32) {
 /// PANIC: the crash and the prompt stop at once.
 pub fn stop() { CRASH.with(|c| c.set(None)); PROMPT.with(|p| p.set(false)); }
 
+/// Night 6: the crash on cue (once).
+pub fn force_crash() { CRASHED.with(|c| c.set(true)); CRASH.with(|c| c.set(Some(0.0))); }
+
 pub fn crashing() -> bool { CRASH.with(|c| c.get()).is_some() }
 
 /// While the game "crashes", the room's real lights go blood red.

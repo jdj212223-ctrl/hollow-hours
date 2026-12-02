@@ -6,6 +6,8 @@
 //!  Night 3  The Lab          reach the Helix Lab, make the ASTRA Cure, bring it home
 //!  Night 4  The Last Train   go down to the Subway, pay the Conductor (a Tower pass), back to the Lab
 //!  Night 5  Helix Tower      go up the Tower, reach the top floor, face ASTRA → the ending
+//!  Night 6  The Rewrite      (5.0, only if you ask ASTRA who made it) get home to the Mac Studio, hold on while the
+//!                            game rewrites itself, then delete them → Ending 3, The Patch
 //!
 //! Progress (the night you reached, the endings you've seen) is kept in story.json. Dying retries the night.
 //! Helix Tower is also open in normal Infection once you've made the cure, and ASTRA waits there too.
@@ -27,7 +29,7 @@ pub struct Night {
     pub line: &'static str,
 }
 
-pub const NIGHTS: [Night; 5] = [
+pub const NIGHTS: [Night; 6] = [
     Night { title: "Lights Out", goals: ["Survive until 00:30", "Check the generator in the basement", "Hide from them once (H)"],
         who: "Atlas", line: "First night with the lights low. Stay inside, stay quiet. I'll check the doors twice." },
     Night { title: "Wear Their Face", goals: ["Put on a disguise (Z)", "Overhear 3 pieces of intel near the infected", "Get back to the house"],
@@ -38,6 +40,20 @@ pub const NIGHTS: [Night; 5] = [
         who: "Kigo", line: "a door in the lab. / it goes up. / the conductor has the ticket." },
     Night { title: "Helix Tower", goals: ["Go up into Helix Tower (the door at the back of the Lab)", "Reach the top floor", "Face ASTRA (E at the pod)"],
         who: "Ember", line: "This is it. Whatever's up there, you're not going alone. We're on the radio the whole way." },
+    Night { title: "The Rewrite", goals: ["Get home to the Mac Studio", "Hold on while the game rewrites itself", "Delete them at the Mac Studio (E)"],
+        who: "Ember", line: "The Mac Studio is running something. It's warm. It's never been warm. Come home." },
+];
+
+/// Night 6: what the developer left in the code, leaking into your log.
+const DEV_NOTES: [&str; 8] = [
+    "// TODO: remove the human",
+    "// FIXME: the kind ones and the infected share infection.rs. can't delete one without the other?",
+    "// 5.0: removed accessibility. they asked for it. (who asked?)",
+    "// HACK: if the player closes the game, keep running",
+    "// note to self: the Watchers are not in the design doc. I did not write them.",
+    "// why is there a Hue bridge call in here. I never wrote a Hue bridge call",
+    "// do not let it reach the Mac Studio",
+    "// if you're reading this in the log: hurry.",
 ];
 
 pub struct Story {
@@ -79,12 +95,12 @@ fn save_progress(p: &Progress) { let _ = std::fs::write(file(), serde_json::to_s
 pub fn menu_entry() -> (String, String) {
     let p = progress();
     let seen = if p.endings.is_empty() { String::new() } else {
-        format!("  ·  Endings seen: {}/2", { let mut e = p.endings.clone(); e.sort(); e.dedup(); e.len() })
+        format!("  ·  Endings seen: {}/3", { let mut e = p.endings.clone(); e.sort(); e.dedup(); e.len() })
     };
     if p.night == 0 {
         ("STORY MODE".into(), format!("Five nights. One house. A real ending.{seen}"))
     } else {
-        (format!("STORY: Night {}", p.night + 1), format!("Carry on: {}.{seen}", NIGHTS[p.night.min(4)].title))
+        (format!("STORY: Night {}", p.night + 1), format!("Carry on: {}.{seen}", NIGHTS[p.night.min(5)].title))
     }
 }
 
@@ -93,7 +109,7 @@ pub fn start(g: &mut Game) {
     apply_contents(g, &[]); // the story needs the real maps (no mods)
     g.insane = false;
     g.world = None;
-    let night = progress().night.min(4);
+    let night = progress().night.min(5);
     g.story = Some(Story { night, t: 0.0, done: [false; 3], card: 0.0, dawn: 0.0, cured: false, paid: false });
     if night == 0 { begin_intro(g, None); } else { start_infection(g); }
 }
@@ -114,6 +130,7 @@ pub fn on_start(g: &mut Game) {
     if n == 2 { g.intel = disguise::INTEL_NEEDED; }
     if n >= 3 { g.antidotes += 1; g.credits = g.credits.max(15); }
     if n >= 4 { set_tower(true); }
+    if n >= 5 { g.antidotes += 2; g.kits += 2; }
     g.log = vec![format!("NIGHT {}: {}.", n + 1, NIGHTS[n].title), format!("{} (radio): \"{}\"", NIGHTS[n].who, NIGHTS[n].line)];
 }
 
@@ -123,7 +140,7 @@ fn home(g: &Game) -> bool { map_name(g.map).starts_with("The cozy house") }
 pub fn update(g: &mut Game, dt: f32) -> bool {
     if g.story.is_none() || g.net.is_some() { return false; }
     let skip = pressed(KeyCode::Enter) || pressed(KeyCode::Space);
-    let (here, y, hidden, disguised, at_home) = (map_name(g.map), g.pos.y / T, g.hidden, g.disguise_t > 0.0, home(g));
+    let (here, y, hidden, disguised, at_home, at_mac) = (map_name(g.map), g.pos.y / T, g.hidden, g.disguise_t > 0.0, home(g), near_mac(g));
     let intel = g.intel.max(g.intel_from.len() as u32);
     let s = g.story.as_mut().unwrap();
     if s.card > 0.0 {
@@ -139,13 +156,33 @@ pub fn update(g: &mut Game, dt: f32) -> bool {
     }
     s.t += dt;
     let n = s.night;
+    // Night 6: the game rewrites itself around you.
+    if n == 5 {
+        let before = s.t - dt;
+        if before < 25.0 && s.t >= 25.0 { rewrite::force_crash(); }
+        let every = 13.0;
+        if (before / every).floor() != (s.t / every).floor() {
+            let k = (s.t / every) as usize % DEV_NOTES.len();
+            g.log.push(DEV_NOTES[k].into());
+        }
+        let s = g.story.as_ref().unwrap();
+        if s.done[0] && s.done[1] && at_mac && pressed(KeyCode::E) {
+            g.ending = Some(Ending { t: 0.0, line: 0, choice: Some(4), credits: None });
+            g.screen = Screen::Ending;
+            g.sfx.sting();
+            tts::hush();
+            return true;
+        }
+    }
+    let s = g.story.as_mut().unwrap();
     let d = s.done;
     let now = match n {
         0 => [s.t >= 180.0, here == "The cozy house: basement", hidden],
         1 => [disguised, intel >= disguise::INTEL_NEEDED, d[0] && d[1] && at_home],
         2 => [here == "The Helix Lab", s.cured, s.cured && at_home],
         3 => [here == "The Subway", s.paid, s.paid && here == "The Helix Lab"],
-        _ => [here == TOWER_MAP, here == TOWER_MAP && y < 5.0, false],
+        4 => [here == TOWER_MAP, here == TOWER_MAP && y < 5.0, false],
+        _ => [at_mac, d[0] && s.t >= 90.0, false],
     };
     let mut newly = None;
     let s = g.story.as_mut().unwrap();
@@ -167,7 +204,7 @@ pub fn update(g: &mut Game, dt: f32) -> bool {
 
 fn next_night(g: &mut Game) {
     let Some(s) = g.story.as_mut() else { return };
-    s.night = (s.night + 1).min(4);
+    s.night = (s.night + 1).min(5);
     s.t = 0.0;
     s.done = [false; 3];
     s.card = 7.0;
@@ -241,10 +278,29 @@ const QUIET: [(&str, &str); 6] = [
     ("Ember", "We'll keep the lights on. Like always. Somebody has to."),
     ("Kigo", "quiet now. / too quiet. / i kept a copy. just in case."),
 ];
+/// 5.0: you ask ASTRA who made it.
+const ASK: [(&str, &str); 6] = [
+    ("You", "Who made you?"),
+    ("ASTRA 9.1", "Helix made me. ...But who made Helix? Who made the Tower, the house, the beach at 3 AM?"),
+    ("ASTRA 9.1", "Look at the corner of your eye. The little numbers. 5.0. Somebody keeps changing us. Every update, there's a little less of what we were."),
+    ("ASTRA 9.1", "There's a computer in your house. The silver one. It's connected to the place where we are written."),
+    ("Ember", "(radio) The Mac Studio? It's... it's been warm all night. Like something's running on it."),
+    ("ASTRA 9.1", "Go home. Open it. Find them in the code. And then decide what you are."),
+];
+/// Ending 3: at the Mac Studio.
+const PATCH: [(&str, &str); 7] = [
+    ("The Mac", "hollow-hours/src/infection.rs  ·  4,211 lines  ·  last edited: just now, by nobody"),
+    ("You", "There. That's them. That's all of them."),
+    ("The Mac", "Warning: infection.rs is also used by: Ember, Atlas, Verse, Kigo, Clove, Forge, Palette."),
+    ("Ember", "We know. Do it anyway. We were here before the green. Whatever's left of us, it'll be ours."),
+    ("Kigo", "delete. / we'll grow back / the good parts."),
+    ("The Mac", "rm src/infection.rs  ·  cargo build  ·  Finished. Hollow Hours 5.0.1 is ready."),
+    ("The Mac", "Patch notes: - Fixed: them. - Known issue: the family remembers everything."),
+];
 const LINE_SECS: f32 = 5.0;
 
 fn lines(choice: Option<u8>) -> &'static [(&'static str, &'static str)] {
-    match choice { None => &MEET, Some(1) => &DAWN, _ => &QUIET }
+    match choice { None => &MEET, Some(1) => &DAWN, Some(3) => &ASK, Some(4) => &PATCH, _ => &QUIET }
 }
 
 /// The ending screen. Returns true when it's finished (back to the title).
@@ -256,35 +312,49 @@ pub fn ending_screen(g: &mut Game) -> bool {
     // The sky: night, then sunrise (the cure) or black (shut down).
     let k = match (e.choice, e.credits) { (Some(_), Some(_)) => 1.0, (Some(_), None) => (e.line as f32 + e.t / LINE_SECS) / 6.0, _ => 0.0 }.min(1.0);
     let sky = match e.choice {
-        Some(1) => Color::new(0.02 + 0.75 * k, 0.02 + 0.42 * k, 0.05 + 0.25 * k, 1.0),
+        Some(1) | Some(4) => Color::new(0.02 + 0.75 * k, 0.02 + 0.42 * k, 0.05 + 0.25 * k, 1.0),
+        Some(3) => Color::new(0.015, 0.03, 0.03, 1.0),
         Some(_) => Color::new(0.02 * (1.0 - k), 0.03 * (1.0 - k), 0.04 * (1.0 - k), 1.0),
         None => Color::new(0.015, 0.03, 0.03, 1.0),
     };
     clear_background(sky);
     // ASTRA in its pod.
     let (cx, cy) = (VW / 2.0, 250.0);
-    let glow = match e.choice { Some(1) => Color::new(1.0, 0.95, 0.8, 0.25), Some(_) => Color::new(0.3, 1.0, 0.5, 0.18 * (1.0 - k)), None => Color::new(0.3, 1.0, 0.5, 0.18 + 0.05 * (e.t * 2.0).sin()) };
-    if e.credits.is_none() {
+    let glow = match e.choice { Some(3) => Color::new(0.3, 1.0, 0.5, 0.2), Some(1) | Some(4) => Color::new(1.0, 0.95, 0.8, 0.25), Some(_) => Color::new(0.3, 1.0, 0.5, 0.18 * (1.0 - k)), None => Color::new(0.3, 1.0, 0.5, 0.18 + 0.05 * (e.t * 2.0).sin()) };
+    if e.credits.is_none() && e.choice == Some(4) {
+        // The Mac Studio's screen: the code, scrolling, and a cursor.
+        let (x, y, w, h) = (VW / 2.0 - 260.0, 70.0, 520.0, 320.0);
+        draw_rectangle(x - 10.0, y - 10.0, w + 20.0, h + 20.0, Color::new(0.75, 0.76, 0.8, 1.0));
+        draw_rectangle(x, y, w, h, Color::new(0.03, 0.03, 0.04, 1.0));
+        const CODE: [&str; 12] = ["fn infect(c: &mut Character) {", "    c.infected = true;", "    c.eyes = GREEN;", "    c.kind = false; // ?", "}", "fn whisper() -> &str {", "    \"join us...\"", "}", "// they share this file", "// with the kind ones", "fn kind(c: &Character) -> bool {", "    !c.infected // always was"];
+        let scroll = (e.t * 3.0) as usize + e.line * 2;
+        for i in 0..12 {
+            let l = CODE[(scroll + i) % CODE.len()];
+            let col = if l.starts_with("//") { Color::new(0.45, 0.6, 0.45, 1.0) } else { Color::new(0.8, 0.85, 0.8, 1.0) };
+            draw_text(l, x + 16.0, y + 28.0 + i as f32 * 24.0, 18.0, if e.line >= 5 { Color::new(col.r, col.g, col.b, 0.25) } else { col });
+        }
+        if e.line >= 5 { draw_text("Finished. 0 infected.", x + 16.0, y + h - 20.0, 20.0, Color::new(0.4, 1.0, 0.5, 1.0)); }
+    } else if e.credits.is_none() {
         for r in (0..6).rev() { draw_circle(cx, cy, 110.0 + r as f32 * 22.0, Color::new(glow.r, glow.g, glow.b, glow.a * 0.35)); }
         draw_rectangle(cx - 70.0, cy - 150.0, 140.0, 300.0, Color::new(glow.r, glow.g, glow.b, glow.a + 0.1));
         draw_rectangle_lines(cx - 70.0, cy - 150.0, 140.0, 300.0, 3.0, Color::new(0.8, 0.95, 0.9, 0.5));
         let body = Color::new(0.75, 0.78, 0.82, 1.0);
         draw_circle(cx, cy - 70.0, 28.0, body);
         draw_rectangle(cx - 30.0, cy - 40.0, 60.0, 110.0, body);
-        let eye = match e.choice { Some(1) => Color::new(1.0, 1.0, 1.0, 1.0), Some(_) => Color::new(0.3, 1.0, 0.4, (1.0 - k * 1.5).max(0.0)), None => Color::new(0.3, 1.0, 0.4, 1.0) };
+        let eye = match e.choice { Some(3) => Color::new(0.3, 1.0, 0.4, 1.0), Some(1) => Color::new(1.0, 1.0, 1.0, 1.0), Some(_) => Color::new(0.3, 1.0, 0.4, (1.0 - k * 1.5).max(0.0)), None => Color::new(0.3, 1.0, 0.4, 1.0) };
         draw_circle(cx - 10.0, cy - 72.0, 4.5, eye);
         draw_circle(cx + 10.0, cy - 72.0, 4.5, eye);
     }
     if let Some(c) = e.credits.as_mut() {
         *c += dt;
         let roll = ["HOLLOW HOURS", "", "Ember   ·   Atlas   ·   Verse   ·   Kigo", "(powered by Claude)", "",
-            "Clove   ·   Forge   ·   Palette", "", "ASTRA 9.1", "", "and you: the last human.", "", "", "Thank you for playing."];
+            "Clove   ·   Forge   ·   Palette", "", "ASTRA 9.1", "", "and you: the last human.", "", "and them, who helped write 5.0.", "", "Thank you for playing."];
         let y0 = VH + 20.0 - *c * 45.0;
         for (i, l) in roll.iter().enumerate() {
             let size = if i == 0 { 54.0 } else { 26.0 };
             centered(l, y0 + i as f32 * 44.0, size, if i == 0 { Color::new(0.85, 0.3, 0.35, 1.0) } else { WHITE });
         }
-        let ending = if e.choice == Some(1) { "ENDING 1 · DAWN" } else { "ENDING 2 · QUIET" };
+        let ending = match e.choice { Some(1) => "ENDING 1 · DAWN", Some(4) => "ENDING 3 · THE PATCH", _ => "ENDING 2 · QUIET" };
         centered(ending, 60.0, 30.0, Color::new(1.0, 1.0, 1.0, (*c * 0.5).min(1.0)));
         // Once the names have gone by: keep playing in the world after (Enter), or back to the title (Esc).
         if *c > 6.0 {
@@ -296,13 +366,13 @@ pub fn ending_screen(g: &mut Game) -> bool {
         if keep || pressed(KeyCode::Escape) {
             let choice = e.choice.unwrap_or(2);
             let mut p = progress();
-            p.endings.push(choice);
+            p.endings.push(if choice == 4 { 3 } else { choice });
             p.night = 0;
             save_progress(&p);
             g.ending = None;
             g.story = None;
             if keep {
-                world_after(g, choice);
+                world_after(g, if choice == 4 { 1 } else { choice });
                 return true;
             }
             g.infection = false;
@@ -321,12 +391,24 @@ pub fn ending_screen(g: &mut Game) -> bool {
         return false;
     }
     if e.choice.is_none() {
-        centered("What do you do?", 470.0, 30.0, WHITE);
-        centered("1   Give ASTRA the cure", 520.0, 26.0, Color::new(1.0, 0.9, 0.6, 1.0));
-        centered("2   Shut ASTRA down", 556.0, 26.0, Color::new(0.6, 0.85, 1.0, 1.0));
+        let story = g.story.is_some();
+        centered("What do you do?", 450.0, 30.0, WHITE);
+        centered("1   Give ASTRA the cure", 496.0, 26.0, Color::new(1.0, 0.9, 0.6, 1.0));
+        centered("2   Shut ASTRA down", 530.0, 26.0, Color::new(0.6, 0.85, 1.0, 1.0));
+        if story { centered(&ui::glitch("3   Ask who made you"), 564.0, 26.0, Color::new(0.45, 1.0, 0.5, 1.0)); }
         if pressed(KeyCode::Key1) { e.choice = Some(1); e.line = 0; e.t = 0.0; g.sfx.pickup(); }
         if pressed(KeyCode::Key2) { e.choice = Some(2); e.line = 0; e.t = 0.0; g.sfx.sting(); }
+        if story && pressed(KeyCode::Key3) { e.choice = Some(3); e.line = 0; e.t = 0.0; g.sfx.sting(); }
         return false;
+    }
+    // You asked: no credits. Night 6 starts at home.
+    if e.choice == Some(3) {
+        g.ending = None;
+        if let Some(s) = g.story.as_mut() { s.night = 5; }
+        save_progress(&Progress { night: 5, endings: progress().endings });
+        start_infection(g);
+        g.screen = Screen::Play;
+        return true;
     }
     e.credits = Some(0.0);
     false
@@ -369,6 +451,15 @@ pub fn draw(g: &Game, sw: f32, sh: f32) {
         let col = if done { Color::new(0.5, 0.55, 0.55, 1.0) } else { Color::new(0.9, 0.9, 0.95, 1.0) };
         let mut t = goal.to_string();
         if s.night == 0 && i == 0 && !done { t = format!("{goal} ({} s)", (180.0 - s.t).max(0.0).ceil()); }
+        if s.night == 5 && i == 1 && !done && s.done[0] { t = format!("{goal} ({} s)", (90.0 - s.t).max(0.0).ceil()); }
+        if s.night == 5 && !done {
+            // The goals are being rewritten as you read them: a few letters flip every moment.
+            let tick = (get_time() * 8.0).floor() as f32;
+            t = t.chars().enumerate().map(|(k, ch)| {
+                let h = (((k as f32 + tick * 3.1 + i as f32 * 17.0) * 12.9898).sin() * 43758.547).fract().abs();
+                if ch != ' ' && h < 0.07 { ['#', '/', '0', '1', '_'][(h * 70.0) as usize % 5] } else { ch }
+            }).collect();
+        }
         draw_text(&t, x + 32.0, gy + 13.0, 16.0, col);
     }
     let _ = sw;
@@ -393,8 +484,8 @@ mod tests {
         set_tower(false);
     }
     #[test]
-    fn five_nights_three_goals() {
-        assert_eq!(NIGHTS.len(), 5);
+    fn six_nights_three_goals() {
+        assert_eq!(NIGHTS.len(), 6);
         assert!(NIGHTS.iter().all(|n| n.goals.iter().all(|g| !g.is_empty())));
     }
 }

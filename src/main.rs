@@ -12,6 +12,7 @@ mod hue;
 mod rewrite;
 mod tube;
 mod reborn;
+mod duo;
 mod hunt;
 mod screens;
 mod meta;
@@ -2281,6 +2282,8 @@ async fn main() {
             _ => pad::Mode::Menu,
         };
         pad::update(pad_mode, g.net.is_some());
+        // iPhone Duo: folding it is noticed (see duo.rs).
+        duo::watch(&mut g, get_frame_time());
         // Logged in or out: phones ask your computer's Claude with this login; computers (re)start lending.
         let tok = g.account.as_ref().map(|a| a.token.clone());
         if tok != g.link_token {

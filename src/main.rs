@@ -617,30 +617,47 @@ fn site() -> String {
     std::env::var("HOLLOW_SERVER").unwrap_or_else(|_| net::SERVER.into()).replacen("wss://", "https://", 1).replacen("ws://", "http://", 1)
 }
 
-/// The login lives in the macOS Keychain (service "Hollow Hours"): encrypted, remembered across restarts and updates,
-/// and only the session token + display name (never the password). An old account.json is moved in and deleted.
-#[cfg(any(target_os = "macos", windows))]
+/// Windows: the login lives in the Credential Manager (service "Hollow Hours"): only the session token + display
+/// name (never the password). It never asks you anything.
+#[cfg(windows)]
 fn keychain() -> Option<keyring::Entry> {
     keyring::Entry::new("Hollow Hours", "account").ok()
 }
 
-/// Linux / SteamOS: often no password store is running, so the login stays in a file only you can read.
-#[cfg(not(any(target_os = "macos", windows)))]
+/// macOS, Linux / SteamOS: the login stays in a file only you can read (account.json in the game's folder, 0600).
+/// macOS used to keep it in the Keychain, but the downloads aren't signed with an Apple developer certificate, so
+/// macOS saw every update as a new app and asked for the Keychain password again each time.
+#[cfg(not(windows))]
 struct NoKeychain;
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(windows))]
 impl NoKeychain {
     fn get_password(&self) -> Result<String, ()> { Err(()) }
     fn set_password(&self, _: &str) -> Result<(), ()> { Err(()) }
     fn delete_credential(&self) -> Result<(), ()> { Ok(()) }
 }
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(windows))]
 fn keychain() -> Option<NoKeychain> { None }
+
+/// macOS, once: a login from the old Keychain moves into the file and leaves the Keychain (the last time it asks).
+#[cfg(target_os = "macos")]
+fn from_old_keychain() -> Option<Account> {
+    let e = keyring::Entry::new("Hollow Hours", "account").ok()?;
+    let a = serde_json::from_str::<Account>(&e.get_password().ok()?).ok()?;
+    let _ = e.delete_credential();
+    Some(a)
+}
+#[cfg(not(target_os = "macos"))]
+fn from_old_keychain() -> Option<Account> { None }
 
 fn load_account() -> Option<Account> {
     if let Some(a) = keychain().and_then(|e| e.get_password().ok()).and_then(|t| serde_json::from_str::<Account>(&t).ok()) {
         return Some(a);
     }
-    let old: Account = serde_json::from_str(&std::fs::read_to_string(account_file()).ok()?).ok()?;
+    if let Some(a) = std::fs::read_to_string(account_file()).ok().and_then(|t| serde_json::from_str::<Account>(&t).ok()) {
+        save_account(&a);
+        return Some(a);
+    }
+    let old = from_old_keychain()?;
     save_account(&old);
     Some(old)
 }
@@ -3430,8 +3447,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// The Keychain keeps the login (a separate test entry, removed again at the end).
-    #[cfg(any(target_os = "macos", windows))]
+    /// Windows' Credential Manager keeps the login (a separate test entry, removed again at the end).
+    #[cfg(windows)]
     #[test]
     fn keychain_remembers_the_login() {
         let e = keyring::Entry::new("Hollow Hours (test)", "account").unwrap();

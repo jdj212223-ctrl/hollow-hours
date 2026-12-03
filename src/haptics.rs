@@ -49,6 +49,13 @@ impl Vest {
     }
 
     pub fn play(&self, e: Effect) {
+        // VR controllers rumble with the same moments (xr.rs).
+        match e {
+            Effect::Chill => crate::xr::buzz(0.35, 0.25),
+            Effect::Heartbeat => crate::xr::buzz(0.5, 0.08),
+            Effect::Tense => crate::xr::buzz(0.9, 0.35),
+            Effect::StopAll => {}
+        }
         let stop = matches!(e, Effect::StopAll);
         if let Some(tx) = &self.tx {
             if self.enabled || stop {

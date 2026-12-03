@@ -123,6 +123,33 @@ If you allow it, Infection mode reaches outside the game:
 - **Your window switches** to TextEdit (75%) or Finder (100%).
 - **M** on the title screen changes your answer. **P** (panic) stops all of it for the rest of the session.
 
+## 6.1: VR (Meta Quest and PC headsets)
+
+Hollow Hours in a headset, through OpenXR.
+
+- **Meta Quest** (Quest 2, 3, 3S, Pro): sideload `Hollow-Hours-Quest.apk` (SideQuest, or `adb install`). It's under
+  Unknown Sources and starts straight in VR.
+- **PC VR** (SteamVR, Quest Link / Air Link, Windows Mixed Reality, Monado on Linux): Settings → Web & meta → VR, or
+  start the game with `--vr` (or `HOLLOW_VR=1`). The window keeps showing the game for whoever's watching.
+
+In 3D the world is drawn for each eye from where your head really is, at your real height. Your right hand holds the
+flashlight, and the beam follows it. The HUD floats in front of you and follows your gaze lazily. Everywhere else
+(the title, menus, the 2D map, the Mac) the game's screen hangs in a dark room like a cinema screen.
+
+| Controller | Playing | Menus |
+|---|---|---|
+| Left stick | walk (where you look) | move |
+| Right stick | snap turn (30°) | move |
+| A / right trigger | talk / use (trigger: radio) | OK |
+| B | | back |
+| X / Y | hide / 2D-3D map | |
+| ☰ (left) | pause | |
+| Grips | sneak (left), voice (right) | |
+| Stick clicks | sprint (left), **PANIC** (right) | |
+
+The controllers rumble with the scares. Walking around your room doesn't move you through walls: leaning does, up to
+40 cm.
+
 ## 6.0: REBORN
 
 Hollow Hours starts out exactly as it was (5.0, the Rewrite). Play for **14 minutes** (counted across all your offline

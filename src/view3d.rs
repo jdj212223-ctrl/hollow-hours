@@ -29,6 +29,14 @@ pub fn camera(g: &Game, target: Option<RenderTarget>) -> Camera3D {
     }
 }
 
+/// Where your eyes are in VR (xr.rs): the game's eye, without the walking bob and the fear shake (in a headset those
+/// would make you sick; your own head does the moving).
+pub fn eye_anchor(g: &Game) -> Vec3 {
+    let p = super::drone::view_pos(g) / T;
+    let eye = if g.drone.is_some() { 1.55 } else if g.hidden { 0.45 } else { EYE };
+    vec3(p.x, eye + super::passage::lift(g) + super::reborn::lift(), p.y)
+}
+
 /// Where a 3D point shows up on the canvas (None if it's behind you).
 pub fn project(cam: &Camera3D, p: Vec3) -> Option<Vec2> {
     let clip = cam.matrix() * vec4(p.x, p.y, p.z, 1.0);
@@ -36,6 +44,15 @@ pub fn project(cam: &Camera3D, p: Vec3) -> Option<Vec2> {
     let n = clip.truncate() / clip.w;
     if n.x.abs() > 1.3 || n.y.abs() > 1.3 { return None; }
     Some(vec2((n.x + 1.0) / 2.0 * vw() - margin(), (1.0 - n.y) / 2.0 * VIEW_H))
+}
+
+/// A headset eye's camera (any matrix: the two halves of the lens aren't symmetric).
+struct VrCam(Mat4, RenderTarget);
+impl Camera for VrCam {
+    fn matrix(&self) -> Mat4 { self.0 }
+    fn depth_enabled(&self) -> bool { true }
+    fn render_pass(&self) -> Option<RenderPass> { Some(self.1.render_pass.clone()) }
+    fn viewport(&self) -> Option<(i32, i32, i32, i32)> { None }
 }
 
 fn indoors(m: usize) -> bool {
@@ -70,8 +87,16 @@ fn mul(c: Color, k: f32) -> Color { Color::new(c.r * k, c.g * k, c.b * k, c.a) }
 
 /// Draws the world into `view` (a render target with a depth buffer).
 pub fn render(g: &Game, view: &RenderTarget) {
-    let cam = camera(g, Some(view.clone()));
-    set_camera(&cam);
+    let mut cam = camera(g, Some(view.clone()));
+    // VR (xr.rs): drawn from one eye of the headset instead.
+    let vr = super::xr::eye();
+    if let Some(e) = &vr {
+        cam.position = e.pos;
+        cam.target = e.pos + e.look;
+        set_camera(&VrCam(e.m, e.rt.clone()));
+    } else {
+        set_camera(&cam);
+    }
     let m = g.map;
     let dark = if g.on(0) { map_dark(m) } else { 0.1 };
     // 5.0 blackouts: everything past your beam goes black.
@@ -103,7 +128,8 @@ pub fn render(g: &Game, view: &RenderTarget) {
     let sky = if reborn && !inside { mix3(sky, Color::new(0.04, 0.02, 0.09, 1.0), 0.8) } else if reborn { mix3(sky, Color::new(0.02, 0.015, 0.04, 1.0), 0.6) } else { sky };
     let sky = mix3(sky, Color::new(0.16, 0.05, 0.01, 1.0), super::reborn::hole_glow() * if inside { 0.15 } else { 0.5 });
     clear_background(sky);
-    let look = (cam.target - cam.position).normalize_or_zero();
+    // The flashlight: where you look (in VR, where your right hand points).
+    let look = vr.as_ref().map(|e| e.beam.normalize_or_zero()).unwrap_or((cam.target - cam.position).normalize_or_zero());
     let beam = if gone { Color::new(1.0, 0.3, 0.25, 1.0) } else { mix3(Color::new(1.0, 0.9, 0.7, 1.0), Color::new(0.6, 1.0, 0.6, 1.0), if g.infection { g.inf } else { 0.0 }) };
     let fog = Fog { eye: cam.position, dist: (17.0 - dark * 10.0 - g.fear * 3.0).max(4.5) * (1.0 - out * 0.35), col: if out > 0.0 { mix3(sky, BLACK, out) } else { sky }, look, dark: dark.clamp(0.2, 1.0), beam };
     let (floor, wall, drained) = (map_floor(m), map_wall(m), map_drained(m));

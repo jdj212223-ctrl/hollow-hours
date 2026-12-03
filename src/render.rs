@@ -68,7 +68,10 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     let at = |p: Vec2, height: f32| -> Option<Vec2> {
         if g.view3d { view3d::project(&cam, vec3(p.x / T, height, p.y / T)) } else { Some(p) }
     };
-    if g.view3d {
+    // VR (xr.rs): the world is in the headset itself; the canvas only carries what floats over it.
+    if g.view3d && crate::xr::world_mode(g) {
+        // nothing: the HUD below and the overlays still draw
+    } else if g.view3d {
         draw_texture_ex(&view.texture, -margin(), 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(vw(), sh)), flip_y: true, ..Default::default() });
         // 5.0: the picture splits as the infection takes you (a red and a green ghost of the view, drifting apart).
         let split = if g.infection { (g.inf - 0.25).max(0.0) * 8.0 + if g.lost_control { 4.0 } else { 0.0 } } else { 0.0 } + g.fear * 1.5;

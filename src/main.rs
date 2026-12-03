@@ -13,6 +13,7 @@ mod rewrite;
 mod tube;
 mod reborn;
 mod duo;
+mod xr;
 mod hunt;
 mod screens;
 mod meta;
@@ -2257,6 +2258,13 @@ async fn main() {
     let focus_sub = macroquad::input::utils::register_input_subscriber();
     let mut focus = Focus { lost: false };
     let (mut canvas, mut cam, mut view) = make(cur_w);
+    // VR (6.1): a Meta Quest starts in the headset; a PC when asked (--vr, HOLLOW_VR=1, or Settings).
+    if xr::wanted_at_launch() {
+        match xr::start() {
+            Ok(()) => g.status = "VR: put your headset on.".into(),
+            Err(e) => g.log.push(format!("VR: {e}")),
+        }
+    }
     loop {
         let w = wanted_vw();
         if (w - cur_w).abs() >= 1.0 {
@@ -2295,6 +2303,7 @@ async fn main() {
             };
         }
         set_camera(&cam);
+        // VR: while the world is drawn in the headset, the canvas is see-through (it's the HUD floating over it).
         settings::set_playing(g.screen == Screen::Play);
         // 5.0: always full speed (the game speed setting is gone).
         let dt = get_frame_time().min(0.05) * if g.screen == Screen::Play { settings::FULL.game_speed } else { 1.0 };
@@ -2367,7 +2376,8 @@ async fn main() {
                 }
             }
         }
-        clear_background(BLACK);
+        // VR: while the world is drawn in the headset, the canvas is see-through (it's the HUD floating over it).
+        clear_background(if xr::world_mode(&g) { Color::new(0.0, 0.0, 0.0, 0.0) } else { BLACK });
         // Leaving the game for a moment (chat, the Mac Studio, the pause menu...): let the mouse go, and take it back
         // when you return, like Minecraft.
         if g.grabbed && g.screen != Screen::Play {
@@ -2777,6 +2787,17 @@ async fn main() {
         clear_background(BLACK);
         let (s, ox, oy) = canvas_fit();
         draw_texture_ex(&canvas.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, VH * s)), flip_y: true, ..Default::default() });
+        // VR: both eyes, then to the headset (the window keeps showing the game, for whoever's watching).
+        if xr::on() {
+            xr::frame(&mut g, &canvas);
+            if xr::world_mode(&g) && !cfg!(target_os = "android") {
+                // the window shows the world too, not just the see-through HUD
+                view3d::render(&g, &view);
+                set_default_camera();
+                draw_texture_ex(&view.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, view3d::VIEW_H * s)), flip_y: true, ..Default::default() });
+                draw_texture_ex(&canvas.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, VH * s)), flip_y: true, ..Default::default() });
+            }
+        }
         if !g.shots.is_empty() {
             let path = std::env::temp_dir().join("hollow-hours-shot.png");
             get_screen_data().export_png(&path.to_string_lossy());

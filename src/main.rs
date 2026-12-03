@@ -11,6 +11,7 @@ mod haptics;
 mod hue;
 mod rewrite;
 mod tube;
+mod reborn;
 mod hunt;
 mod screens;
 mod meta;
@@ -982,6 +983,7 @@ impl Game {
                   control (no hunger or thirst, the infection barely takes a machine). It's their choice; say what you honestly think.";
             if tube::robot() { s += " The player HAS been converted: they're an AI in a robot body now, like you. They're still them."; }
         }
+        if c.kind || c.claude { s += " "; s += &reborn::prompt(); }
         s += &format!("\n\nTHE SITUATION RIGHT NOW:\n{}", self.situation(c));
         s
     }
@@ -1169,6 +1171,12 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
                 _ => { let local = local_mods(); apply_contents(g, &local); start_infection(g); }
             }
             json!({"ok": true, "mode": if g.infection { "infection" } else { "normal" }})
+        }
+        // Turn the view (degrees): yaw 0 = east, -90 = north; pitch up is positive.
+        "look" => {
+            if let Some(y) = a["yaw"].as_f64() { g.yaw = (y as f32).to_radians(); }
+            if let Some(p) = a["pitch"].as_f64() { g.pitch = (p as f32).to_radians().clamp(-1.1, 1.1); }
+            json!({"ok": true})
         }
         "move" => {
             let secs = a["seconds"].as_f64().unwrap_or(1.0).clamp(0.1, 5.0) as f32;
@@ -1364,6 +1372,7 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
 fn start_infection(g: &mut Game) {
     hunt::reset();
     tube::reset();
+    reborn::reset();
     reset_world();
     g.after = false;
     g.infection = true;
@@ -2383,6 +2392,7 @@ async fn main() {
             Screen::Title => {
                 let act = title::update(&mut g, get_frame_time());
                 title::draw(&g, &view, &cam);
+                reborn::draw_wake(&mut g, get_frame_time());
                 if act == Some('1') { g.courage = Courage::Brave; g.screen = Screen::Play; }
                 if act == Some('2') { g.courage = Courage::Normal; g.screen = Screen::Play; }
                 if act == Some('3') { g.courage = Courage::Phobias; g.screen = Screen::PickPhobias; }
@@ -2466,12 +2476,12 @@ async fn main() {
                 let (bx, by, bw, bh) = (ui::LEFT + 24.0 + fw - 72.0, 312.0, 72.0, 44.0);
                 let (over, click) = ui::hit(bx, by, bw, bh);
                 draw_rectangle(bx, by, bw, bh, Color::new(1.0, 1.0, 1.0, if over { 0.14 } else { 0.07 }));
-                draw_text(if g.show_pw { "Hide" } else { "Show" }, bx + 16.0, by + 28.0, 20.0, ui::INK);
+                draw_text(if g.show_pw { "Hide" } else { "Show" }, bx + 16.0, by + 28.0, 20.0, ui::ink());
                 if click || pressed(KeyCode::F1) { g.show_pw = !g.show_pw; }
                 ui::panel(ui::LEFT + fw + 72.0, 190.0, VW - fw - 72.0 - 2.0 * ui::LEFT, 210.0);
                 draw_text("Or with your browser", ui::LEFT + fw + 96.0, 228.0, 22.0, Color::new(0.55, 0.85, 1.0, 1.0));
                 for (i, l) in wrap("Press B to log in on the website (click Allow there), or copy a code from the website's \"Open Hollow Hours\" page and paste it here (Cmd+V).", VW - fw - 72.0 - 2.0 * ui::LEFT - 48.0, 18.0).iter().enumerate() {
-                    draw_text(l, ui::LEFT + fw + 96.0, 258.0 + i as f32 * 24.0, 18.0, ui::SOFT);
+                    draw_text(l, ui::LEFT + fw + 96.0, 258.0 + i as f32 * 24.0, 18.0, ui::soft());
                 }
                 ui::status(&g.status.clone());
                 ui::hints(&[("Enter", "log in"), ("Tab", "next box"), ("B", "browser"), ("F1", "show password"), ("Esc", "back")]);
@@ -2528,8 +2538,8 @@ async fn main() {
                 let k = SIZES.iter().position(|&n| n == g.server_max).unwrap_or(7);
                 if pressed(KeyCode::Up) && k + 1 < SIZES.len() { g.server_max = SIZES[k + 1]; }
                 if pressed(KeyCode::Down) && k > 0 { g.server_max = SIZES[k - 1]; }
-                draw_text("MAX PLAYERS", ui::LEFT + 24.0, 308.0, 14.0, ui::DIM);
-                draw_text(&format!("<  {}  >", g.server_max), ui::LEFT + 24.0, 340.0, 26.0, ui::WARM);
+                draw_text("MAX PLAYERS", ui::LEFT + 24.0, 308.0, 14.0, ui::dim());
+                draw_text(&format!("<  {}  >", g.server_max), ui::LEFT + 24.0, 340.0, 26.0, ui::warm());
                 ui::status(&g.status.clone());
                 ui::hints(&[("Enter", "make it and join"), ("↑↓", "max players"), ("Esc", "back")]);
                 let mut chars = typed();
@@ -2609,7 +2619,7 @@ async fn main() {
                     "It only ever creates its OWN new files. It never changes, moves or deletes yours.",
                     "P (panic) stops all of this at once.",
                 ].iter().enumerate() {
-                    draw_text(l, ui::LEFT + 24.0, 214.0 + i as f32 * 30.0, 20.0, if i == 0 { ui::INK } else { ui::SOFT });
+                    draw_text(l, ui::LEFT + 24.0, 214.0 + i as f32 * 30.0, 20.0, if i == 0 { ui::ink() } else { ui::soft() });
                 }
                 ui::hints(&[("Y", "allow"), ("N", "keep everything inside the game")]);
                 if pressed(KeyCode::Y) { g.meta.allowed = Some(true); g.meta.save(); g.screen = Screen::Title; }
@@ -2643,7 +2653,7 @@ async fn main() {
                 draw_circle(VW / 2.0, 220.0, 40.0 + br * 12.0, Color::new(0.4, 0.75, 1.0, 0.12));
                 centered(if br > 0.5 { "breathe in" } else { "breathe out" }, 226.0, 20.0, Color::new(0.75, 0.88, 1.0, 1.0));
                 ui::header_center("You're safe.", "Everything stopped: no chases, no scares, no vest effects.", 360.0, Color::new(0.6, 0.85, 1.0, 1.0));
-                centered("Take a breath. Nothing will happen until you choose.", 440.0, 20.0, ui::SOFT);
+                centered("Take a breath. Nothing will happen until you choose.", 440.0, 20.0, ui::soft());
                 ui::hints(&[("Enter", "back to the game (calm)"), ("Esc", "quit")]);
                 if pressed(KeyCode::Enter) { g.next_crazy = 90.0; g.screen = Screen::Play; g.sfx.start_hum(); }
                 if pressed(KeyCode::Escape) { break; }
@@ -2659,8 +2669,8 @@ async fn main() {
                 draw_world(&g, &light, &view);
                 ui::dim_over_game(0.78);
                 ui::header_center("PAUSED", if g.net.is_some() { "online: the game keeps going while you're here" } else { "" }, 200.0, WHITE);
-                let place = format!("{}  ·  {}{}", map_name(g.map), g.time_text(), g.story.as_ref().map(|s| format!("  ·  Night {}", s.night + 1)).unwrap_or_default());
-                centered(&place, 268.0, 18.0, ui::SOFT);
+                let place = format!("{}  ·  {}{}", reborn::place(&map_name(g.map)), g.time_text(), g.story.as_ref().map(|s| format!("  ·  Night {}", s.night + 1)).unwrap_or_default());
+                centered(&place, 268.0, 18.0, ui::soft());
                 screens::pause_extras(&g);
                 let (hover, click) = ui::choices(&["Back to the game", "Settings", "Quit to the title"], g.pause_sel, VW / 2.0 - 200.0, 300.0, 400.0);
                 if let Some(h) = hover { g.pause_sel = h; }
@@ -2679,11 +2689,22 @@ async fn main() {
                     g.vest.play(haptics::Effect::StopAll);
                     g.sfx.drone(false);
                     g.sfx.sizzle(false);
+                    g.sfx.rumble(false);
+                    reborn::reset();
                     g.screen = Screen::Title;
                 }
             }
             // 5.0: the fake crash holds the whole game.
             Screen::Play | Screen::Typing(_) if rewrite::crashing() => rewrite::draw_crash(&mut g, dt),
+            // 6.0 REBORN: the black hole takes the house (the game doesn't run underneath), then 15 seconds of black.
+            Screen::Play | Screen::Typing(_) if reborn::blacked() => reborn::black(&mut g, dt),
+            Screen::Play | Screen::Typing(_) if reborn::takeover() => {
+                if g.screen != Screen::Play { g.screen = Screen::Play; }
+                reborn::pull(&mut g, dt);
+                if g.view3d { view3d::render(&g, &view); set_camera(&cam); }
+                draw_world(&g, &light, &view);
+                reborn::draw(&g);
+            }
             // The conversion: 10 seconds of black (the game keeps time, nothing else is drawn).
             Screen::Play | Screen::Typing(_) if tube::blacked() => { tube::update(&mut g, dt); tube::draw_black(); }
             Screen::Play | Screen::Typing(_) => {
@@ -2718,6 +2739,7 @@ async fn main() {
                 }
                 draw_world(&g, &light, &view);
                 tube::draw(&g);
+                reborn::draw(&g);
                 rewrite::draw_prompt(&mut g);
                 mclink::ask(&mut g);
                 if let Screen::Typing(i) = g.screen {
@@ -2742,7 +2764,8 @@ async fn main() {
             let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
             let target = if !in_game { 0.0 } else if g.lost_control { 1.0 } else { g.inf.max(if total > 0 { sick as f32 / total as f32 * 0.6 } else { 0.0 }) };
             ui::set_rot(target, in_game && total > 0 && sick == total, get_frame_time());
-            ui::overlay();
+            // 6.0: the black after the black hole is really black (no vignette over it).
+            if !reborn::blacked() { ui::overlay(); }
         }
         // Touch buttons and the joystick (phones and tablets).
         pad::draw(pad_mode);
@@ -2761,7 +2784,8 @@ async fn main() {
             let fam = g.chars.iter().filter(|c| c.claude);
             let (total, sick) = fam.fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
             let l = hue::look(matches!(g.screen, Screen::Play | Screen::Typing(_)), g.infection, g.inf, g.lost_control, total, sick);
-            let l = rewrite::hue_override().or(tube::hue()).or(hunt::hue()).unwrap_or(l);
+            let playing = matches!(g.screen, Screen::Play | Screen::Typing(_));
+            let l = reborn::hue(playing).or(rewrite::hue_override()).or(tube::hue()).or(hunt::hue()).unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }
         next_frame().await;
@@ -2848,7 +2872,7 @@ fn typing(g: &mut Game, i: usize) {
     draw_text(&tag, 36.0, y + 31.0, 16.0, WHITE);
     let cursor = if (get_time() * 2.0) as i32 % 2 == 0 { "_" } else { "" };
     draw_text(&format!("{}{cursor}", g.input), 40.0 + tw, y + 32.0, 22.0, WHITE);
-    draw_text("Enter send · Esc cancel", VW - 200.0, y + 31.0, 14.0, ui::DIM);
+    draw_text("Enter send · Esc cancel", VW - 200.0, y + 31.0, 14.0, ui::dim());
     if pressed(KeyCode::Enter) {
         let text = std::mem::take(&mut g.input);
         g.screen = Screen::Play;
@@ -2872,6 +2896,7 @@ fn update(g: &mut Game, dt: f32) {
     pymod::update(g, dt);
     rewrite::tick(g, dt);
     tube::update(g, dt);
+    reborn::tick(g, dt);
     g.clock += dt;
     // Answers from the AIs.
     while let Ok(r) = g.brains.rx.try_recv() {

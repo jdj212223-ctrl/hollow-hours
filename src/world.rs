@@ -388,10 +388,12 @@ pub(crate) fn builtin_maps() -> Vec<MapData> {
         vec![('M', 1, vec2(14.5, 15.5)), ('N', 3, vec2(14.5, 1.5))],
         vec![('D', 8, vec2(1.5, 7.5))],
     ];
-    BUILTIN.iter().zip(doors).enumerate().map(|(i, (m, d))| MapData {
+    let maps: Vec<MapData> = BUILTIN.iter().zip(doors).enumerate().map(|(i, (m, d))| MapData {
         name: m.name.into(), rows: m.rows.iter().map(|r| r.as_bytes().to_vec()).collect(), dark: m.dark, liminal: m.liminal,
         floor: m.floor, wall: if m.name == "Helix Tower" { Color::new(0.3, 0.1, 0.12, 1.0) } else { Color::new(0.22, 0.2, 0.24, 1.0) }, doors: d, drained: i == 2,
-    }).collect()
+    }).collect();
+    // 6.0: after the black hole, every map is its reborn self.
+    if super::reborn::on() { super::reborn::remake(maps) } else { maps }
 }
 
 thread_local! {
@@ -444,8 +446,9 @@ pub(crate) fn solid(m: usize, x: f32, y: f32) -> bool {
 /// h shelf, v vending machine, q pillar, u beach umbrella, e rock, j pond, i server rack, z boxes.
 /// (r rug / path and x debris are floor.)
 pub(crate) fn blocks(c: char) -> bool {
+    // 6.0: % is void (the world fell into the black hole there), ^ a crystal.
     matches!(c, '#' | 'b' | '~' | 'm' | 's' | '*' | 'n' | 't' | 'o' | '=' | 'y' | 'g' | 'w' | 'a'
-        | 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'l' | '+')
+        | 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'l' | '+' | '%' | '^')
 }
 
 /// Door letter → (map, where you arrive)

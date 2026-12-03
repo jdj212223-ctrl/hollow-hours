@@ -183,7 +183,7 @@ pub fn screen(g: &mut Game) {
 
     // Drawing.
     ui::backdrop();
-    let (ink, soft) = (ui::INK, ui::SOFT);
+    let (ink, soft) = (ui::ink(), ui::soft());
     ui::header("Worlds", "Infection games you can leave and come back to. They save by themselves.");
     let rows: Vec<(String, String)> = std::iter::once(("+  New world".to_string(), format!("starts \"{}\" (Infection)", next_name())))
         .chain(worlds.iter().map(|w| {

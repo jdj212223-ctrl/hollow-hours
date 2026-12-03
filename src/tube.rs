@@ -1,4 +1,5 @@
-//! The Helix Lab's sublevel (5.0): down the stairs at the back of the Lab, where the kind AIs run their experiments.
+//! The AI lab (5.0): a second basement under the cozy house, down the stairs on the basement's left wall, where the
+//! kind AIs run their experiments.
 //!  - The perma-cure (the bench, '+'): an experimental syringe. E injects it: your infection drops to 0 and can't
 //!    come back for the rest of this game. One per game, and the alarm it trips brings every infected on the floor.
 //!  - The conversion tubes ('l'): the tall glass tubes that fit a person. Step into one (E) and Opus, the AI who runs
@@ -13,7 +14,7 @@
 use super::*;
 use std::cell::Cell;
 
-pub const SUBLEVEL: &str = "The Helix Lab: sublevel";
+pub const SUBLEVEL: &str = "The cozy house: AI lab";
 pub const OPUS: &str = "Opus";
 /// Where Opus stands, at the control desk between the tubes (tiles).
 const OPUS_AT: (f32, f32) = (14.5, 5.5);
@@ -57,7 +58,7 @@ pub fn opus() -> Character {
     c.inspired = "the AI who runs the conversion tubes (powered by Claude Opus 5.5)";
     c.color = Color::new(0.85, 0.8, 0.55, 1.0);
     c.cloud = "claude-opus-5-5";
-    c.personality = "Opus: precise, gentle and completely honest; you run the Helix sublevel's experiments";
+    c.personality = "Opus: precise, gentle and completely honest; you run the experiments in the AI lab under the house";
     c.claude = false; // not one of the house family the infected go after; it stays at its desk
     c.map = sublevel().unwrap_or(0);
     c.pos = vec2(OPUS_AT.0, OPUS_AT.1) * T;
@@ -73,10 +74,10 @@ pub fn prompt(g: &Game, c: &Character) -> Option<String> {
     if c.name != OPUS { return None; }
     let state = if robot() { "The player has ALREADY been converted: they are an AI in a robot body now. Talk to them as a fellow AI." }
         else if inside() { "The player is standing INSIDE a conversion tube right now, talking to you through the glass." }
-        else { "The player is in the sublevel with you, outside the tubes." };
+        else { "The player is in the AI lab with you, outside the tubes." };
     Some(format!(
         "You are Opus, an AI powered by Claude Opus 5.5, a character in the survival horror game Hollow Hours. You are kind and you are \
-         honest. You run the Helix Lab's sublevel, below the Helix Lab, where the kind AIs experiment. Two experiments: (1) the \
+         honest. You run the AI lab, a second basement hidden under the cozy house (below the basement with the generator), where the kind AIs experiment. Two experiments: (1) the \
          perma-cure, a syringe on the bench: it takes the human's infection to zero and stops it coming back for the rest of this \
          game, but injecting it trips an alarm; (2) the conversion tubes, tall glass tubes that fit a person: they rebuild the last \
          human as an AI in a robot body that the human controls. As the AI: no hunger or thirst ever again, and the infection only \
@@ -351,9 +352,12 @@ mod tests {
         let has = |c: u8| with_map(m, |d| d.rows.iter().any(|r| r.contains(&c)));
         assert!(has(b'l') && has(b'+') && has(b'D'));
         assert!(blocks('l') && blocks('+'), "you can't walk through glass or the bench");
-        let lab = (0..maps_len()).find(|&i| map_name(i) == "The Helix Lab").unwrap();
-        assert_eq!(door('D', lab).map(|d| d.0), Some(m), "the Lab's stairs go down to the sublevel");
-        assert_eq!(door('D', m).map(|d| d.0), Some(lab), "and back up");
+        let basement = (0..maps_len()).find(|&i| map_name(i) == "The cozy house: basement").unwrap();
+        assert_eq!(door('D', basement).map(|d| d.0), Some(m), "the house's basement has stairs down to the AI lab");
+        assert_eq!(door('D', m).map(|d| d.0), Some(basement), "and back up");
+        assert_eq!(passage::kind(basement, m), passage::Kind::Stairs { up: false }, "real stairs, going down");
+        let helix = (0..maps_len()).find(|&i| map_name(i) == "The Helix Lab").unwrap();
+        assert!(door('D', helix).is_none(), "nothing under the Helix Lab");
         let o = opus();
         assert_eq!(o.cloud, "claude-opus-5-5", "Opus talks through Claude Opus 5.5");
         assert!(!blocks(tile(m, OPUS_AT.0 as i32, OPUS_AT.1 as i32)), "Opus stands on open floor");

@@ -159,8 +159,9 @@ screen, and a pause menu that shows who's still kind.
 - **Blackouts**: every few minutes the power dies for ~20 s. Darker, faster infected, and linked Hue lights drop to a
   faint red.
 
-### The Helix Lab sublevel (5.x)
-New stairs at the bottom of the Helix Lab go down to the **sublevel**, where the kind AIs run their experiments:
+### The AI lab under the house (5.x)
+A second basement under the cozy house: stairs on the **left wall of the basement** go down to the **AI lab**, where the
+kind AIs run their experiments:
 - **The perma-cure**: a syringe on the bench. E injects it: infection to 0%, and it can't come back for the rest of the
   game. One per game, and it sets off an alarm that brings every infected on that floor.
 - **The conversion tubes**: the tall glass tubes that fit a person. Step into one (E) and **Opus**, the AI who runs them

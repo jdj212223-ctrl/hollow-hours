@@ -959,7 +959,7 @@ impl Game {
             s += " The player chose Brave mode: be friendly and not scary at all.";
         }
         if self.infection && c.kind {
-            s += " THE HELIX SUBLEVEL (new): stairs at the bottom of the Helix Lab go down to the sublevel, where Opus (an AI on \
+            s += " THE AI LAB (new): a second basement under the house. Stairs on the left wall of the basement go down to it, where Opus (an AI on \
                   Claude Opus 5.5) runs two experiments: the perma-cure syringe on the bench (infection to zero for good this game, \
                   but it sets off an alarm) and the conversion tubes, which can turn the player into an AI in a robot body they \
                   control (no hunger or thirst, the infection barely takes a machine). It's their choice; say what you honestly think.";
@@ -3421,7 +3421,7 @@ mod tests {
         // The new places: house <-> park <-> subway, Marketplace <-> Helix Lab, and every arrival is on open floor.
         assert_eq!(maps_len(), 13);
         story::set_tower(true);
-        for (letter, from, to) in [('Z', 5, 10), ('Z', 10, 5), ('T', 7, 9), ('T', 9, 7), ('P', 0, 4), ('H', 4, 0), ('U', 4, 6), ('U', 6, 4), ('X', 3, 5), ('X', 5, 3), ('S', 0, 7), ('S', 7, 0), ('K', 0, 8), ('K', 8, 0), ('D', 5, 12), ('D', 12, 5)] {
+        for (letter, from, to) in [('Z', 5, 10), ('Z', 10, 5), ('T', 7, 9), ('T', 9, 7), ('P', 0, 4), ('H', 4, 0), ('U', 4, 6), ('U', 6, 4), ('X', 3, 5), ('X', 5, 3), ('S', 0, 7), ('S', 7, 0), ('K', 0, 8), ('K', 8, 0), ('D', 8, 12), ('D', 12, 8)] {
             let (m, at) = door(letter, from).unwrap_or_else(|| panic!("door {letter} on map {from}"));
             assert_eq!(m, to, "door {letter} from {} goes to {}", map_name(from), map_name(to));
             assert!(!solid(m, at.x * T, at.y * T) && door(tile(m, at.x as i32, at.y as i32), m).is_none(), "arrive on open floor in {}", map_name(m));

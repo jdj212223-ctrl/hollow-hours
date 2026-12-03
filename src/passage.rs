@@ -40,15 +40,13 @@ fn level(m: usize) -> Option<i32> {
     Some(match n.as_str() {
         "The cozy house: upstairs" => 1,
         "The cozy house: basement" => -1,
+        "The cozy house: AI lab" => -2,
         "The cozy house: attic" => 2,
         _ => 0,
     })
 }
 
 pub fn kind(from: usize, to: usize) -> Kind {
-    // 5.0: the Lab's stairs down to the sublevel.
-    let sub = |m: usize| map_name(m) == super::tube::SUBLEVEL;
-    if sub(from) || sub(to) { return Kind::Stairs { up: sub(from) }; }
     match (level(from), level(to)) {
         (Some(a), Some(b)) if a != b => Kind::Stairs { up: b > a },
         (Some(_), None) | (None, Some(_)) => Kind::Door,

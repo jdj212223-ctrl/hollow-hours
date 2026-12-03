@@ -266,9 +266,9 @@ pub fn ask(g: &mut Game) -> bool {
     let (w, h) = (560.0, 150.0);
     let (x, y) = (VW / 2.0 - w / 2.0, 170.0);
     ui::panel(x, y, w, h);
-    draw_text("They want to open Minecraft.", x + 24.0, y + 40.0, 26.0, ui::INK);
+    draw_text("They want to open Minecraft.", x + 24.0, y + 40.0, 26.0, ui::ink());
     draw_text("\"we built you somewhere else. come and see.\"", x + 24.0, y + 72.0, 18.0, Color::new(0.45, 1.0, 0.5, 1.0));
-    draw_text("Y = open my Minecraft launcher     N = no", x + 24.0, y + 116.0, 18.0, ui::SOFT);
+    draw_text("Y = open my Minecraft launcher     N = no", x + 24.0, y + 116.0, 18.0, ui::soft());
     if pressed(KeyCode::Y) {
         if let Ok(mut a) = ASKING.lock() { *a = false; }
         let ok = launch();

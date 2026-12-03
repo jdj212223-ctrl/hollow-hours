@@ -61,6 +61,11 @@ pub struct Sfx {
     /// The breach theme: epic, looping (see breach_theme).
     breach: Option<Sound>,
     breach_on: bool,
+    /// 6.0 REBORN: the BANG, the black hole's rumble (loops while it eats the world), and the reborn world's air.
+    bang: Option<Sound>,
+    rumble: Option<Sound>,
+    rumble_on: bool,
+    pad: Option<Sound>,
     captions: std::cell::RefCell<Vec<(String, f64)>>,
     pub on: bool,
     wind_on: bool,
@@ -116,7 +121,28 @@ impl Sfx {
         // A hit: a low thud with a bit of crunch.
         let hit = gen(0.25, |t, r| ((TAU * 70.0 * t).sin() * 0.7 + r.next() * 0.35) * (-t * 22.0).exp());
         let radio = gen(0.35, |t, r| r.next() * 0.35 * (1.0 - t / 0.35) * if ((t * 60.0) as i32) % 3 == 0 { 1.0 } else { 0.3 });
+        // The BANG: a huge low boom, a crack on top, and a long rolling tail.
+        let bang = gen(4.5, |t, r| {
+            let boom = (TAU * (38.0 - t * 4.0).max(20.0) * t).sin() * (-t * 1.1).exp();
+            let crack = r.next() * (-t * 14.0).exp();
+            let roll = r.next() * 0.25 * (-t * 0.9).exp() * (0.6 + 0.4 * (TAU * 3.0 * t).sin());
+            (boom * 0.9 + crack * 0.8 + roll).clamp(-1.0, 1.0)
+        });
+        // The black hole: a deep rumble under a slowly rising whine (loops every 6 s).
+        let rumble = {
+            let mut last = 0.0;
+            gen(6.0, move |t, r| {
+                last = last * 0.985 + r.next() * 0.015;
+                last * 9.0 + 0.22 * (TAU * 31.0 * t).sin() + 0.18 * (TAU * 31.5 * t).sin() + 0.04 * (TAU * (440.0 + 20.0 * (TAU * t / 6.0).sin()) * t).sin()
+            })
+        };
+        // The reborn world's air: a soft, open chord that breathes (loops every 8 s), instead of the old hum.
+        let pad = gen(8.0, |t, _| {
+            let br = 0.75 + 0.25 * (TAU * t / 8.0).sin();
+            br * (0.10 * (TAU * 110.0 * t).sin() + 0.07 * (TAU * 164.81 * t).sin() + 0.06 * (TAU * 220.5 * t).sin() + 0.035 * (TAU * 277.18 * t).sin() + 0.015 * (TAU * 659.25 * t).sin() * (TAU * 0.125 * t).sin())
+        });
         Sfx {
+            bang: s(bang).await, rumble: s(rumble).await, rumble_on: false, pad: s(pad).await,
             hum: s(hum).await, wind: s(wind).await, heart: s(heart).await, step: s(step).await, sting: s(sting).await,
             growl: s(growl).await, pickup: s(pickup).await, door: s(door).await, radio: s(radio).await, sizzle: s(sizzle).await, sizzle_on: false, buzz: s(buzz).await, buzz_on: false, hit: s(hit).await, breach: s(breach_theme()).await, breach_on: false, captions: Default::default(), on: true, wind_on: false,
         }
@@ -152,6 +178,7 @@ impl Sfx {
     pub fn apply_volumes(&self) {
         let a = Self::amb();
         if let Some(h) = &self.hum { set_sound_volume(h, 0.35 * a); }
+        if let Some(h) = &self.pad { set_sound_volume(h, 0.35 * a); }
         if let (true, Some(w)) = (self.wind_on, &self.wind) { set_sound_volume(w, 0.6 * a); }
         if let (true, Some(z)) = (self.sizzle_on, &self.sizzle) { set_sound_volume(z, 0.55 * a); }
         if let (true, Some(b)) = (self.buzz_on, &self.buzz) { set_sound_volume(b, 0.45 * a); }
@@ -159,7 +186,8 @@ impl Sfx {
     }
 
     pub fn start_hum(&self) {
-        if let (true, Some(s)) = (self.on, &self.hum) {
+        let air = if crate::reborn::on() { &self.pad } else { &self.hum };
+        if let (true, Some(s)) = (self.on, air) {
             play_sound(s, PlaySoundParams { looped: true, volume: 0.35 * Self::amb() });
         }
     }
@@ -203,9 +231,19 @@ impl Sfx {
         if !on && self.wind_on { stop_sound(w); self.wind_on = false; }
         if on { self.caption("[howling wind]"); }
     }
+    /// 6.0: the BANG (once).
+    pub fn bang(&self) { self.once(&self.bang, 1.0); self.caption("[a huge BANG, everything shakes]"); }
+    /// 6.0: the black hole rumbling (loops until it's over).
+    pub fn rumble(&mut self, on: bool) {
+        let Some(s) = &self.rumble else { return };
+        if on && !self.rumble_on && self.on { play_sound(s, PlaySoundParams { looped: true, volume: 0.9 * Self::amb().max(0.4) }); self.rumble_on = true; }
+        if !on && self.rumble_on { stop_sound(s); self.rumble_on = false; }
+        if on { self.caption("[deep rumbling, a rising whine]"); }
+    }
     /// Everything off (the panic key, or M to mute).
     pub fn silence(&mut self) {
-        for s in [&self.hum, &self.wind, &self.sizzle, &self.buzz, &self.breach].into_iter().flatten() { stop_sound(s); }
+        for s in [&self.hum, &self.pad, &self.wind, &self.sizzle, &self.buzz, &self.breach, &self.rumble].into_iter().flatten() { stop_sound(s); }
+        self.rumble_on = false;
         self.breach_on = false;
         self.buzz_on = false;
         self.wind_on = false;

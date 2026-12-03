@@ -115,7 +115,7 @@ pub fn screen(g: &mut Game) {
         while let Ok((a, v)) = rx.try_recv() { g.servers.status.insert(a, v); }
     }
     if g.servers.edit.is_some() { return edit_screen(g); }
-    let soft = ui::SOFT;
+    let soft = ui::soft();
     ui::backdrop();
     ui::header("Servers", "");
     if let Some(t) = ui::tabs(&["My servers", "Browse"], g.servers.browse as usize, 128.0) { g.servers.browse = t == 1; }

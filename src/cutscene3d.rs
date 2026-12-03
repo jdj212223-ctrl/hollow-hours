@@ -264,3 +264,106 @@ pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String,
 
 /// The title room's two rows: the middle one in front, then back, front, back... outwards.
 fn row_back(i: usize, n: usize) -> bool { (i as i32 - (n as i32 - 1) / 2).abs() % 2 == 1 }
+
+/// 6.0 REBORN: the title after the black hole. The family stands on a floating island of the old world (a scrap of
+/// the living room floor, the rug still on it), crystals growing at its edge, the hole's cold ring turning in the
+/// sky behind them, and pieces of the house drifting past: the sofa, the lamp, a door, the window.
+pub fn reborn_title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String, Color, bool)]) {
+    let calm = super::settings::FULL.reduce_motion;
+    let a = if calm { 0.3 } else { 0.3 + 0.18 * (t * 0.04).sin() };
+    let center = vec3(0.0, 1.0, 0.4);
+    let eye = center + vec3(a.sin() * 5.6, 0.9 + 0.1 * (t * 0.09).sin(), -a.cos() * 5.6);
+    let fwd = (center - eye).normalize();
+    let right = fwd.cross(vec3(0.0, 1.0, 0.0)).normalize();
+    let look = center - right * 2.5 + vec3(0.0, 0.25, 0.0);
+    let n = who.len().max(1);
+    let spot = |i: usize| {
+        let k = if n == 1 { 0.5 } else { i as f32 / (n - 1) as f32 };
+        let ang = (k - 0.5) * 2.3;
+        let back = if row_back(i, n) { 0.5 } else { 0.0 };
+        vec3(ang.sin() * 1.75, 0.0, 1.0 - ang.cos() * 0.8 + back)
+    };
+    let cam = scene(view, canvas_cam, eye, look, Color::new(0.025, 0.015, 0.06, 1.0), |_| {
+        // Stars all around (below too: there's nothing under the island).
+        for i in 0..260u32 {
+            let h = i.wrapping_mul(2654435761);
+            let az = (h % 6283) as f32 / 1000.0;
+            let el = ((h / 6283) % 2000) as f32 / 1000.0 - 1.0;
+            let p = vec3(az.cos() * el.cos(), el.sin(), az.sin() * el.cos()) * 30.0 + vec3(0.0, 1.0, 0.0);
+            draw_sphere(p, 0.05 + (i % 3) as f32 * 0.02, None, Color::new(0.85, 0.85, 1.0, 0.45 + 0.4 * (t * 0.8 + i as f32).sin().abs()));
+        }
+        // The remnant ring behind them, high up: black in the middle, a slow cold disk.
+        let ring = vec3(-1.5, 5.2, 14.0);
+        draw_sphere(ring, 2.4, None, BLACK);
+        for i in 0..160 {
+            let f = i as f32 / 160.0;
+            let an = f * std::f32::consts::TAU + t * if calm { 0.05 } else { 0.18 };
+            let band = 1.3 + ((i * 7) % 13) as f32 / 13.0 * 1.2;
+            let (s, c) = an.sin_cos();
+            let p = ring + vec3(c * 2.4 * band, s * 2.4 * band * 0.25, s * 2.4 * band * 0.45);
+            let heat = 1.0 - (band - 1.3) / 1.2;
+            draw_cube(p, vec3(0.16, 0.05, 0.16), None, Color::new(0.55 + 0.4 * heat, 0.45 + 0.5 * heat, 1.0, 0.9));
+        }
+        // Aurora.
+        for k in 0..2 {
+            for i in 0..90 {
+                let f = i as f32 / 90.0;
+                let x = -14.0 + f * 28.0;
+                let z = 10.0 + k as f32 * 4.0 + (f * 5.0 + t * 0.2 + k as f32).sin() * 2.0;
+                let y = 7.5 + k as f32 * 1.5 + (f * 4.0 + t * 0.25).sin() * 0.8;
+                let c = if k == 0 { Color::new(0.4, 1.0, 0.85, 0.25) } else { Color::new(0.75, 0.5, 1.0, 0.25) };
+                draw_line_3d(vec3(x, y - 1.1, z), vec3(x, y + 1.1, z), c);
+            }
+        }
+        // The island: a slab of the old floor, ragged rock underneath, the rug still on it.
+        draw_cube(vec3(0.0, -0.15, 0.8), vec3(7.0, 0.3, 4.6), None, Color::new(0.26, 0.2, 0.3, 1.0));
+        draw_plane(vec3(0.0, 0.005, 0.8), vec2(3.5, 2.3), None, Color::new(0.3, 0.22, 0.34, 1.0));
+        draw_plane(vec3(0.0, 0.012, 0.6), vec2(2.4, 1.5), None, Color::new(0.38, 0.2, 0.42, 1.0));
+        for i in 0..9 {
+            let x = -3.0 + i as f32 * 0.75;
+            let d = 0.6 + ((i * 5) % 4) as f32 * 0.35;
+            draw_cylinder(vec3(x, -0.3 - d, 0.8 + ((i * 3) % 3) as f32 * 0.6 - 0.6), 0.6, 0.05, d, None, Color::new(0.18, 0.14, 0.22, 1.0));
+        }
+        // Crystals at the edge.
+        for (x, z, h) in [(-3.0, 2.6, 1.3), (-2.7, 2.9, 0.7), (3.1, 2.4, 1.6), (2.8, 2.8, 0.8), (3.2, -0.9, 1.0)] {
+            let k = 0.85 + 0.15 * (t * 1.2 + x).sin();
+            draw_cylinder(vec3(x, 0.0, z), 0.0, 0.2, h, None, Color::new(0.55 * k, 0.85 * k, 1.0, 0.9));
+        }
+        // Pieces of the house drifting past.
+        let drift = |k: f32| if calm { 0.0 } else { k };
+        let sofa = vec3(-4.6 + drift((t * 0.05).sin() * 0.4), 1.6 + drift((t * 0.3).sin() * 0.2), 4.5);
+        let sofa_c = Color::new(0.24, 0.3, 0.38, 1.0);
+        draw_cube(sofa, vec3(2.0, 0.4, 0.8), None, sofa_c);
+        draw_cube(sofa + vec3(0.0, 0.4, 0.3), vec3(2.0, 0.5, 0.2), None, sofa_c);
+        let lamp = vec3(4.3, 2.3 + drift((t * 0.4 + 1.0).sin() * 0.25), 3.6);
+        draw_cylinder(lamp, 0.03, 0.05, 1.2, None, Color::new(0.15, 0.14, 0.13, 1.0));
+        draw_cylinder(lamp + vec3(0.0, 1.2, 0.0), 0.15, 0.26, 0.28, None, Color::new(1.0, 0.85, 0.55, 1.0));
+        let door = vec3(-2.0, 3.4 + drift((t * 0.25 + 2.0).sin() * 0.3), 7.0);
+        draw_cube(door, vec3(0.8, 1.8, 0.08), None, Color::new(0.45, 0.3, 0.2, 1.0));
+        draw_sphere(door + vec3(0.28, -0.1, -0.05), 0.04, None, Color::new(0.85, 0.72, 0.35, 1.0));
+        let win = vec3(2.2, 4.2 + drift((t * 0.2 + 3.0).sin() * 0.3), 8.0);
+        draw_cube(win, vec3(1.4, 1.0, 0.05), None, Color::new(0.05, 0.08, 0.14, 1.0));
+        for dx in [-0.7, 0.0, 0.7] { draw_cube(win + vec3(dx, 0.0, -0.03), vec3(0.05, 1.05, 0.03), None, Color::new(0.2, 0.15, 0.12, 1.0)); }
+        // Dust from the old world, drifting up toward the ring.
+        for i in 0..40u32 {
+            let h = i.wrapping_mul(2246822519);
+            let x = (h % 1000) as f32 / 1000.0 * 10.0 - 5.0;
+            let z = (h / 1000 % 1000) as f32 / 1000.0 * 6.0 - 1.0;
+            let y = ((h / 7 % 1000) as f32 / 1000.0 * 6.0 + t * 0.15).rem_euclid(6.0);
+            draw_sphere(vec3(x, y, z), 0.025, None, Color::new(0.8, 0.75, 1.0, 0.6));
+        }
+        // The family.
+        for (i, (name, col, talking)) in who.iter().enumerate() {
+            let base = spot(i);
+            let scale = if name.contains("Kigo") { 0.8 } else if name.contains("Atlas") { 1.08 } else { 1.0 };
+            let bob = if calm { 0.0 } else { 0.015 * (t * 1.6 + i as f32).sin() };
+            let hop = if *talking && !calm { 0.04 * (t * 9.0).sin().abs() } else { 0.0 };
+            person(base + vec3(0.0, bob + hop, 0.0), *col, eye, scale);
+        }
+    });
+    for (i, (name, _, talking)) in who.iter().enumerate() {
+        let scale = if name.contains("Kigo") { 0.8 } else { 1.0 };
+        let up = (i % 3) as f32 * 0.27 + if row_back(i, n) { 0.12 } else { 0.0 };
+        label(&cam, spot(i) + vec3(0.0, 1.45 * scale + up, 0.0), name, if *talking { 1.0 } else { 0.75 });
+    }
+}

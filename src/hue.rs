@@ -34,6 +34,12 @@ pub enum Look {
     Blackout,
     /// You just woke up as an AI: a cold cyan.
     Robot,
+    /// 6.0: the BANG: a white flash.
+    Flash,
+    /// 6.0: the black hole outside: a deep, burning orange.
+    Hole,
+    /// 6.0: the reborn world: a soft violet.
+    Reborn,
 }
 
 /// Where pairing is at (the Hue tab in Settings shows it).
@@ -94,6 +100,9 @@ fn colour(l: Look) -> (f32, f32, u8) {
         Look::BloodRed => (0.70, 0.29, 254),
         Look::Blackout => (0.70, 0.29, 1),
         Look::Robot => (0.16, 0.33, 200),
+        Look::Flash => (0.32, 0.33, 254),
+        Look::Hole => (0.60, 0.38, 220),
+        Look::Reborn => (0.25, 0.12, 150),
         Look::Green => (GREEN.0, GREEN.1, 254),
         Look::KindaGreen(k) => {
             // From a pale, washed-out green (1) to almost full green (4).

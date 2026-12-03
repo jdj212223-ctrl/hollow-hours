@@ -46,12 +46,22 @@ pub fn tint(c: Color) -> Color {
     let g = mix(c, Color::new(c.r * 0.35 + SICK.r * 0.4, c.g * 0.35 + SICK.g * 0.6, c.b * 0.35 + SICK.b * 0.4, c.a), rot() * 0.85);
     mix(g, Color::new(BLOOD.r, BLOOD.g * 0.5 + g.g * 0.1, BLOOD.b, c.a), bleed() * 0.8)
 }
-pub fn accent() -> Color { mix(mix(ACCENT, SICK, rot()), BLOOD, bleed()) }
-pub fn warm() -> Color { mix(mix(WARM, SICK, rot()), BLOOD, bleed()) }
-pub fn ink() -> Color { mix(mix(INK, SICK_INK, rot() * 0.8), Color::new(1.0, 0.82, 0.8, 1.0), bleed()) }
-pub fn soft() -> Color { tint(SOFT) }
-pub fn dim() -> Color { tint(DIM) }
-fn bg() -> Color { mix(mix(Color::new(0.075, 0.05, 0.05, 1.0), Color::new(0.02, 0.07, 0.03, 1.0), rot()), Color::new(0.09, 0.0, 0.01, 1.0), bleed()) }
+// 6.0 REBORN: after the black hole every screen is starlight instead of lamplight: violet, ice blue, pale silver.
+const R_ACCENT: Color = Color::new(0.68, 0.52, 1.0, 1.0);
+const R_WARM: Color = Color::new(0.48, 0.86, 1.0, 1.0);
+const R_INK: Color = Color::new(0.93, 0.94, 1.0, 1.0);
+const R_SOFT: Color = Color::new(0.66, 0.68, 0.84, 1.0);
+const R_DIM: Color = Color::new(0.44, 0.45, 0.6, 1.0);
+fn reb() -> bool { crate::reborn::on() }
+fn pick(old: Color, new: Color) -> Color { if reb() { new } else { old } }
+pub fn accent() -> Color { mix(mix(pick(ACCENT, R_ACCENT), SICK, rot()), BLOOD, bleed()) }
+pub fn warm() -> Color { mix(mix(pick(WARM, R_WARM), SICK, rot()), BLOOD, bleed()) }
+pub fn ink() -> Color { mix(mix(pick(INK, R_INK), SICK_INK, rot() * 0.8), Color::new(1.0, 0.82, 0.8, 1.0), bleed()) }
+pub fn soft() -> Color { tint(pick(SOFT, R_SOFT)) }
+pub fn dim() -> Color { tint(pick(DIM, R_DIM)) }
+fn bg() -> Color { mix(mix(pick(Color::new(0.075, 0.05, 0.05, 1.0), Color::new(0.025, 0.02, 0.06, 1.0)), Color::new(0.02, 0.07, 0.03, 1.0), rot()), Color::new(0.09, 0.0, 0.01, 1.0), bleed()) }
+/// The dark behind menus and cards (warm brown before, deep space after the black hole).
+pub fn shade() -> Color { pick(Color::new(0.07, 0.045, 0.04, 1.0), Color::new(0.03, 0.025, 0.07, 1.0)) }
 
 fn calm() -> bool { settings::FULL.reduce_motion }
 
@@ -141,9 +151,10 @@ fn glow(x: f32, y: f32, w: f32, h: f32, c: Color, k: f32) {
 pub fn backdrop() {
     let t = get_time() as f32;
     clear_background(bg());
+    if reb() { crate::reborn::space(t, -margin(), vw(), 1.0); }
     let (x0, w) = (-margin(), vw());
     // The lamp's glow from the lower left, and a cooler window light from the top right.
-    for k in 0..28 {
+    for k in 0..if reb() { 0 } else { 28 } {
         let f = k as f32 / 28.0;
         draw_poly(x0 + w * 0.18, VH * 0.95, 96, VH * (1.25 - f), 0.0, a(tint(Color::new(0.95, 0.5, 0.22, 1.0)), 0.009));
     }
@@ -159,7 +170,7 @@ pub fn backdrop() {
         let x = x0 + ((h % 1000) as f32 / 1000.0 * w + t * (3.0 + (i % 5) as f32) * (1.0 - r)).rem_euclid(w);
         let y = ((h / 1000 % 1000) as f32 / 1000.0 * VH - t * (2.0 + (i % 3) as f32) * sp).rem_euclid(VH);
         let tw = 0.5 + 0.5 * (t * 1.3 + i as f32).sin();
-        draw_circle(x, y, 0.8 + (i % 3) as f32 * 0.6 + r, a(tint(Color::new(1.0, 0.85, 0.6, 1.0)), 0.05 + 0.08 * tw));
+        draw_circle(x, y, 0.8 + (i % 3) as f32 * 0.6 + r, a(tint(pick(Color::new(1.0, 0.85, 0.6, 1.0), Color::new(0.75, 0.8, 1.0, 1.0))), 0.05 + 0.08 * tw));
     }
     // Veins from the corners.
     if r > 0.15 || bleed() > 0.1 {
@@ -189,7 +200,7 @@ pub fn dim_over_game(k: f32) {
     draw_rectangle(-margin(), 0.0, vw(), VH, a(bg(), k));
     for i in 0..10 {
         let f = i as f32 / 10.0;
-        draw_rectangle(-margin(), VH * (0.7 + f * 0.3), vw(), VH * 0.03 + 1.0, a(tint(Color::new(0.6, 0.25, 0.1, 1.0)), 0.04 * f));
+        draw_rectangle(-margin(), VH * (0.7 + f * 0.3), vw(), VH * 0.03 + 1.0, a(tint(pick(Color::new(0.6, 0.25, 0.1, 1.0), Color::new(0.35, 0.25, 0.8, 1.0))), 0.04 * f));
     }
 }
 
@@ -232,7 +243,7 @@ pub fn header_center(title: &str, sub: &str, y: f32, color: Color) {
 /// A card: soft shadow, rounded, a lamp-warm top edge.
 pub fn panel(x: f32, y: f32, w: f32, h: f32) {
     rrect(x + 3.0, y + 5.0, w, h, 12.0, Color::new(0.0, 0.0, 0.0, 0.35));
-    rrect(x, y, w, h, 12.0, a(mix(Color::new(0.13, 0.095, 0.09, 1.0), Color::new(0.04, 0.1, 0.05, 1.0), rot()), 0.93));
+    rrect(x, y, w, h, 12.0, a(mix(pick(Color::new(0.13, 0.095, 0.09, 1.0), Color::new(0.07, 0.065, 0.14, 1.0)), Color::new(0.04, 0.1, 0.05, 1.0), rot()), 0.93));
     rrect_lines(x, y, w, h, 12.0, 1.0, a(ink(), 0.09));
     draw_rectangle(x + 12.0, y, w - 24.0, 2.0, a(warm(), 0.55));
 }
@@ -402,7 +413,7 @@ pub fn overlay() {
     let b = bleed();
     let t = get_time() as f32;
     // Vignette: darker edges, tinted by the infection.
-    let vc = mix(mix(Color::new(0.05, 0.02, 0.0, 1.0), Color::new(0.0, 0.08, 0.01, 1.0), r), Color::new(0.25, 0.0, 0.0, 1.0), b);
+    let vc = mix(mix(pick(Color::new(0.05, 0.02, 0.0, 1.0), Color::new(0.03, 0.0, 0.08, 1.0)), Color::new(0.0, 0.08, 0.01, 1.0), r), Color::new(0.25, 0.0, 0.0, 1.0), b);
     for i in 0..10 {
         let f = i as f32 / 10.0;
         let k = 0.035 * (1.0 - f) * (1.0 + r * 1.5 + b * 2.0);

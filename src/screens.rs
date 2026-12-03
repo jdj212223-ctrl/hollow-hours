@@ -84,7 +84,7 @@ pub fn pause_extras(g: &Game) {
         ui::rrect_lines(x, y, chip_w, 30.0, 15.0, 1.0, Color::new(col.r, col.g, col.b, 0.6));
         draw_circle(x + 15.0, y + 15.0, 5.0, col);
         let label = if bad { ui::glitch(&c.name.to_lowercase()) } else { c.name.to_string() };
-        draw_text(&label, x + 26.0, y + 21.0, 16.0, if bad { col } else { ui::INK });
+        draw_text(&label, x + 26.0, y + 21.0, 16.0, if bad { col } else { ui::ink() });
     }
     if g.infection && g.net.is_none() {
         let t = get_time() as f32;

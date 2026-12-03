@@ -153,6 +153,8 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
                     'w' => Color::new(0.3, 0.45, 0.7, 1.0),           // Kigo's lookout window
                     'l' => Color::new(0.3, 0.85, 0.7, 1.0),           // a conversion tube
                     '+' => Color::new(0.85, 0.9, 0.92, 1.0),          // the perma-cure bench
+                    '%' => Color::new(0.02, 0.01, 0.05, 1.0),         // 6.0: void, where the world fell away
+                    '^' => Color::new(floor.r, floor.g, floor.b, 1.0), // 6.0: a crystal (drawn on top)
                     '~' if !g.on(1) => Color::new(0.6, 0.62, 0.6, 1.0), // Water phobia off: no water at all (calm tiles)
                     '~' if drained => Color::new(0.55, 0.78, 0.8, 1.0), // the drained pool
                     '~' => Color::new(0.05, 0.12 + 0.03 * (get_time() as f32 + x as f32 * 0.3).sin(), 0.25, 1.0),
@@ -182,6 +184,9 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
                     }
                 }
             if c == 't' { draw_rectangle(px + 5.0, py + 6.0, T - 10.0, 12.0, Color::new(0.3, 0.95, 0.5, 0.8)); }
+            if c == '%' && (x * 7 + y * 3) % 5 == 0 { draw_circle(px + 9.0 + (x % 3) as f32 * 6.0, py + 11.0, 1.2, Color::new(0.8, 0.8, 1.0, 0.7)); }
+            if c == '^' { draw_poly(px + T / 2.0, py + T / 2.0, 4, T * 0.42, 45.0, Color::new(0.55, 0.85, 1.0, 0.95)); }
+            if x == MW - 1 && y == MH - 1 { reborn::draw_shards2d(g.map); }
             if c == '=' { for k in [8.0, 22.0] { draw_rectangle(px, py + k, T, 3.0, Color::new(0.55, 0.55, 0.58, 1.0)); } }
             if c == '*' { draw_circle(px + T / 2.0, py + T / 2.0, T * 0.55, Color::new(0.15, 0.38, 0.17, 1.0)); }
             if c == 's' {
@@ -424,6 +429,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     combat::draw_hud(g, sw, sh);
     disguise::draw_hud(g, sw, sh);
     lore::draw(g, sw, sh);
+    reborn::draw_hud(g, sw, sh);
     // Stamina (only while it isn't full).
     if g.stamina < 0.999 && g.screen == Screen::Play {
         let col = if g.winded { Color::new(0.95, 0.35, 0.3, 0.9) } else { Color::new(0.95, 0.9, 0.6, 0.85) };
@@ -435,7 +441,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     let y0 = sh;
     draw_rectangle(-margin(), y0, vw(), HUD, g.rules.hud);
     // a warm lamp-lit strip that sickens with you: a soft top glow in the interface's accent colour.
-    draw_rectangle(-margin(), y0, vw(), HUD, Color::new(0.12, 0.07, 0.05, 0.35));
+    draw_rectangle(-margin(), y0, vw(), HUD, if reborn::on() { Color::new(0.06, 0.04, 0.14, 0.55) } else { Color::new(0.12, 0.07, 0.05, 0.35) });
     let accent = ui::accent();
     draw_rectangle(-margin(), y0, vw(), 2.0, accent);
     for k in 0..6 { draw_rectangle(-margin(), y0 + 2.0 + k as f32 * 2.0, vw(), 2.0, Color::new(accent.r, accent.g, accent.b, 0.09 - k as f32 * 0.015)); }
@@ -458,6 +464,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     //   left: the meters   ·   middle: where, when, what just happened   ·   right: the heart monitor and your status.
     let (mid, right) = (300.0, sw - 300.0);
     let courage = match g.courage { Courage::Brave => "Brave", Courage::Normal => "Normal", Courage::Phobias => "Phobias" };
+    let m_name = reborn::place(&m_name);
     let place = if g.infection { format!("{}  ·  {}", m_name, g.time_text()) } else { format!("{}  ·  {}  ·  {}", m_name, g.time_text(), courage) };
     ui::text(&place, mid, y0 + 24.0, 18.0, ui::ink());
     let max_w = right - mid - 24.0;
@@ -527,9 +534,9 @@ pub(crate) fn draw_phobias(g: &Game) {
         let on = g.phobia[i];
         let y = 190.0 + i as f32 * 52.0;
         ui::row(ui::LEFT, y, VW - 2.0 * ui::LEFT, 44.0, false);
-        draw_text(&format!("{}", i + 1), ui::LEFT + 16.0, y + 29.0, 22.0, ui::DIM);
-        draw_text(name, ui::LEFT + 50.0, y + 29.0, 24.0, ui::INK);
-        draw_text(what, ui::LEFT + 260.0, y + 28.0, 18.0, ui::SOFT);
+        draw_text(&format!("{}", i + 1), ui::LEFT + 16.0, y + 29.0, 22.0, ui::dim());
+        draw_text(name, ui::LEFT + 50.0, y + 29.0, 24.0, ui::ink());
+        draw_text(what, ui::LEFT + 260.0, y + 28.0, 18.0, ui::soft());
         ui::switch(on, VW - ui::LEFT - 110.0, y + 32.0);
     }
     ui::hints(&[("1-6", "switch"), ("Enter", "start"), ("Esc", "back")]);

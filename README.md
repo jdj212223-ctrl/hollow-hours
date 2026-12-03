@@ -123,6 +123,34 @@ If you allow it, Infection mode reaches outside the game:
 - **Your window switches** to TextEdit (75%) or Finder (100%).
 - **M** on the title screen changes your answer. **P** (panic) stops all of it for the rest of the session.
 
+## 6.0: REBORN
+
+Hollow Hours starts out exactly as it was (5.0, the Rewrite). Play for **14 minutes** (counted across all your offline
+games and saved, so quitting doesn't reset it) and then:
+
+1. **BANG.** The whole house shakes, the screen flashes white, your Hue lights flash. Ember: *"What?? Was that??"*
+2. **The black hole.** It opens in the sky north of everything and starts **eating the world**: the outdoor places
+   fall into it row by row. Indoors the windows burn orange; outdoors you can see it, with its burning disk, getting bigger.
+3. **Look outside** (step out, or stand at a window and look out of it) and it **takes the house**: the roof goes
+   first, then the walls and the furniture fly up into it, and then you.
+4. **15 seconds of black.**
+5. The game comes back **REBORN**, and stays that way:
+   - **A new title screen**: the family on a floating scrap of the living-room floor, crystals on its edge, pieces of
+     the house drifting past (the sofa, the lamp, a door, a window), and the hole's cold remnant ring turning in the
+     sky. A new logo (*R E B O R N*), new lines from everyone.
+   - **A new look everywhere**: every menu, card, button and the HUD switch from warm lamplight to starlight (violet,
+     ice blue, silver). A new soft, breathing sound instead of the old hum. Hue lights go violet while you play.
+   - **Every map rebuilt on the other side**: new colours (violet stone, pale walls with a seam of light running
+     through them), the edges of every outdoor place fallen away into space (stars below you), crystals growing where
+     the hole's light touched, pieces of the old world floating around, aurora overhead, and the remnant in the sky.
+   - **Every place renamed**: the cozy house is *The house that came back*, the beach is *The shore of nothing*, the
+     pool is *The pool of stars*, the Helix Lab is *The lab, upside down*...
+   - **12 memory shards** of the old world, one in every place: pick them up to remember it (Ember has something to
+     say when you've found them all).
+   - The AIs know: they remember the BANG and the old world and miss it a little.
+   - Settings > Web & meta: **bring the black hole back** (it comes 20 seconds into your next game).
+   - For testing: `HOLLOW_REBORN_AT=10` makes it come after 10 seconds instead of 14 minutes.
+
 ## 5.0: The Rewrite
 The infected got into the game itself.
 - **No more safety settings.** The Accessibility tab and the four flashing-light warnings are gone. Flashing lights,

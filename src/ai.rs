@@ -201,7 +201,10 @@ fn via_claude_cli(name: &str, cloud: &str, system: &str, history: &[Msg]) -> Opt
 
 fn ask_claude_cli(name: &str, cloud: &str, system: &str, history: &[Msg]) -> Option<(String, String)> {
     let cli = claude_cli()?;
-    let alias = if cloud.contains("haiku") { "haiku" } else if cloud.contains("sonnet") { "sonnet" } else { "opus" };
+    // Each character's own model. No model set means the quick default (Haiku), like the API path: it used to
+    // become Opus here, so Clove, Forge and Palette (and anyone else without one) all quietly ran on Opus.
+    let model = if cloud.is_empty() { std::env::var("HOLLOW_CLAUDE_MODEL").unwrap_or_else(|_| "claude-haiku-5-5".into()) } else { cloud.to_string() };
+    let alias = cli_alias(&model);
     let existing = sessions().lock().ok()?.get(name).cloned();
     let last = history.iter().rev().find(|m| m.user).map(|m| m.text.clone()).unwrap_or_default();
     // A new session gets the character and the story so far; a continued one remembers, so it only needs the fresh
@@ -216,7 +219,7 @@ fn ask_claude_cli(name: &str, cloud: &str, system: &str, history: &[Msg]) -> Opt
         }
         Some(_) => format!("{system}\n\nThe player says: {last}\nWrite only your next line (1-3 short sentences), nothing else."),
     };
-    let mut args: Vec<String> = vec!["-p".into(), "--model".into(), alias.into(), "--output-format".into(), "text".into()];
+    let mut args: Vec<String> = vec!["-p".into(), "--model".into(), model.clone(), "--output-format".into(), "text".into()];
     match &existing {
         Some(id) => args.extend(["--resume".into(), id.clone()]),
         None => {
@@ -239,7 +242,17 @@ fn ask_claude_cli(name: &str, cloud: &str, system: &str, history: &[Msg]) -> Opt
     child.stdin.take()?.write_all(prompt.as_bytes()).ok()?;
     let out = child.wait_with_output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (out.status.success() && !text.is_empty()).then(|| (text, format!("real Claude ({alias}) via the Claude app")))
+    if !out.status.success() && model != alias && existing.is_none() {
+        // That exact model isn't offered to this account (an older one retired, say): the same family's latest.
+        remember_session(name, None);
+        return ask_claude_cli(name, alias, system, history);
+    }
+    (out.status.success() && !text.is_empty()).then(|| (text, format!("real Claude ({model}) via the Claude app")))
+}
+
+/// The Claude app's short name for a model's family: "haiku", "sonnet", "fable" or "opus".
+fn cli_alias(model: &str) -> &'static str {
+    if model.contains("haiku") { "haiku" } else if model.contains("sonnet") { "sonnet" } else if model.contains("fable") { "fable" } else { "opus" }
 }
 
 /// The Gemini CLI (`npm install -g @google/gemini-cli`, signed in with your Google account: AI Pro limits apply).
@@ -371,6 +384,14 @@ fn talk(name: &str, backend: &str, cloud: &str, model: &str, system: &str, histo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_model_is_not_opus() {
+        assert_eq!(cli_alias("claude-haiku-5-5"), "haiku");
+        assert_eq!(cli_alias("claude-sonnet-4-6"), "sonnet");
+        assert_eq!(cli_alias("claude-opus-5-5"), "opus");
+        assert_eq!(cli_alias("claude-fable-5-2"), "fable");
+    }
 
     /// Tests keep their sessions in their own file, never the player's.
     fn test_sessions_file() {

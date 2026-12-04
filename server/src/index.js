@@ -423,9 +423,9 @@ label{display:block;margin:12px 0 5px;font-weight:600}.dim{color:var(--dim)}.sma
 .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;background:var(--bg);border:1px solid var(--line);margin:1px}
 h1,h2,h3{line-height:1.2}h2{font-size:24px}
 /* The 3.0 landing page */
-.night{position:relative;overflow:hidden;border-radius:22px;padding:56px 36px 46px;margin:4px 0 26px;color:#fff;background:radial-gradient(1200px 500px at 70% 120%,#1d3a1d55,transparent),linear-gradient(160deg,#1a0d18 0%,#0b0910 60%,#081009 100%);border:1px solid #2a2531}
-.night h1{font-family:"Space Mono",monospace;font-size:clamp(40px,8vw,84px);margin:0;letter-spacing:.04em;color:#ff5d6c;text-shadow:0 0 24px #e2525f66}
-.night h1 small{font-size:.35em;vertical-align:super;background:var(--claude);color:#fff;border-radius:8px;padding:2px 10px;margin-left:10px;text-shadow:none}
+.night{position:relative;overflow:hidden;border-radius:22px;padding:56px 36px 46px;margin:4px 0 26px;color:#fff;background:radial-gradient(1200px 500px at 70% 120%,#5a3aa844,transparent),linear-gradient(160deg,#0d0a1c 0%,#05040b 60%,#080614 100%);border:1px solid #2a2540}
+.night h1{font-family:"Space Mono",monospace;font-size:clamp(40px,8vw,84px);margin:0;letter-spacing:.04em;color:#eef0ff;text-shadow:0 0 24px #9b7cff66}
+.night h1 small{font-size:.35em;vertical-align:super;background:linear-gradient(90deg,#5fc9e6,#9b7cff);color:#fff;border-radius:8px;padding:2px 10px;margin-left:10px;text-shadow:none}
 .night p.lead{font-size:clamp(16px,2.2vw,20px);color:#e6d3da;max-width:620px;margin:14px 0 26px}
 .rain{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(transparent 0 92%,#9fb4ff22 92% 100%);background-size:3px 60px;animation:rain .6s linear infinite;opacity:.6}
 @keyframes rain{to{background-position:0 60px}}

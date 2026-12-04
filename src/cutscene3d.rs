@@ -77,122 +77,333 @@ fn stars(around: Vec3, t: f32) {
 }
 
 /// The park at night: a slow push toward you on the bench. `slump` 0..1 as the pills kick in.
+/// 6.1: a real park: a path, two lamps (one flickering), fireflies, the city far off, and the green creeping in.
 pub fn park(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, slump: f32) {
     let k = (t / 11.0).clamp(0.0, 1.0);
-    let eye = vec3(5.5 - 2.6 * k, 2.2 - 0.6 * k, 5.0 - 2.4 * k);
-    scene(view, canvas_cam, eye, vec3(0.0, 0.8, 0.0), Color::new(0.02, 0.03, 0.08, 1.0), |_| {
+    let ease = k * k * (3.0 - 2.0 * k);
+    let eye = vec3(6.5 - 3.6 * ease, 2.6 - 1.0 * ease, 6.0 - 3.4 * ease);
+    let look = vec3(0.0, 0.8 - 0.1 * slump, 0.0);
+    scene(view, canvas_cam, eye, look, Color::new(0.02, 0.03, 0.08, 1.0), |_| {
         stars(eye, t);
-        draw_plane(vec3(0.0, 0.0, 0.0), vec2(20.0, 20.0), None, Color::new(0.05, 0.1, 0.06, 1.0));
+        // The moon, low and pale.
+        draw_sphere(vec3(-18.0, 14.0, -26.0), 1.6, None, Color::new(0.92, 0.92, 0.85, 1.0));
+        draw_sphere(vec3(-18.0, 14.0, -26.0), 3.2, None, Color::new(0.8, 0.85, 1.0, 0.06));
+        draw_plane(vec3(0.0, 0.0, 0.0), vec2(30.0, 30.0), None, Color::new(0.05, 0.1, 0.06, 1.0));
+        // A gravel path past the bench.
+        draw_plane(vec3(0.0, 0.01, 1.3), vec2(30.0, 0.8), None, Color::new(0.16, 0.15, 0.13, 1.0));
+        // The city, far off: dark blocks with a few lit windows.
+        for i in 0..18 {
+            let h = (i as u32).wrapping_mul(2654435761);
+            let x = -22.0 + i as f32 * 2.6;
+            let tall = 2.5 + (h % 70) as f32 / 10.0;
+            draw_cube(vec3(x, tall / 2.0, -20.0), vec3(2.2, tall, 1.5), None, Color::new(0.04, 0.05, 0.08, 1.0));
+            for w in 0..4 {
+                if (h >> (w * 3)) % 3 == 0 {
+                    draw_cube(vec3(x - 0.5 + (w % 2) as f32, tall * (0.3 + 0.18 * w as f32), -19.24), vec3(0.25, 0.25, 0.02), None, Color::new(1.0, 0.85, 0.5, 0.8));
+                }
+            }
+        }
         trees(t, 7.0);
-        // The lamp, its glow.
-        draw_cylinder(vec3(2.2, 0.0, -1.2), 0.05, 0.07, 3.0, None, Color::new(0.2, 0.2, 0.22, 1.0));
-        draw_sphere(vec3(2.2, 3.05, -1.2), 0.16, None, Color::new(1.0, 0.88, 0.6, 1.0));
-        draw_sphere(vec3(2.2, 3.05, -1.2), 0.9, None, Color::new(1.0, 0.85, 0.5, 0.06));
+        // Bushes along the path.
+        for i in 0..10 {
+            let x = -9.0 + i as f32 * 2.0 + (i % 3) as f32 * 0.4;
+            draw_sphere(vec3(x, 0.25, -1.6 - (i % 2) as f32 * 0.6), 0.5, None, Color::new(0.03, 0.08, 0.04, 1.0));
+        }
+        // Two lamps: the near one hums, the far one flickers.
+        for (x, z, flick) in [(2.2, -1.2, false), (-6.0, -1.0, true)] {
+            let on = if flick { if (t * 7.3).sin() > 0.75 || (t * 2.1).sin() > 0.9 { 0.15 } else { 1.0 } } else { 1.0 };
+            draw_cylinder(vec3(x, 0.0, z), 0.05, 0.07, 3.0, None, Color::new(0.2, 0.2, 0.22, 1.0));
+            draw_sphere(vec3(x, 3.05, z), 0.16, None, Color::new(0.25 + 0.75 * on, 0.22 + 0.66 * on, 0.18 + 0.42 * on, 1.0));
+            draw_sphere(vec3(x, 3.05, z), 0.9, None, Color::new(1.0, 0.85, 0.5, 0.07 * on));
+            draw_plane(vec3(x, 0.02, z + 0.6), vec2(1.4, 1.4), None, Color::new(1.0, 0.85, 0.5, 0.05 * on));
+        }
+        // Fireflies.
+        for i in 0..14 {
+            let f = i as f32;
+            let p = vec3((t * 0.3 + f * 1.7).sin() * 4.0, 0.6 + 0.5 * (t * 0.9 + f).sin().abs(), (t * 0.23 + f * 2.3).cos() * 3.0);
+            draw_sphere(p, 0.035, None, Color::new(1.0, 0.95, 0.5, 0.4 + 0.6 * (t * 3.0 + f).sin().abs()));
+        }
         // The bench.
         let wood = Color::new(0.35, 0.24, 0.16, 1.0);
         draw_cube(vec3(0.0, 0.45, 0.0), vec3(2.0, 0.08, 0.6), None, wood);
-        draw_cube(vec3(0.0, 0.85, -0.28), vec3(2.0, 0.5, 0.06), None, wood);
+        for y in [0.72, 0.92] { draw_cube(vec3(0.0, y, -0.28), vec3(2.0, 0.12, 0.05), None, wood); }
         for x in [-0.9, 0.9] { draw_cube(vec3(x, 0.22, 0.0), vec3(0.08, 0.45, 0.55), None, Color::new(0.15, 0.15, 0.16, 1.0)); }
-        // You, slumping sideways.
-        draw_cylinder(vec3(-0.1, 0.5, 0.0), 0.2, 0.24, 0.6, None, Color::new(0.3, 0.35, 0.5, 1.0));
-        draw_sphere(vec3(-0.1 + slump * 0.22, 1.25 - slump * 0.12, 0.05), 0.2, None, Color::new(0.93, 0.8, 0.7, 1.0));
-        // Helix SleepWell MAX.
-        draw_cylinder(vec3(0.6, 0.49, 0.1), 0.06, 0.06, 0.18, None, Color::new(0.95, 0.55, 0.15, 1.0));
-        draw_cylinder(vec3(0.6, 0.67, 0.1), 0.065, 0.065, 0.04, None, WHITE);
+        // You: sitting, slumping sideways as the pills take you.
+        let coat = Color::new(0.3, 0.35, 0.5, 1.0);
+        for x in [-0.22, 0.02] {
+            draw_cube(vec3(x, 0.52, 0.22), vec3(0.16, 0.14, 0.45), None, Color::new(0.2, 0.22, 0.3, 1.0));
+            draw_cube(vec3(x, 0.24, 0.42), vec3(0.14, 0.46, 0.14), None, Color::new(0.2, 0.22, 0.3, 1.0));
+        }
+        draw_cylinder(vec3(-0.1 + slump * 0.06, 0.5, 0.0), 0.2, 0.24, 0.6, None, coat);
+        draw_cube(vec3(0.2 + slump * 0.1, 0.62 - slump * 0.1, 0.1), vec3(0.1, 0.4, 0.1), None, coat);
+        draw_sphere(vec3(-0.1 + slump * 0.24, 1.25 - slump * 0.14, 0.05), 0.2, None, Color::new(0.93, 0.8, 0.7, 1.0));
+        // Helix SleepWell MAX, tipped over once you're out.
+        if slump < 0.8 {
+            draw_cylinder(vec3(0.6, 0.49, 0.1), 0.06, 0.06, 0.18, None, Color::new(0.95, 0.55, 0.15, 1.0));
+            draw_cylinder(vec3(0.6, 0.67, 0.1), 0.065, 0.065, 0.04, None, WHITE);
+        } else {
+            draw_cube(vec3(0.62, 0.53, 0.12), vec3(0.18, 0.12, 0.12), None, Color::new(0.95, 0.55, 0.15, 1.0));
+            for i in 0..4 { draw_sphere(vec3(0.75 + i as f32 * 0.05, 0.5, 0.15 + (i % 2) as f32 * 0.04), 0.02, None, WHITE); }
+        }
+        // The green, creeping through the grass toward the bench as you fall asleep.
+        for i in 0..60 {
+            let h = (i as u32).wrapping_mul(2246822519);
+            let a = (h % 6283) as f32 / 1000.0;
+            let far = 2.0 + ((h / 6283) % 900) as f32 / 100.0;
+            let r = far * (1.0 - 0.75 * slump) + 0.6;
+            let glow = (0.25 + 0.5 * (t * 2.0 + i as f32).sin().abs()) * slump.max(0.15);
+            draw_sphere(vec3(a.cos() * r, 0.03, a.sin() * r), 0.05, None, Color::new(0.3, 1.0, 0.45, glow));
+        }
     });
 }
 
-/// Your eyes open a crack: the night sky, trees passing over, three faces above you. `k` = seconds into it.
+/// Your eyes open a crack: the night sky, trees and street lamps passing over, three faces above you, carrying you.
+/// 6.1: the green glow in the trees behind, and the house's warm porch light at the end.
 pub fn carried(view: &RenderTarget, canvas_cam: &Camera2D, k: f32, speaking: &str) {
     let sway = (k * 3.2).sin();
     let eye = vec3(sway * 0.05, 1.2 + (k * 6.4).sin().abs() * 0.04, k * 1.2);
-    let look = eye + vec3(0.0, 2.0, 0.6);
+    let look = eye + vec3(sway * 0.1, 1.6, 1.0);
     let cam = scene(view, canvas_cam, eye, look, Color::new(0.02, 0.03, 0.08, 1.0), |_| {
         stars(eye, k);
-        for z in 0..12 {
+        for z in 0..14 {
             for side in [-1.0, 1.0] {
-                let p = vec3(side * 2.6, 3.4, z as f32 * 2.0);
-                draw_sphere(p, 1.0, None, Color::new(0.03, 0.09, 0.05, 1.0));
+                let p = vec3(side * (2.6 + (z % 3) as f32 * 0.3), 3.4 + (z % 2) as f32 * 0.4, z as f32 * 2.0);
+                // Behind you (where you came from), the leaves glow faintly green.
+                let behind = ((eye.z - p.z) / 6.0).clamp(0.0, 1.0);
+                draw_sphere(p, 1.0, None, Color::new(0.03, 0.09 + 0.12 * behind, 0.05 + 0.04 * behind, 1.0));
             }
         }
-        for (name, off) in [("Ember", vec3(0.0, 1.0, 0.9)), ("Verse", vec3(-0.75, 0.85, 0.45)), ("Atlas", vec3(0.75, 0.85, 0.45))] {
+        // Street lamps passing overhead.
+        for z in [3.0, 8.5] {
+            draw_cylinder(vec3(1.9, 0.0, z), 0.05, 0.06, 4.0, None, Color::new(0.15, 0.15, 0.17, 1.0));
+            draw_sphere(vec3(1.9, 4.05, z), 0.18, None, Color::new(1.0, 0.88, 0.6, 1.0));
+            draw_sphere(vec3(1.9, 4.05, z), 1.2, None, Color::new(1.0, 0.85, 0.5, 0.06));
+        }
+        // The house at the end of the road: the roof edge sliding into view, the porch light warm.
+        let near = ((k - 4.8) / 2.0).clamp(0.0, 1.0);
+        if near > 0.0 {
+            let z = eye.z + 4.5 - near * 1.5;
+            draw_cube(vec3(0.0, 3.6, z), vec3(6.0, 0.25, 2.0), None, Color::new(0.12, 0.08, 0.07, 1.0));
+            draw_sphere(vec3(0.0, 3.2, z - 0.9), 0.15, None, Color::new(1.0, 0.8, 0.5, near));
+            draw_sphere(vec3(0.0, 3.2, z - 0.9), 1.4, None, Color::new(1.0, 0.75, 0.4, 0.1 * near));
+        }
+        for (name, off) in [("Ember", vec3(0.0, 1.65, 1.15)), ("Verse", vec3(-0.95, 1.35, 0.85)), ("Atlas", vec3(0.95, 1.35, 0.85))] {
             let head = eye + off + vec3(0.0, 0.03 * (k * 3.2 + off.x).sin(), 0.0);
             let col = face_color(name);
-            let glow = if name == speaking { 1.0 } else { 0.85 };
-            draw_sphere(head, 0.3, None, Color::new(col.r * glow, col.g * glow, col.b * glow, 1.0));
+            let glow = if name == speaking { 1.0 } else { 0.8 };
+            let c = Color::new(col.r * glow, col.g * glow, col.b * glow, 1.0);
+            draw_sphere(head, 0.3, None, c);
             eyes(head, 0.3, eye, 1.0);
         }
     });
     let _ = cam;
 }
 
-/// Waking up in your bed upstairs: the blanket in front of you, Atlas on your left, Verse on your right, and Ember
-/// (from line 10, walking in) at the foot of the bed. `who` is talking.
-pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, claude_in: Option<f32>) {
-    let eye = vec3(0.0, 0.95 + 0.01 * (t * 0.9).sin(), -0.2);
-    let look = vec3(0.0, 1.0, 2.5);
+thread_local! {
+    /// Where the bedroom camera is looking (it turns to whoever talks).
+    static LOOK: std::cell::Cell<Vec3> = const { std::cell::Cell::new(vec3(0.0, 1.0, 2.5)) };
+}
+
+/// Waking up in your bed upstairs: the blanket in front of you, Atlas on your left, Verse on your right, Ember
+/// walking in through the door, and (`kigo`) Kigo peeking down through the attic hatch. `who` is talking.
+/// 6.1: a real room (window with the moon and a green horizon, curtains, a lamp, shelves, the door, the hatch),
+/// and you look at whoever's talking.
+pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, claude_in: Option<f32>, kigo: Option<f32>) {
+    let eye = vec3(0.02 * (t * 0.4).sin(), 0.95 + 0.012 * (t * 0.9).sin(), -0.2);
     let pos = |name: &str| match name {
-        "Atlas" => vec3(1.05, 0.0, 1.0), // +x is screen-left looking down +z
-        "Verse" => vec3(-1.05, 0.0, 1.0),
-        "Kigo" => vec3(0.4, 1.9, 4.3), // up in the attic, above the door: everyone looks up
+        "Atlas" => vec3(1.2, 0.0, 1.3), // +x is screen-left looking down +z
+        "Verse" => vec3(-1.2, 0.0, 1.3),
+        "Kigo" => vec3(0.5, 2.8, 3.4), // the head, peeking down through the hatch
         _ => vec3(0.0, 0.0, 3.1),
     };
-    let speaker = if who == "You" { eye } else { pos(who) + vec3(0.0, 1.0, 0.0) };
+    let ember_at = |a: f32| {
+        // Through the door (back wall, screen-left), then to the foot of the bed.
+        let door = vec3(1.9, 0.0, 4.2);
+        door.lerp(pos("Ember"), (a * 1.25).min(1.0))
+    };
+    let want = match who {
+        "Atlas" => vec3(0.7, 1.05, 2.5),
+        "Verse" => vec3(-0.7, 1.05, 2.5),
+        "Ember" => claude_in.map(|a| ember_at(a) + vec3(0.0, 1.0, 0.0)).unwrap_or(vec3(0.0, 1.0, 2.5)),
+        "Kigo" => vec3(0.4, 2.3, 3.1),
+        _ => vec3(0.0, 0.95, 2.5),
+    };
+    let look = LOOK.with(|l| { let v = l.get().lerp(want, 0.045); l.set(v); v });
+    let speaker = if who == "You" { eye } else if who == "Ember" { claude_in.map(ember_at).unwrap_or(pos("Ember")) + vec3(0.0, 1.0, 0.0) }
+        else if who == "Kigo" { pos("Kigo") } else { pos(who) + vec3(0.0, 1.0, 0.0) };
+    let flick = 0.92 + 0.08 * (t * 13.0).sin() * (t * 3.1).sin();
     let cam = scene(view, canvas_cam, eye, look, Color::new(0.12, 0.09, 0.07, 1.0), |_| {
-        // The room: floor, walls, a night window, a lamp.
+        // Floor, a rug, walls with striped wallpaper, the ceiling.
         draw_plane(vec3(0.0, 0.0, 2.0), vec2(4.0, 4.0), None, Color::new(0.3, 0.21, 0.15, 1.0));
+        draw_plane(vec3(0.0, 0.01, 2.9), vec2(1.6, 0.9), None, Color::new(0.42, 0.14, 0.14, 1.0));
         draw_cube(vec3(0.0, 1.5, 4.5), vec3(8.0, 3.0, 0.1), None, Color::new(0.33, 0.25, 0.19, 1.0));
-        draw_cube(vec3(-3.0, 1.5, 2.0), vec3(0.1, 3.0, 6.0), None, Color::new(0.29, 0.22, 0.17, 1.0));
-        draw_cube(vec3(3.0, 1.5, 2.0), vec3(0.1, 3.0, 6.0), None, Color::new(0.29, 0.22, 0.17, 1.0));
-        draw_cube(vec3(0.0, 1.9, 4.44), vec3(1.4, 0.9, 0.02), None, Color::new(0.04, 0.07, 0.16, 1.0));
-        draw_sphere(vec3(-2.4, 1.6, 3.5), 0.13, None, Color::new(1.0, 0.88, 0.6, 1.0));
-        draw_sphere(vec3(-2.4, 1.6, 3.5), 0.8, None, Color::new(1.0, 0.85, 0.5, 0.07));
-        // The bed: the blanket over your legs, the foot board.
+        for i in 0..14 { draw_cube(vec3(-3.25 + i as f32 * 0.5, 1.5, 4.44), vec3(0.06, 3.0, 0.01), None, Color::new(0.38, 0.29, 0.22, 1.0)); }
+        for x in [-3.0, 3.0] {
+            draw_cube(vec3(x, 1.5, 2.0), vec3(0.1, 3.0, 6.0), None, Color::new(0.29, 0.22, 0.17, 1.0));
+            draw_cube(vec3(x - x.signum() * 0.06, 0.08, 2.0), vec3(0.03, 0.16, 6.0), None, Color::new(0.22, 0.15, 0.11, 1.0));
+        }
+        draw_cube(vec3(0.0, 3.0, 2.0), vec3(6.0, 0.08, 6.0), None, Color::new(0.24, 0.18, 0.14, 1.0));
+        // The window: night sky, the moon, and a faint green glow on the horizon (the infected world out there).
+        let wc = vec3(-0.6, 1.9, 4.43);
+        draw_cube(wc, vec3(1.5, 1.0, 0.02), None, Color::new(0.03, 0.05, 0.13, 1.0));
+        draw_cube(wc + vec3(0.0, -0.38, -0.005), vec3(1.5, 0.22, 0.02), None, Color::new(0.1, 0.35 + 0.08 * (t * 0.7).sin(), 0.18, 0.9));
+        draw_sphere(wc + vec3(0.35, 0.25, -0.03), 0.09, None, Color::new(0.95, 0.95, 0.88, 1.0));
+        for i in 0..12 {
+            let h = (i as u32).wrapping_mul(2654435761);
+            draw_sphere(wc + vec3((h % 140) as f32 / 100.0 - 0.7, ((h / 140) % 80) as f32 / 100.0 - 0.3, -0.02), 0.012, None,
+                Color::new(1.0, 1.0, 1.0, 0.4 + 0.5 * (t * 1.7 + i as f32).sin().abs()));
+        }
+        draw_cube(wc + vec3(0.0, 0.0, -0.02), vec3(0.04, 1.0, 0.02), None, Color::new(0.25, 0.18, 0.13, 1.0));
+        draw_cube(wc + vec3(0.0, 0.0, -0.02), vec3(1.5, 0.04, 0.02), None, Color::new(0.25, 0.18, 0.13, 1.0));
+        for sx in [-1.0, 1.0] {
+            let sway = 0.02 * (t * 0.8 + sx).sin();
+            draw_cube(wc + vec3(sx * 0.9 + sway, -0.1, -0.05), vec3(0.32, 1.45, 0.04), None, Color::new(0.45, 0.16, 0.15, 1.0));
+        }
+        // The door (back wall, screen-left): it swings open when Ember comes in; warm hallway light behind it.
+        let open = claude_in.map(|a| (a * 3.0).min(1.0)).unwrap_or(0.0);
+        let dc = vec3(1.9, 1.0, 4.43);
+        draw_cube(dc, vec3(0.9, 2.0, 0.02), None, Color::new(0.85 * open + 0.05, 0.65 * open + 0.04, 0.4 * open + 0.03, 1.0));
+        let w = 0.9 * (1.0 - open * 0.85);
+        draw_cube(vec3(dc.x + 0.45 - w / 2.0, 1.0, 4.4), vec3(w, 2.0, 0.05), None, Color::new(0.4, 0.27, 0.18, 1.0));
+        if open > 0.0 { draw_plane(vec3(1.9, 0.012, 3.9), vec2(0.45, 0.6), None, Color::new(1.0, 0.8, 0.5, 0.12 * open)); }
+        // The attic hatch: Kigo's lookout is up there.
+        let hatch = vec3(0.5, 2.95, 3.4);
+        let peek = kigo.unwrap_or(0.0);
+        draw_cube(hatch, vec3(0.7, 0.03, 0.7), None, if peek > 0.0 { Color::new(0.02, 0.02, 0.03, 1.0) } else { Color::new(0.3, 0.22, 0.16, 1.0) });
+        if peek > 0.0 {
+            let head = pos("Kigo") + vec3(0.0, 0.45 * (1.0 - peek), 0.0);
+            let c = face_color("Kigo");
+            draw_sphere(head, 0.2, None, c);
+            eyes(head, 0.2, eye, 1.0);
+        }
+        // A lamp on the nightstand (flickering a little), its pool of light.
+        let ns = vec3(-2.3, 0.0, 1.6);
+        draw_cube(ns + vec3(0.0, 0.3, 0.0), vec3(0.5, 0.6, 0.45), None, Color::new(0.3, 0.2, 0.14, 1.0));
+        draw_cylinder(ns + vec3(0.0, 0.6, 0.0), 0.03, 0.06, 0.35, None, Color::new(0.2, 0.2, 0.2, 1.0));
+        draw_cylinder(ns + vec3(0.0, 0.92, 0.0), 0.12, 0.2, 0.22, None, Color::new(0.95 * flick, 0.82 * flick, 0.55 * flick, 1.0));
+        draw_sphere(ns + vec3(0.0, 1.0, 0.0), 1.0, None, Color::new(1.0, 0.85, 0.5, 0.06 * flick));
+        // A shelf on the left wall: books, a plant.
+        let sh = vec3(2.7, 1.4, 2.6);
+        draw_cube(sh, vec3(0.3, 0.04, 1.4), None, Color::new(0.3, 0.2, 0.14, 1.0));
+        for i in 0..8 {
+            let cols = [(0.6, 0.2, 0.2), (0.2, 0.35, 0.6), (0.7, 0.6, 0.3), (0.25, 0.5, 0.3)];
+            let (r, g, b) = cols[i % 4];
+            let hgt = 0.22 + (i % 3) as f32 * 0.04;
+            draw_cube(sh + vec3(0.0, 0.02 + hgt / 2.0, -0.6 + i as f32 * 0.11), vec3(0.2, hgt, 0.08), None, Color::new(r, g, b, 1.0));
+        }
+        draw_cylinder(sh + vec3(0.0, 0.02, 0.55), 0.07, 0.06, 0.12, None, Color::new(0.55, 0.3, 0.2, 1.0));
+        draw_sphere(sh + vec3(0.0, 0.22, 0.55), 0.11, None, Color::new(0.2, 0.45, 0.25, 1.0));
+        // Dust in the lamplight.
+        for i in 0..24 {
+            let f = i as f32;
+            let p = vec3(-1.6 + (t * 0.05 + f * 0.7).sin() * 0.9, 0.6 + ((t * 0.04 + f * 0.13) % 1.6), 1.2 + (f * 1.3).sin() * 1.2);
+            draw_sphere(p, 0.008, None, Color::new(1.0, 0.95, 0.8, 0.5));
+        }
+        // The bed: the blanket over your legs, the foot board, and Ember's note.
         draw_cube(vec3(0.0, 0.55, 1.2), vec3(1.3, 0.25, 2.2), None, Color::new(0.86, 0.84, 0.8, 1.0));
-        draw_cube(vec3(0.0, 0.7, 2.35), vec3(1.4, 0.6, 0.08), None, Color::new(0.33, 0.22, 0.15, 1.0));
+        for i in 0..4 { draw_cube(vec3(0.0, 0.68, 0.4 + i as f32 * 0.5), vec3(1.31, 0.01, 0.04), None, Color::new(0.7, 0.66, 0.62, 1.0)); }
+        draw_cube(vec3(0.0, 0.58, 2.35), vec3(1.4, 0.34, 0.08), None, Color::new(0.33, 0.22, 0.15, 1.0));
+        draw_cube(vec3(-0.3, 0.68, 1.0), vec3(0.18, 0.005, 0.13), None, Color::new(0.97, 0.95, 0.88, 1.0));
         let face = |name: &str| face_color(name);
         let lean = |x: f32| vec3(0.0, 0.0, 0.04 * (t * 0.8 + x).sin());
+        let talk = |me: &str| if who == me { vec3(0.0, 0.025 * (t * 9.0).sin().abs(), 0.0) } else { Vec3::ZERO };
         let at = |me: &str| if who == me { eye } else { speaker };
-        person(pos("Atlas") + lean(1.0), face("Atlas"), at("Atlas"), 1.05);
-        person(pos("Verse") + lean(2.0), face("Verse"), at("Verse"), 1.05);
+        person(pos("Atlas") + lean(1.0) + talk("Atlas"), face("Atlas"), at("Atlas"), 1.05);
+        person(pos("Verse") + lean(2.0) + talk("Verse"), face("Verse"), at("Verse"), 1.05);
         if let Some(a) = claude_in {
             let c = face("Ember");
-            let p = pos("Ember") + vec3((1.0 - a) * 2.2, 0.0, 0.0);
-            person(p, Color::new(c.r, c.g, c.b, a.max(0.05)), at("Ember"), 1.0);
+            person(ember_at(a) + talk("Ember"), Color::new(c.r, c.g, c.b, (a * 2.0).min(1.0).max(0.05)), at("Ember"), 1.0);
         }
     });
-    for (name, show) in [("Atlas", true), ("Verse", true), ("Ember", claude_in.is_some())] {
+    for (name, show) in [("Atlas", true), ("Verse", true), ("Ember", claude_in.is_some()), ("Kigo", kigo.is_some_and(|k| k > 0.5))] {
         if !show { continue; }
-        let a = if name == "Ember" { claude_in.unwrap_or(0.0) } else { 1.0 };
-        let p = pos(name) + vec3(if name == "Ember" { (1.0 - a) * 2.2 } else { 0.0 }, 1.55, 0.0);
-        label(&cam, p, name, a);
+        let p = match name {
+            "Ember" => ember_at(claude_in.unwrap_or(0.0)) + vec3(0.0, 1.55, 0.0),
+            "Kigo" => pos("Kigo") + vec3(0.0, -0.35, 0.0),
+            _ => pos(name) + vec3(0.0, 1.55, 0.0),
+        };
+        label(&cam, p, name, if who == name { 1.0 } else { 0.7 });
     }
 }
 
-/// ASTRA 9.1 in the Helix Lab: a slow push in on the robot by its empty pod, green sparks rising.
-pub fn astra(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, green: Color) {
-    let k = (t * 0.08).sin() * 0.4;
-    let eye = vec3(3.2 + k, 1.7, 4.2 - (t % 20.0) * 0.04);
-    scene(view, canvas_cam, eye, vec3(0.0, 1.5, 0.0), Color::new(0.02, 0.03, 0.03, 1.0), |_| {
-        draw_plane(vec3(0.0, 0.0, 0.0), vec2(10.0, 10.0), None, Color::new(0.55, 0.6, 0.6, 1.0));
-        // The empty pod.
-        draw_cylinder(vec3(-1.4, 0.0, -0.5), 0.6, 0.62, 2.6, None, Color::new(green.r, green.g, green.b, 0.15 + 0.05 * (t * 1.3).sin()));
+/// ASTRA 9.1 in the Helix Lab: a slow push in on the robot by its cracked pod. `beat` = seconds since the ASTRA part
+/// began. 6.1: server racks along the walls whose lights turn green one by one as ASTRA reaches into the network
+/// (green lines running out to them), warning stripes, and ASTRA's eyes finding you at the end.
+pub fn astra(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, green: Color, beat: f32) {
+    let push = (beat / 18.0).clamp(0.0, 1.0);
+    let eye = vec3(3.4 - 1.2 * push + (t * 0.08).sin() * 0.2, 1.8 - 0.15 * push, 4.4 - 1.6 * push);
+    let g = |a: f32| Color::new(green.r, green.g, green.b, a);
+    let spread = ((beat - 6.0) / 8.0).clamp(0.0, 1.0); // Verse's line: it reaches into everything
+    scene(view, canvas_cam, eye, vec3(0.1, 1.6, 0.0), Color::new(0.02, 0.03, 0.03, 1.0), |_| {
+        // The floor: dark tiles with a grid, warning stripes around the pod.
+        draw_plane(vec3(0.0, 0.0, 0.0), vec2(10.0, 10.0), None, Color::new(0.16, 0.18, 0.19, 1.0));
+        for i in -10..=10 {
+            let f = i as f32 * 0.5;
+            draw_line_3d(vec3(f, 0.005, -5.0), vec3(f, 0.005, 5.0), Color::new(0.3, 0.34, 0.35, 1.0));
+            draw_line_3d(vec3(-5.0, 0.005, f), vec3(5.0, 0.005, f), Color::new(0.3, 0.34, 0.35, 1.0));
+        }
+        for i in 0..10 {
+            let a = i as f32 / 10.0 * std::f32::consts::TAU;
+            draw_cube(vec3(-1.4 + a.cos() * 0.95, 0.006, -0.5 + a.sin() * 0.95), vec3(0.18, 0.01, 0.18), None,
+                if i % 2 == 0 { Color::new(0.9, 0.75, 0.1, 1.0) } else { Color::new(0.08, 0.08, 0.08, 1.0) });
+        }
+        // Back wall, and server racks along it.
+        draw_cube(vec3(0.0, 2.0, -3.0), vec3(10.0, 4.0, 0.1), None, Color::new(0.1, 0.12, 0.13, 1.0));
+        let racks: Vec<Vec3> = (0..7).map(|i| vec3(-3.6 + i as f32 * 1.2, 1.1, -2.6)).collect();
+        for (i, r) in racks.iter().enumerate() {
+            draw_cube(*r, vec3(0.8, 2.2, 0.6), None, Color::new(0.07, 0.08, 0.09, 1.0));
+            // Taken: the order they fall in, as the spread goes out.
+            let taken = spread * 7.0 > [3.0, 1.0, 5.0, 0.0, 2.0, 6.0, 4.0][i];
+            for l in 0..8 {
+                let blink = ((t * 3.0 + (i * 8 + l) as f32 * 0.77).sin() > 0.2) as i32 as f32;
+                let c = if taken { g(0.4 + 0.6 * blink) } else if l % 3 == 0 { Color::new(1.0, 0.6, 0.2, 0.3 + 0.6 * blink) } else { Color::new(0.3, 0.7, 1.0, 0.3 + 0.6 * blink) };
+                draw_cube(*r + vec3(-0.25 + (l % 4) as f32 * 0.16, -0.7 + (l / 4) as f32 * 1.1, 0.31), vec3(0.05, 0.05, 0.01), None, c);
+            }
+            if taken {
+                // The network: a green line from ASTRA to the rack, a pulse running along it.
+                let from = vec3(0.17, 2.3, 0.0);
+                let to = *r + vec3(0.0, 0.6, 0.31);
+                draw_line_3d(from, to, g(0.5));
+                let k = (t * 0.9 + i as f32 * 0.3) % 1.0;
+                draw_sphere(from.lerp(to, k), 0.04, None, g(0.9));
+            }
+        }
+        // The pod ASTRA woke up in: cracked open, its light still on.
+        draw_cylinder(vec3(-1.4, 0.0, -0.5), 0.6, 0.62, 2.6, None, g(0.13 + 0.05 * (t * 1.3).sin()));
         draw_plane(vec3(-1.4, 0.02, -0.5), vec2(0.6, 0.6), None, Color::new(green.r * 0.6, green.g * 0.6, green.b * 0.6, 0.7));
-        // ASTRA: tall, dark, a green visor.
+        draw_cylinder(vec3(-1.4, 2.6, -0.5), 0.66, 0.66, 0.12, None, Color::new(0.3, 0.32, 0.34, 1.0));
+        for (a, b) in [(vec3(-0.85, 0.6, -0.2), vec3(-0.9, 1.4, 0.0)), (vec3(-0.9, 1.4, 0.0), vec3(-0.82, 2.0, -0.1)), (vec3(-0.9, 1.4, 0.0), vec3(-1.05, 1.7, 0.08))] {
+            draw_line_3d(a, b, Color::new(0.9, 1.0, 0.95, 0.8));
+        }
+        // ASTRA: tall, dark, a glowing core; its eyes turn to you at the end.
         let body = Color::new(0.16, 0.17, 0.19, 1.0);
+        let trim = Color::new(0.3, 0.32, 0.35, 1.0);
         draw_cube(vec3(0.0, 0.55, 0.0), vec3(0.22, 1.1, 0.22), None, body);
         draw_cube(vec3(0.35, 0.55, 0.0), vec3(0.22, 1.1, 0.22), None, body);
         draw_cube(vec3(0.17, 1.55, 0.0), vec3(0.8, 0.95, 0.42), None, body);
+        draw_cube(vec3(0.17, 2.0, 0.0), vec3(1.0, 0.12, 0.46), None, trim);
         draw_cube(vec3(-0.35, 1.45, 0.0), vec3(0.18, 0.9, 0.18), None, body);
         draw_cube(vec3(0.69, 1.45, 0.0), vec3(0.18, 0.9, 0.18), None, body);
-        draw_cube(vec3(0.17, 2.3, 0.0), vec3(0.5, 0.42, 0.42), None, body);
-        draw_cube(vec3(0.17, 2.32, 0.22), vec3(0.4, 0.09, 0.02), None, Color::new(green.r, green.g, green.b, 0.6 + 0.4 * (t * 6.0).sin().abs()));
-        for i in 0..40 {
+        draw_sphere(vec3(0.17, 1.62, 0.22), 0.09, None, g(0.6 + 0.4 * (t * 2.0).sin().abs()));
+        draw_sphere(vec3(0.17, 1.62, 0.22), 0.3, None, g(0.08));
+        let head = vec3(0.17, 2.3, 0.0);
+        draw_cube(head, vec3(0.5, 0.42, 0.42), None, body);
+        // Eyes: at first on the visor (facing away from you), then turned toward the camera.
+        let turn = ((beat - 12.0) / 2.5).clamp(0.0, 1.0);
+        let fwd = vec3(0.0, 0.0, 1.0).lerp((eye - head).normalize_or_zero(), turn).normalize_or_zero();
+        let side = vec3(-fwd.z, 0.0, fwd.x).normalize_or_zero();
+        for s in [-1.0, 1.0] {
+            let p = head + fwd * 0.24 + side * 0.11 * s + vec3(0.0, 0.03, 0.0);
+            draw_sphere(p, 0.045 + 0.02 * turn, None, g(0.7 + 0.3 * (t * 6.0).sin().abs()));
+            draw_sphere(p, 0.12 + 0.1 * turn, None, g(0.08 + 0.1 * turn));
+        }
+        // Green sparks rising.
+        for i in 0..50 {
             let h = (i as u32).wrapping_mul(2246822519);
             let x = (h % 600) as f32 / 100.0 - 3.0;
             let z = ((h / 600) % 600) as f32 / 100.0 - 3.0;
             let y = (t * 0.6 + i as f32 * 0.37) % 3.5;
-            draw_sphere(vec3(x, y, z), 0.025, None, Color::new(green.r, green.g, green.b, 0.5));
+            draw_sphere(vec3(x, y, z), 0.025, None, g(0.5));
         }
     });
 }

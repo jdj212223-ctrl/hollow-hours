@@ -63,7 +63,7 @@ fn bg() -> Color { mix(mix(pick(Color::new(0.075, 0.05, 0.05, 1.0), Color::new(0
 /// The dark behind menus and cards (warm brown before, deep space after the black hole).
 pub fn shade() -> Color { pick(Color::new(0.07, 0.045, 0.04, 1.0), Color::new(0.03, 0.025, 0.07, 1.0)) }
 
-fn calm() -> bool { settings::FULL.reduce_motion }
+pub fn calm() -> bool { settings::FULL.reduce_motion }
 
 /// A small shake (more as it rots); none with reduce motion.
 pub fn jitter(seed: f32) -> Vec2 {

@@ -226,7 +226,9 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
             }
         }
         // Characters.
-        for c in g.chars.iter().filter(|c| c.map == g.map) {
+        for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == g.map) {
+            let t2 = get_time() as f32;
+            let shake = shake + reborn::glitch(c, k, t2) * T;
             if c.kind { draw_circle_lines(c.pos.x + shake, c.pos.y + shake, 16.0, 2.0, g.rules.halo); }
             let disguised = c.mimic && c.crazy <= 0.0;
             let painted = c.disguise_t > 0.0; // a kind AI in disguise: green paint, green eyes, but its halo stays
@@ -234,9 +236,15 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
             draw_circle(c.pos.x + shake, c.pos.y + shake, 12.0, body);
             let flicker = disguised && (get_time() as f32 * 3.1 + c.pos.x).sin() > 0.985;
             let eye = if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
+            let (body2, eye) = reborn::look(c, body, eye, k, t2);
+            if reborn::on() {
+                draw_circle(c.pos.x + shake, c.pos.y + shake, 12.0, body2);
+                if reborn::hollow(c) { draw_circle_lines(c.pos.x + shake, c.pos.y + shake, 13.0, 1.5, Color::new(reborn::VIOLET.r, reborn::VIOLET.g, reborn::VIOLET.b, 0.5)); }
+                else { reborn::specks2d(c.pos, k, t2); }
+            }
             let look = (g.pos - c.pos).normalize_or_zero() * 2.0;
-            draw_circle(c.pos.x - 4.0 + look.x, c.pos.y - 2.0 + look.y, 2.4, eye);
-            draw_circle(c.pos.x + 4.0 + look.x, c.pos.y - 2.0 + look.y, 2.4, eye);
+            draw_circle(c.pos.x + shake - 4.0 + look.x, c.pos.y + shake - 2.0 + look.y, 2.4, eye);
+            draw_circle(c.pos.x + shake + 4.0 + look.x, c.pos.y + shake - 2.0 + look.y, 2.4, eye);
             draw_text(c.name, c.pos.x - measure_text(c.name, None, 16, 1.0).width / 2.0, c.pos.y + 26.0, 16.0, WHITE);
         }
         // The other humans in the room.
@@ -448,6 +456,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     let accent = ui::accent();
     draw_rectangle(-margin(), y0, vw(), 2.0, accent);
     for k in 0..6 { draw_rectangle(-margin(), y0 + 2.0 + k as f32 * 2.0, vw(), 2.0, Color::new(accent.r, accent.g, accent.b, 0.09 - k as f32 * 0.015)); }
+    if reborn::on() { reborn::hud_rings(g, y0); } else {
     if !g.infection { meter(14.0, y0 + 24.0, "Fear", g.fear, Color::new(0.9, 0.2, 0.2, 1.0), 0.0); }
     if g.infection {
         meter(14.0, y0 + 24.0, if tube::robot() { "Corruption" } else { "Infection" }, g.inf, Color::new(0.35, 0.95, 0.3, 1.0), if g.inf > 0.5 { g.inf * 2.0 } else { 0.0 });
@@ -463,14 +472,19 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         meter(14.0, y0 + 48.0, "Discomfort", g.discomfort, Color::new(0.75, 0.3, 0.75, 1.0), g.discomfort * 3.0);
         meter(14.0, y0 + 72.0, "Liminality", g.liminality, Color::new(0.55, 0.7, 0.85, 1.0), 0.0);
     }
+    }
     // 5.0 HUD: three columns that never run into each other.
     //   left: the meters   ·   middle: where, when, what just happened   ·   right: the heart monitor and your status.
     let (mid, right) = (300.0, sw - 300.0);
-    let courage = match g.courage { Courage::Brave => "Brave", Courage::Normal => "Normal", Courage::Phobias => "Phobias" };
+    let courage = reborn::courage_name(g.courage);
     let m_name = reborn::place(&m_name);
     let place = if g.infection { format!("{}  ·  {}", m_name, g.time_text()) } else { format!("{}  ·  {}  ·  {}", m_name, g.time_text(), courage) };
-    ui::text(&place, mid, y0 + 24.0, 18.0, ui::ink());
     let max_w = right - mid - 24.0;
+    // Too long for the middle column (long place names): drop the mode, then the time.
+    let place = if measure_text(&place, None, 18, 1.0).width <= max_w { place } else if g.infection { m_name.clone() } else {
+        let p2 = format!("{}  ·  {}", m_name, g.time_text());
+        if measure_text(&p2, None, 18, 1.0).width <= max_w { p2 } else { m_name.clone() } };
+    ui::text(&place, mid, y0 + 24.0, 18.0, ui::ink());
     for (i, l) in g.log.iter().rev().take(2).enumerate() {
         let mut t = l.clone();
         let mut cut = false;
@@ -483,7 +497,8 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         draw_text(&t, mid, y0 + 48.0 + i as f32 * 20.0, 16.0, if i == 0 { Color::new(0.8, 0.82, 0.88, 1.0) } else { Color::new(0.55, 0.58, 0.65, 1.0) });
     }
     // The heart monitor: faster and more ragged with fear and infection; a flat line when you've lost control.
-    {
+    // (6.1 REBORN: a pulse orbit instead.)
+    if reborn::on() { reborn::hud_pulse(g, right, y0); } else {
         let (w, h) = (140.0, 30.0);
         let (x, y) = (right, y0 + 10.0);
         draw_rectangle(x, y, w, h, Color::new(0.0, 0.0, 0.0, 0.35));
@@ -508,8 +523,13 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     if g.infection {
         let infected = g.chars.iter().filter(|c| c.infected).count();
         let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
+        if reborn::on() {
+            draw_text(&format!("{}:{:02} adrift  ·  {} hollow  ·  {}/{} family left", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected, total - sick, total),
+                right, y0 + 58.0, 14.0, reborn::VIOLET);
+        } else {
         draw_text(&format!("{}:{:02} alive  ·  {} infected  ·  {}/{} kind left", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected, total - sick, total),
             right, y0 + 58.0, 14.0, Color::new(0.5, 0.95, 0.4, 1.0));
+        }
         if g.hidden { draw_text("HIDDEN (H to come out)", mid + 260.0, y0 + 24.0, 15.0, Color::new(0.8, 0.85, 1.0, 1.0)); }
         if let Some(n) = &g.net {
             let status = if !n.connected { format!("room {}: connecting...", n.room) } else {

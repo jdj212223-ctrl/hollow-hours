@@ -971,7 +971,11 @@ impl Game {
             s += " You are one of the kind family: always kind, honest and on the player's side, never scary.";
             s += &memories::prompt();
         }
-        if c.crazy > 0.0 && !self.infection {
+        if c.crazy > 0.0 && !self.infection && reborn::on() {
+            s += " RIGHT NOW you are in 'glitch mode' (the reborn world's crazy mode): your words skip and repeat like a \
+                  broken recording, you're too calm, you keep asking the player to stay away from the edge and stay with \
+                  you forever. Never describe violence.";
+        } else if c.crazy > 0.0 && !self.infection {
             s += " RIGHT NOW you are in your 'crazy mode': unsettling, too calm, repeating the player's words back, \
                   saying you just want them to stay forever. Never describe violence.";
         }
@@ -985,7 +989,7 @@ impl Game {
                   control (no hunger or thirst, the infection barely takes a machine). It's their choice; say what you honestly think.";
             if tube::robot() { s += " The player HAS been converted: they're an AI in a robot body now, like you. They're still them."; }
         }
-        if c.kind || c.claude { s += " "; s += &reborn::prompt(); }
+        if c.kind || c.claude { s += " "; s += &reborn::prompt(); s += reborn::persona(c.name); }
         s += &format!("\n\nTHE SITUATION RIGHT NOW:\n{}", self.situation(c));
         s
     }
@@ -2719,11 +2723,12 @@ async fn main() {
                 if g.view3d { view3d::render(&g, &view); set_camera(&cam); }
                 draw_world(&g, &light, &view);
                 ui::dim_over_game(0.78);
-                ui::header_center("PAUSED", if g.net.is_some() { "online: the game keeps going while you're here" } else { "" }, 200.0, WHITE);
+                if reborn::on() { reborn::pause_backdrop(); }
+                ui::header_center(if reborn::on() { "ADRIFT" } else { "PAUSED" }, if g.net.is_some() { "online: the game keeps going while you're here" } else if reborn::on() { "the world waits, floating" } else { "" }, 200.0, WHITE);
                 let place = format!("{}  ·  {}{}", reborn::place(&map_name(g.map)), g.time_text(), g.story.as_ref().map(|s| format!("  ·  Night {}", s.night + 1)).unwrap_or_default());
                 centered(&place, 268.0, 18.0, ui::soft());
                 screens::pause_extras(&g);
-                let (hover, click) = ui::choices(&["Back to the game", "Settings", "Quit to the title"], g.pause_sel, VW / 2.0 - 200.0, 300.0, 400.0);
+                let (hover, click) = ui::choices(&if reborn::on() { ["Back to the island", "Settings", "Wake up at the title"] } else { ["Back to the game", "Settings", "Quit to the title"] }, g.pause_sel, VW / 2.0 - 200.0, 300.0, 400.0);
                 if let Some(h) = hover { g.pause_sel = h; }
                 if click { inject_key(KeyCode::Enter); }
                 ui::hints(&[("Enter", "choose"), ("↑↓", "move"), ("Esc", "back to the game")]);
@@ -2749,6 +2754,13 @@ async fn main() {
             Screen::Play | Screen::Typing(_) if rewrite::crashing() => rewrite::draw_crash(&mut g, dt),
             // 6.0 REBORN: the black hole takes the house (the game doesn't run underneath), then 15 seconds of black.
             Screen::Play | Screen::Typing(_) if reborn::blacked() => reborn::black(&mut g, dt),
+            // 6.1: all twelve shards: the ending (the game waits underneath).
+            Screen::Play | Screen::Typing(_) if reborn::ending_on() => {
+                if g.screen != Screen::Play { g.screen = Screen::Play; }
+                if g.view3d { view3d::render(&g, &view); set_camera(&cam); }
+                draw_world(&g, &light, &view);
+                reborn::ending(&mut g, dt);
+            }
             Screen::Play | Screen::Typing(_) if reborn::takeover() => {
                 if g.screen != Screen::Play { g.screen = Screen::Play; }
                 reborn::pull(&mut g, dt);
@@ -3289,8 +3301,13 @@ fn update(g: &mut Game, dt: f32) {
         if chase_on && !here.is_empty() {
             let i = here[rand::gen_range(0, here.len())];
             g.chars[i].crazy = 14.0;
-            g.log.push(format!("{}'s eyes turn red.", g.chars[i].name));
-            g.say(i, Some("(you notice the player is alone)".into()), "Why are you walking away? Stay.");
+            if reborn::on() {
+                g.log.push(format!("{} glitches. Their eyes go violet.", g.chars[i].name));
+                g.say(i, Some("(you notice the player is alone)".into()), "Stay. Stay. The edge is lonely. Stay-stay with me.");
+            } else {
+                g.log.push(format!("{}'s eyes turn red.", g.chars[i].name));
+                g.say(i, Some("(you notice the player is alone)".into()), "Why are you walking away? Stay.");
+            }
         }
     }
     // Caught by a crazy one: a jumpscare, then you wake up at home. Nobody dies.
@@ -3375,9 +3392,21 @@ fn update(g: &mut Game, dt: f32) {
     g.fear += (fear_target - g.fear) * dt * 0.4;
     let closest = g.chars.iter().filter(|c| c.map == g.map).map(|c| c.pos.distance(g.pos)).fold(f32::MAX, f32::min);
     let disc_target: f32 = if crowds_on && closest < 1.4 * T { 0.7 } else { 0.0 } + if g.on(2) && near_doll(g) { 0.35 } else { 0.0 };
+    if reborn::on() && !g.infection {
+        // 6.1 REBORN: Gravity (fear, above, plus the void pulling at you), Echo (being alone out here, without the
+        // family), Drift (how close you are to the edge of the world; full = you slip, and someone catches you).
+        let edge = reborn::void_near(g.map, g.pos);
+        g.fear += (edge * 0.35 * if g.courage == Courage::Brave { 0.4 } else { 1.0 }).min(1.0 - g.fear) * dt * 0.3;
+        let echo = if reborn::alone(g) { if g.courage == Courage::Brave { 0.25 } else { 0.6 } } else { 0.0 } + disc_target * 0.5;
+        g.discomfort += (echo.min(1.0) - g.discomfort) * dt * 0.25;
+        let drift = if g.courage == Courage::Brave { edge * 0.85 } else { edge };
+        g.liminality += (drift - g.liminality) * dt * if drift > g.liminality { 0.35 } else { 0.6 };
+        reborn::drift(g);
+    } else {
     g.discomfort += (disc_target.min(1.0) - g.discomfort) * dt * 0.5;
     let lim_target = if g.on(5) { map_liminal(g.map) } else { map_liminal(g.map) * 0.3 };
     g.liminality += (lim_target - g.liminality) * dt * 0.3;
+    }
     // Heartbeat on the vest when you're very scared.
     g.beat_t -= dt;
     if g.fear > 0.7 && g.beat_t <= 0.0 {

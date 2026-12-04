@@ -18,6 +18,7 @@ const EPITAPHS: [&str; 8] = [
 
 /// The game-over screen: a lost signal, static, your numbers, and their words.
 pub fn game_over(g: &Game) {
+    if reborn::on() { return reborn::game_over(g); }
     let t = get_time() as f32;
     let (x0, w) = (-margin(), vw());
     clear_background(Color::new(0.01, 0.03, 0.015, 1.0));

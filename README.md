@@ -123,6 +123,16 @@ If you allow it, Infection mode reaches outside the game:
 - **Your window switches** to TextEdit (75%) or Finder (100%).
 - **M** on the title screen changes your answer. **P** (panic) stops all of it for the rest of the session.
 
+## 6.1: REBORN changes everything
+
+Once the black hole has taken the old world, it isn't just recoloured. Everything changes:
+
+- **The family**: starlit bodies with starlight eyes and little stars circling them, voices with a glassy shimmer, new lives on this side (Clove brews crystal tea, Forge chases the floating front door, Palette paints the ring), and things they say on their own.
+- **New rules**: the infection is **the Hollow** (void-black shades with violet eyes and rising wisps). Fear, Discomfort and Liminality become **Gravity**, **Echo** (rises when you're away from the family) and **Drift** (rises near the void's edge; when it fills you slip off, and Ember catches you). Crazy mode is **glitch mode**: violet eyes, skipping sideways.
+- **A new HUD and screens**: ring gauges, a pulse orbit instead of the heart monitor, an ADRIFT pause menu floating in space, and a new game-over screen ("THE HOLLOW TOOK YOU").
+- **New sounds**: crystal footsteps, a glass heartbeat, the Hollow's whisper, a swelling-chord scare, sparkle pickups, and a music-box tune over the air.
+- **New modes and an ending**: THE OLD STORY, THE HOLLOW, THE DEEP HOLLOW, Saved skies, Float, Night Island, Your fears. Find all twelve memory shards and choose: **bring the old world back** (the hole never comes again) or **stay** (the ring turns gold).
+
 ## 6.1: VR (Meta Quest and PC headsets)
 
 Hollow Hours in a headset, through OpenXR.

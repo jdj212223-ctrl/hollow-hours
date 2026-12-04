@@ -416,13 +416,15 @@ pub fn render(g: &Game, view: &RenderTarget) {
     }
     // The characters.
     for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == m) {
-        let base = vec3(c.pos.x / T, 0.0, c.pos.y / T);
+        let base = vec3(c.pos.x / T, 0.0, c.pos.y / T) + vec3(super::reborn::glitch(c, k, t), 0.0, 0.0);
         // Every character a hair different in size, so two that touch never draw the exact same surface (that
         // flickers: stripes, a photosensitivity risk).
         let grow = 1.0 + (k % 13) as f32 * 0.012;
         let disguised = c.mimic && c.crazy <= 0.0;
         let painted = c.disguise_t > 0.0; // a kind AI in disguise: green paint, green eyes, but its halo stays
         let body = if (c.infected && !disguised) || painted { Color::new(c.color.r * 0.45, c.color.g * 0.6 + 0.2, c.color.b * 0.45, 1.0) } else { c.color };
+        // 6.1 REBORN: the family starlit, the infected the Hollow (void shades), crazy is glitch mode.
+        let body = super::reborn::look(c, body, BLACK, k, t).0;
         let sway = if c.infected { 0.04 * (t * 3.0 + base.x).sin() } else { 0.0 };
         // 4.0: legs and arms that swing as they walk (faster when they chase), facing where they're going.
         let to = c.target - c.pos;
@@ -469,6 +471,15 @@ pub fn render(g: &Game, view: &RenderTarget) {
         // The Mimic's eyes give it away only for a blink now and then.
         let flicker = disguised && (t * 3.1 + base.x).sin() > 0.985;
         let eye = if super::hunt::watcher(k, c) && !disguised { if c.stun > 0.0 { GRAY } else { Color::new(0.92, 0.95, 1.0, 1.0) } } else if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
+        let eye = super::reborn::look(c, body, eye, k, t).1;
+        if super::reborn::hollow(c) {
+            // The Hollow: violet wisps rising off the shade.
+            for w in 0..4 {
+                let f = (t * 0.6 + w as f32 * 0.25 + k as f32 * 0.13) % 1.0;
+                let p = chest + vec3((w as f32 - 1.5) * 0.1, 0.2 + f * 1.0, 0.05 * (t + w as f32).sin());
+                draw_sphere(p, 0.04 * (1.0 - f) + 0.01, None, Color::new(0.6, 0.35, 1.0, 0.5 * (1.0 - f)));
+            }
+        } else if !c.infected { super::reborn::specks3d(chest + vec3(0.0, 0.2, 0.0), k, t); }
         let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
         eyes(head, 0.22, cam.position, eye, if chasing { 0.06 } else { 0.045 });
         // 5.0: infected eyes glow in the dark, and they drip.

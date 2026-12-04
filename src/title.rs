@@ -32,8 +32,12 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
     m.push(('O', "Settings".into(), "Sound, voices, Hue lights, keys. (No safety settings.)".into()));
     if reborn::on() {
         // The world after the black hole: the same doors, new words for what's behind them.
-        for (k, _, what) in m.iter_mut() {
+        for (k, name, what) in m.iter_mut() {
+            // 6.1: new names too.
+            if let Some(n) = reborn::mode_name(*k) { *name = n.into(); }
             *what = match *k {
+                'S' => "The old world's nights, remembered on this side. Survive them again.".into(),
+                '3' => "Pick what the void may use against you. Switch off what you can't handle.".into(),
                 '4' => "The last human, on the other side. Hide, eat, drink, find the shards.".into(),
                 '5' => format!("{} more of them, and the world has edges now. All of them FAST.", insane::HORDE),
                 '1' => "No fear. Just the island, the stars and the family.".into(),

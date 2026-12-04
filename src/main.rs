@@ -3596,6 +3596,9 @@ fn nearest(g: &Game, within: f32) -> Option<usize> {
 mod tests {
     use super::*;
 
+    /// Tests that point HOME at a temp folder take turns, so they never read each other's mods.
+    static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Needs the website running locally (cd server && npx wrangler dev --port 8799) with a mod uploaded; skips otherwise.
     #[test]
     fn a_mod_downloads_and_becomes_a_character() {
@@ -3610,9 +3613,50 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// Every shipped .hh reads the same as its folder (script.py too), and broken or hostile .hh files are skipped, not crashed on.
+    #[test]
+    fn every_hh_mod_reads_and_bad_ones_are_skipped() {
+        let _turn = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let home = std::env::temp_dir().join(format!("hh-zip-{}", std::process::id()));
+        unsafe { std::env::set_var("HOME", &home); std::env::set_var("XDG_DATA_HOME", home.join(".local/share")); std::env::set_var("APPDATA", &home); }
+        let local = platform::data_dir().join("mods/local");
+        let _ = std::fs::remove_dir_all(&local);
+        std::fs::create_dir_all(&local).unwrap();
+        for m in ["FastInfected", "KindRadio", "NightMall"] {
+            std::fs::copy(format!("mods/{m}.hh"), local.join(format!("{m}.hh"))).unwrap();
+        }
+        // Hostile or broken files: not a zip, empty, cut in half, and a zip whose content.json is too big.
+        std::fs::write(local.join("garbage.hh"), b"PK\x03\x04 definitely not a zip").unwrap();
+        std::fs::write(local.join("empty.hh"), b"").unwrap();
+        let kr = std::fs::read("mods/KindRadio.hh").unwrap();
+        std::fs::write(local.join("halved.hh"), &kr[..kr.len() / 2]).unwrap();
+        {
+            let f = std::fs::File::create(local.join("huge.hh")).unwrap();
+            let mut z = zip::ZipWriter::new(f);
+            let o = zip::write::SimpleFileOptions::default();
+            z.start_file("hh.json", o).unwrap();
+            std::io::Write::write_all(&mut z, br#"{"name":"Huge"}"#).unwrap();
+            z.start_file("content.json", o).unwrap();
+            std::io::Write::write_all(&mut z, &vec![b' '; 300 * 1024]).unwrap();
+            z.finish().unwrap();
+        }
+        let mods = local_mods();
+        let names: Vec<String> = mods.iter().map(|m| m["name"].as_str().unwrap_or("").to_string()).collect();
+        assert_eq!(mods.len(), 3, "only the three real mods load: {names:?}");
+        for (m, dir) in mods.iter().zip(["FastInfected", "KindRadio", "NightMall"]) {
+            let want: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("mods/{dir}/content.json")).unwrap()).unwrap();
+            assert_eq!(m["content"], want, "{dir}.hh reads the same as its folder");
+        }
+        let script = std::fs::read_to_string("mods/KindRadio/script.py").unwrap();
+        assert_eq!(mods[1]["script"].as_str(), Some(script.as_str()), "KindRadio's script.py comes through");
+        assert!(mods[0]["script"].is_null() && mods[2]["script"].is_null());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// A total-conversion .hh as a local mod: its own maps replace the built-in ones and the doors link them.
     #[test]
     fn night_mall_maps_and_doors() {
+        let _turn = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let home = std::env::temp_dir().join(format!("hh-local-{}", std::process::id()));
         unsafe { std::env::set_var("HOME", &home); std::env::set_var("XDG_DATA_HOME", home.join(".local/share")); std::env::set_var("APPDATA", &home); }
         let local = platform::data_dir().join("mods/local");

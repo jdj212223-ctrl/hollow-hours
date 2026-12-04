@@ -1167,8 +1167,8 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
             if g.screen == Screen::Intro { finish_intro(g); return Some(json!({"ok": true, "mode": "infection", "note": "skipped the story intro"})); }
             if !matches!(g.screen, Screen::Title | Screen::Over | Screen::Safe) { return Some(json!({"error": "only from the title, game-over or safe screen"})); }
             match a["mode"].as_str().unwrap_or("infection") {
-                "brave" => { g.courage = Courage::Brave; g.infection = false; g.screen = Screen::Play; }
-                "normal" => { g.courage = Courage::Normal; g.infection = false; g.screen = Screen::Play; }
+                "brave" => { start_classic(g, Courage::Brave); g.screen = Screen::Play; }
+                "normal" => { start_classic(g, Courage::Normal); g.screen = Screen::Play; }
                 "story" => { story::start(g); if g.screen == Screen::Intro { finish_intro(g); } }
                 _ => { let local = local_mods(); apply_contents(g, &local); start_infection(g); }
             }
@@ -1369,6 +1369,43 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
         pos: vec2(t["x"].as_f64().unwrap_or(0.0) as f32, t["y"].as_f64().unwrap_or(0.0) as f32) * T,
         vel: Vec2::ZERO, warn: t["w"].as_f64().unwrap_or(0.0) as f32, life: 1.0,
     });
+}
+
+/// Brave, Normal and Phobias: a fresh night in the house, with no infection, whatever the last game was (an
+/// Infection game, a saved World or the story used to carry on into it: the infected cast, the rules, everything).
+fn start_classic(g: &mut Game, courage: Courage) {
+    hunt::reset();
+    tube::reset();
+    reborn::reset();
+    reset_world();
+    g.infection = false;
+    g.insane = false;
+    g.world = None;
+    g.story = None;
+    g.after = false;
+    g.courage = courage;
+    g.chars = characters();
+    if settings::with(|s| s.gemini_mode) { ai::gemini_family(&mut g.chars); }
+    let remove = g.rules.remove.clone();
+    g.chars.retain(|c| !remove.iter().any(|r| r.eq_ignore_ascii_case(c.name)));
+    g.map = 0;
+    g.pos = vec2(3.5 * T, 6.0 * T);
+    g.clock = 0.0;
+    g.fear = 0.0;
+    g.discomfort = 0.0;
+    g.inf = 0.0;
+    g.lost_control = false;
+    g.hidden = false;
+    g.food = 1.0;
+    g.water = 1.0;
+    g.survived = 0.0;
+    g.tornado = None;
+    g.items.clear();
+    g.drone = None;
+    g.weapon = None;
+    g.followers.clear();
+    g.log.clear();
+    if spread::missing("Kigo") { g.chars.retain(|c| c.name != "Kigo"); }
 }
 
 fn start_infection(g: &mut Game) {
@@ -2407,9 +2444,9 @@ async fn main() {
                 let act = title::update(&mut g, get_frame_time());
                 title::draw(&g, &view, &cam);
                 reborn::draw_wake(&mut g, get_frame_time());
-                if act == Some('1') { g.courage = Courage::Brave; g.screen = Screen::Play; }
-                if act == Some('2') { g.courage = Courage::Normal; g.screen = Screen::Play; }
-                if act == Some('3') { g.courage = Courage::Phobias; g.screen = Screen::PickPhobias; }
+                if act == Some('1') { start_classic(&mut g, Courage::Brave); g.screen = Screen::Play; }
+                if act == Some('2') { start_classic(&mut g, Courage::Normal); g.screen = Screen::Play; }
+                if act == Some('3') { start_classic(&mut g, Courage::Phobias); g.screen = Screen::PickPhobias; }
                 if act == Some('4') { let local = local_mods(); apply_contents(&mut g, &local); begin_intro(&mut g, None); }
                 if act == Some('5') {
                     // INSANE INFECTION: straight in, no story.

@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One app for Apple Silicon and Intel Macs.
-          - os: macos-latest
+          # One app for Apple Silicon and Intel Macs. Built on an Intel Mac: GitHub's Apple Silicon Macs keep running out.
+          - os: macos-15-intel
             name: macOS
           - os: windows-latest
             name: Windows
@@ -185,7 +185,7 @@ jobs:
 
   # iPhone / iPad (.ipa). Unsigned: install it with Sideloadly or AltStore, which sign it with your own Apple ID.
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

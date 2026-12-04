@@ -66,6 +66,14 @@ pub struct Sfx {
     rumble: Option<Sound>,
     rumble_on: bool,
     pad: Option<Sound>,
+    /// 6.1 REBORN: the other side sounds different: crystal footsteps, a glass heartbeat, a void whisper instead of the
+    /// growl, a choir-swell scare, a sparkle for pickups, and the ending's chord.
+    r_step: Option<Sound>,
+    r_heart: Option<Sound>,
+    r_growl: Option<Sound>,
+    r_sting: Option<Sound>,
+    r_pickup: Option<Sound>,
+    chord: Option<Sound>,
     captions: std::cell::RefCell<Vec<(String, f64)>>,
     pub on: bool,
     wind_on: bool,
@@ -137,11 +145,61 @@ impl Sfx {
             })
         };
         // The reborn world's air: a soft, open chord that breathes (loops every 8 s), instead of the old hum.
-        let pad = gen(8.0, |t, _| {
+        // 6.1: and music in it: a slow music-box arpeggio over the chord (A - F#m - D - E, one bar each, 16 s loop).
+        let pad = gen(16.0, |t, _| {
             let br = 0.75 + 0.25 * (TAU * t / 8.0).sin();
-            br * (0.10 * (TAU * 110.0 * t).sin() + 0.07 * (TAU * 164.81 * t).sin() + 0.06 * (TAU * 220.5 * t).sin() + 0.035 * (TAU * 277.18 * t).sin() + 0.015 * (TAU * 659.25 * t).sin() * (TAU * 0.125 * t).sin())
+            let air = br * (0.10 * (TAU * 110.0 * t).sin() + 0.07 * (TAU * 164.81 * t).sin() + 0.06 * (TAU * 220.5 * t).sin() + 0.035 * (TAU * 277.18 * t).sin() + 0.015 * (TAU * 659.25 * t).sin() * (TAU * 0.125 * t).sin());
+            const BARS: [[f32; 4]; 4] = [[440.0, 554.4, 659.3, 880.0], [370.0, 440.0, 554.4, 740.0], [293.7, 370.0, 440.0, 587.3], [329.6, 415.3, 493.9, 659.3]];
+            let bar = ((t / 4.0) as usize).min(3);
+            let step = t % 0.5;
+            let n = ((t / 0.5) as usize) % 8;
+            let f = BARS[bar][[0, 1, 2, 3, 2, 1, 2, 3][n]] * 2.0;
+            let bell = 0.05 * (-step * 5.0).exp() * ((TAU * f * t).sin() + 0.3 * (TAU * f * 2.0 * t).sin());
+            air + bell
+        });
+        // Crystal footsteps: a tiny bright ping on top of a soft tap.
+        let r_step = gen(0.22, |t, r| {
+            let tap = r.next() * 0.25 * (-t * 60.0).exp();
+            let ping = 0.18 * (TAU * 2093.0 * t).sin() * (-t * 22.0).exp() + 0.1 * (TAU * 3136.0 * t).sin() * (-t * 30.0).exp();
+            tap + ping
+        });
+        // A glass heartbeat: two soft bell tones.
+        let r_heart = gen(0.7, |t, _| {
+            let bell = |t0: f32, f: f32, amp: f32| if t >= t0 { amp * (-(t - t0) * 9.0).exp() * ((TAU * f * (t - t0)).sin() + 0.4 * (TAU * f * 2.76 * (t - t0)).sin()) } else { 0.0 };
+            bell(0.0, 196.0, 0.5) + bell(0.2, 164.8, 0.35)
+        });
+        // The Hollow's whisper: breathy noise through a slowly sweeping resonance, and a falling hollow tone.
+        let r_growl = {
+            let (mut lp, mut bp) = (0.0f32, 0.0f32);
+            gen(1.1, move |t, r| {
+                let f = 0.08 + 0.05 * (TAU * 1.5 * t).sin();
+                lp += f * bp; bp += f * (r.next() - lp - bp * 0.25);
+                let env = (t * 5.0).min(1.0) * (-(t - 0.6).max(0.0) * 6.0).exp();
+                (bp * 0.5 + 0.15 * (TAU * (160.0 - 60.0 * t) * t).sin()) * env
+            })
+        };
+        // The scare: a reversed shimmer that swells into a bright, wrong chord, then cuts off.
+        let r_sting = gen(1.3, |t, r| {
+            let up = (t / 0.9).min(1.0).powi(3);
+            let cut = if t > 0.95 { (-(t - 0.95) * 12.0).exp() } else { 1.0 };
+            let ch = (TAU * 587.3 * t).sin() * 0.25 + (TAU * 622.3 * t).sin() * 0.22 + (TAU * 880.0 * t).sin() * 0.2 + (TAU * 1244.5 * t).sin() * 0.1;
+            (ch + r.next() * 0.12) * up * cut
+        });
+        // Pickups: a quick rising sparkle (four notes of a major arpeggio).
+        let r_pickup = gen(0.45, |t, _| {
+            let notes = [1046.5, 1318.5, 1568.0, 2093.0];
+            let i = ((t / 0.07) as usize).min(3);
+            let tt = t - i as f32 * 0.07;
+            0.3 * (TAU * notes[i] * t).sin() * (-tt * 14.0).exp()
+        });
+        // The ending: a big warm chord that blooms and fades (C major add 9, low to high).
+        let chord = gen(5.0, |t, _| {
+            let env = (t * 1.5).min(1.0) * (-(t - 1.0).max(0.0) * 0.7).exp();
+            let fs = [65.4, 130.8, 196.0, 261.6, 329.6, 392.0, 587.3];
+            env * fs.iter().enumerate().map(|(i, f)| (TAU * f * t + i as f32).sin() * (0.16 - i as f32 * 0.015)).sum::<f32>()
         });
         Sfx {
+            r_step: s(r_step).await, r_heart: s(r_heart).await, r_growl: s(r_growl).await, r_sting: s(r_sting).await, r_pickup: s(r_pickup).await, chord: s(chord).await,
             bang: s(bang).await, rumble: s(rumble).await, rumble_on: false, pad: s(pad).await,
             hum: s(hum).await, wind: s(wind).await, heart: s(heart).await, step: s(step).await, sting: s(sting).await,
             growl: s(growl).await, pickup: s(pickup).await, door: s(door).await, radio: s(radio).await, sizzle: s(sizzle).await, sizzle_on: false, buzz: s(buzz).await, buzz_on: false, hit: s(hit).await, breach: s(breach_theme()).await, breach_on: false, captions: Default::default(), on: true, wind_on: false,
@@ -191,15 +249,26 @@ impl Sfx {
             play_sound(s, PlaySoundParams { looped: true, volume: 0.35 * Self::amb() });
         }
     }
-    pub fn heart(&self, fear: f32) { self.once(&self.heart, 0.25 + fear * 0.6); self.caption("[heartbeat]"); }
-    pub fn step(&self, loud: bool) { self.once(&self.step, if loud { 0.35 } else { 0.08 }); }
-    pub fn sting(&self) { self.once(&self.sting, 0.8); self.caption("[sudden screech]"); }
+    /// The old world's sound, or the reborn one.
+    fn pick<'a>(&'a self, old: &'a Option<Sound>, new: &'a Option<Sound>) -> &'a Option<Sound> { if crate::reborn::on() && new.is_some() { new } else { old } }
+    pub fn heart(&self, fear: f32) {
+        self.once(self.pick(&self.heart, &self.r_heart), 0.25 + fear * 0.6);
+        self.caption(if crate::reborn::on() { "[a glass heartbeat]" } else { "[heartbeat]" });
+    }
+    pub fn step(&self, loud: bool) { self.once(self.pick(&self.step, &self.r_step), if loud { 0.35 } else { 0.08 }); }
+    pub fn sting(&self) {
+        self.once(self.pick(&self.sting, &self.r_sting), 0.8);
+        self.caption(if crate::reborn::on() { "[a bright, wrong chord swells and cuts off]" } else { "[sudden screech]" });
+    }
+    /// 6.1: the ending's chord.
+    pub fn chord(&self) { self.once(&self.chord, 0.8); self.caption("[a warm chord blooms]"); }
     /// A growl; `side` says where it comes from ("left", "behind"...).
     pub fn growl(&self, near: f32, side: &str) {
-        self.once(&self.growl, 0.2 + near * 0.6);
-        self.caption(&format!("[growl{}, {side}]", if near > 0.6 { " (close!)" } else { "" }));
+        self.once(self.pick(&self.growl, &self.r_growl), 0.2 + near * 0.6);
+        let what = if crate::reborn::on() { "hollow whisper" } else { "growl" };
+        self.caption(&format!("[{what}{}, {side}]", if near > 0.6 { " (close!)" } else { "" }));
     }
-    pub fn pickup(&self) { self.once(&self.pickup, 0.5); }
+    pub fn pickup(&self) { self.once(self.pick(&self.pickup, &self.r_pickup), 0.5); }
     pub fn door(&self) { self.once(&self.door, 0.5); self.caption("[door creaks]"); }
     pub fn radio(&self) { self.once(&self.radio, 0.4); self.caption("[radio crackle]"); }
     pub fn hit(&self) { self.once(&self.hit, 0.8); self.caption("[thud]"); }

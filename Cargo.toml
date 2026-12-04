@@ -1,6 +1,6 @@
 [package]
 name = "hollow-hours"
-version = "6.0.0"
+version = "6.1.0"
 edition = "2021"
 description = "A small horror game where the characters are real AIs, with fear / discomfort / liminality meters, phobia toggles, a panic key and optional haptic vest effects."
 license = "MIT"
@@ -25,6 +25,12 @@ gilrs = "0.11.2"
 
 # The login is kept in the system's own password store: the macOS Keychain, the Windows Credential Manager.
 # (On Linux / SteamOS it's a file only you can read, since there's often no password store running there.)
+# VR (6.1): OpenXR on Meta Quest (Android) and PC headsets (SteamVR, Quest Link / Air Link, Monado, WMR).
+# The loader is opened at run time, so the game still starts anywhere there's no VR.
+[target.'cfg(any(target_os = "android", target_os = "windows", target_os = "linux"))'.dependencies]
+openxr = { version = "0.22", default-features = false, features = ["loaded"] }
+libloading = "0.8"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 

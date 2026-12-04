@@ -29,6 +29,14 @@ pub fn camera(g: &Game, target: Option<RenderTarget>) -> Camera3D {
     }
 }
 
+/// Where your eyes are in VR (xr.rs): the game's eye, without the walking bob and the fear shake (in a headset those
+/// would make you sick; your own head does the moving).
+pub fn eye_anchor(g: &Game) -> Vec3 {
+    let p = super::drone::view_pos(g) / T;
+    let eye = if g.drone.is_some() { 1.55 } else if g.hidden { 0.45 } else { EYE };
+    vec3(p.x, eye + super::passage::lift(g) + super::reborn::lift(), p.y)
+}
+
 /// Where a 3D point shows up on the canvas (None if it's behind you).
 pub fn project(cam: &Camera3D, p: Vec3) -> Option<Vec2> {
     let clip = cam.matrix() * vec4(p.x, p.y, p.z, 1.0);
@@ -36,6 +44,15 @@ pub fn project(cam: &Camera3D, p: Vec3) -> Option<Vec2> {
     let n = clip.truncate() / clip.w;
     if n.x.abs() > 1.3 || n.y.abs() > 1.3 { return None; }
     Some(vec2((n.x + 1.0) / 2.0 * vw() - margin(), (1.0 - n.y) / 2.0 * VIEW_H))
+}
+
+/// A headset eye's camera (any matrix: the two halves of the lens aren't symmetric).
+struct VrCam(Mat4, RenderTarget);
+impl Camera for VrCam {
+    fn matrix(&self) -> Mat4 { self.0 }
+    fn depth_enabled(&self) -> bool { true }
+    fn render_pass(&self) -> Option<RenderPass> { Some(self.1.render_pass.clone()) }
+    fn viewport(&self) -> Option<(i32, i32, i32, i32)> { None }
 }
 
 fn indoors(m: usize) -> bool {
@@ -70,8 +87,16 @@ fn mul(c: Color, k: f32) -> Color { Color::new(c.r * k, c.g * k, c.b * k, c.a) }
 
 /// Draws the world into `view` (a render target with a depth buffer).
 pub fn render(g: &Game, view: &RenderTarget) {
-    let cam = camera(g, Some(view.clone()));
-    set_camera(&cam);
+    let mut cam = camera(g, Some(view.clone()));
+    // VR (xr.rs): drawn from one eye of the headset instead.
+    let vr = super::xr::eye();
+    if let Some(e) = &vr {
+        cam.position = e.pos;
+        cam.target = e.pos + e.look;
+        set_camera(&VrCam(e.m, e.rt.clone()));
+    } else {
+        set_camera(&cam);
+    }
     let m = g.map;
     let dark = if g.on(0) { map_dark(m) } else { 0.1 };
     // 5.0 blackouts: everything past your beam goes black.
@@ -103,7 +128,8 @@ pub fn render(g: &Game, view: &RenderTarget) {
     let sky = if reborn && !inside { mix3(sky, Color::new(0.04, 0.02, 0.09, 1.0), 0.8) } else if reborn { mix3(sky, Color::new(0.02, 0.015, 0.04, 1.0), 0.6) } else { sky };
     let sky = mix3(sky, Color::new(0.16, 0.05, 0.01, 1.0), super::reborn::hole_glow() * if inside { 0.15 } else { 0.5 });
     clear_background(sky);
-    let look = (cam.target - cam.position).normalize_or_zero();
+    // The flashlight: where you look (in VR, where your right hand points).
+    let look = vr.as_ref().map(|e| e.beam.normalize_or_zero()).unwrap_or((cam.target - cam.position).normalize_or_zero());
     let beam = if gone { Color::new(1.0, 0.3, 0.25, 1.0) } else { mix3(Color::new(1.0, 0.9, 0.7, 1.0), Color::new(0.6, 1.0, 0.6, 1.0), if g.infection { g.inf } else { 0.0 }) };
     let fog = Fog { eye: cam.position, dist: (17.0 - dark * 10.0 - g.fear * 3.0).max(4.5) * (1.0 - out * 0.35), col: if out > 0.0 { mix3(sky, BLACK, out) } else { sky }, look, dark: dark.clamp(0.2, 1.0), beam };
     let (floor, wall, drained) = (map_floor(m), map_wall(m), map_drained(m));
@@ -390,13 +416,15 @@ pub fn render(g: &Game, view: &RenderTarget) {
     }
     // The characters.
     for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == m) {
-        let base = vec3(c.pos.x / T, 0.0, c.pos.y / T);
+        let base = vec3(c.pos.x / T, 0.0, c.pos.y / T) + vec3(super::reborn::glitch(c, k, t), 0.0, 0.0);
         // Every character a hair different in size, so two that touch never draw the exact same surface (that
         // flickers: stripes, a photosensitivity risk).
         let grow = 1.0 + (k % 13) as f32 * 0.012;
         let disguised = c.mimic && c.crazy <= 0.0;
         let painted = c.disguise_t > 0.0; // a kind AI in disguise: green paint, green eyes, but its halo stays
         let body = if (c.infected && !disguised) || painted { Color::new(c.color.r * 0.45, c.color.g * 0.6 + 0.2, c.color.b * 0.45, 1.0) } else { c.color };
+        // 6.1 REBORN: the family starlit, the infected the Hollow (void shades), crazy is glitch mode.
+        let body = super::reborn::look(c, body, BLACK, k, t).0;
         let sway = if c.infected { 0.04 * (t * 3.0 + base.x).sin() } else { 0.0 };
         // 4.0: legs and arms that swing as they walk (faster when they chase), facing where they're going.
         let to = c.target - c.pos;
@@ -443,6 +471,15 @@ pub fn render(g: &Game, view: &RenderTarget) {
         // The Mimic's eyes give it away only for a blink now and then.
         let flicker = disguised && (t * 3.1 + base.x).sin() > 0.985;
         let eye = if super::hunt::watcher(k, c) && !disguised { if c.stun > 0.0 { GRAY } else { Color::new(0.92, 0.95, 1.0, 1.0) } } else if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
+        let eye = super::reborn::look(c, body, eye, k, t).1;
+        if super::reborn::hollow(c) {
+            // The Hollow: violet wisps rising off the shade.
+            for w in 0..4 {
+                let f = (t * 0.6 + w as f32 * 0.25 + k as f32 * 0.13) % 1.0;
+                let p = chest + vec3((w as f32 - 1.5) * 0.1, 0.2 + f * 1.0, 0.05 * (t + w as f32).sin());
+                draw_sphere(p, 0.04 * (1.0 - f) + 0.01, None, Color::new(0.6, 0.35, 1.0, 0.5 * (1.0 - f)));
+            }
+        } else if !c.infected { super::reborn::specks3d(chest + vec3(0.0, 0.2, 0.0), k, t); }
         let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
         eyes(head, 0.22, cam.position, eye, if chasing { 0.06 } else { 0.045 });
         // 5.0: infected eyes glow in the dark, and they drip.

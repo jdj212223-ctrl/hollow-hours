@@ -30,6 +30,10 @@ pub enum Mode {
     Menu,
 }
 
+/// A controller button, whatever sent it: a gamepad (gilrs) or VR controllers (xr.rs).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Vb { South, East, West, North, Start, Select, LeftTrigger, LeftTrigger2, RightTrigger, RightTrigger2, LeftThumb, DPadUp, DPadDown, DPadLeft, DPadRight }
+
 #[derive(Clone, Copy)]
 enum Role {
     Button(usize),
@@ -46,6 +50,9 @@ struct State {
     name: Option<String>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     prev: HashSet<Button>,
+    // ---- VR controllers (xr.rs): the buttons held and the two sticks, and last frame's buttons ----
+    vr: Option<(HashSet<Vb>, Vec2, Vec2)>,
+    vr_prev: HashSet<Vb>,
     pressed_keys: HashSet<KeyCode>,
     held_keys: HashSet<KeyCode>,
     left: Vec2,
@@ -64,7 +71,8 @@ thread_local! {
 
 /// Touch controls are on: on Android, or when HOLLOW_TOUCH is set (to try them with a mouse).
 pub fn touch_mode() -> bool {
-    cfg!(any(target_os = "android", target_os = "ios")) || std::env::var("HOLLOW_TOUCH").is_ok()
+    // Not in a VR headset (Meta Quest is Android, but there's no touch screen in there).
+    (cfg!(any(target_os = "android", target_os = "ios")) || std::env::var("HOLLOW_TOUCH").is_ok()) && !crate::xr::active()
 }
 
 // ---------------- Controllers ----------------
@@ -75,9 +83,8 @@ fn dead(v: f32) -> f32 {
 }
 
 /// Which keys a button stands for on this kind of screen.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn keys_for(mode: Mode, b: Button) -> &'static [KeyCode] {
-    use Button::{DPadDown, DPadLeft, DPadRight, DPadUp, East, LeftThumb, LeftTrigger, LeftTrigger2, North, RightTrigger, RightTrigger2, Select, South, Start, West};
+fn keys_for(mode: Mode, b: Vb) -> &'static [KeyCode] {
+    use Vb::{DPadDown, DPadLeft, DPadRight, DPadUp, East, LeftThumb, LeftTrigger, LeftTrigger2, North, RightTrigger, RightTrigger2, Select, South, Start, West};
     use KeyCode as K;
     match (mode, b) {
         (Mode::Title, South) | (Mode::Title, Start) => &[K::Key4],
@@ -123,6 +130,34 @@ fn keys_for(mode: Mode, b: Button) -> &'static [KeyCode] {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn vb(b: Button) -> Option<Vb> {
+    Some(match b {
+        Button::South => Vb::South, Button::East => Vb::East, Button::West => Vb::West, Button::North => Vb::North,
+        Button::Start => Vb::Start, Button::Select => Vb::Select, Button::LeftTrigger => Vb::LeftTrigger,
+        Button::LeftTrigger2 => Vb::LeftTrigger2, Button::RightTrigger => Vb::RightTrigger, Button::RightTrigger2 => Vb::RightTrigger2,
+        Button::LeftThumb => Vb::LeftThumb, Button::DPadUp => Vb::DPadUp, Button::DPadDown => Vb::DPadDown,
+        Button::DPadLeft => Vb::DPadLeft, Button::DPadRight => Vb::DPadRight,
+        _ => return None,
+    })
+}
+
+/// VR controllers (from xr.rs, once a frame): the buttons held and the sticks. They count like a gamepad.
+pub fn feed_vr(buttons: HashSet<Vb>, left: Vec2, right: Vec2) {
+    PAD.with(|p| p.borrow_mut().vr = Some((buttons, left, right)));
+}
+
+fn read_vr(p: &mut State, mode: Mode) {
+    let Some((buttons, left, right)) = p.vr.take() else { p.vr_prev.clear(); return };
+    let newly: Vec<Vb> = buttons.difference(&p.vr_prev).copied().collect();
+    p.pressed_keys.extend(newly.iter().flat_map(|b| keys_for(mode, *b).iter().copied()));
+    p.held_keys.extend(buttons.iter().flat_map(|b| keys_for(mode, *b).iter().copied()));
+    if left != Vec2::ZERO { p.left = left; }
+    if right != Vec2::ZERO { p.right = right; }
+    p.vr_prev = buttons;
+    if p.name.is_none() { p.name = Some("VR controllers".into()); }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn read_controller(p: &mut State, mode: Mode) {
     if !p.tried {
         p.tried = true;
@@ -149,8 +184,8 @@ fn read_controller(p: &mut State, mode: Mode) {
         eprintln!("controller: {name:?} buttons {buttons:?} left {left} right {right}");
     }
     let newly: Vec<Button> = buttons.difference(&p.prev).copied().collect();
-    p.pressed_keys.extend(newly.iter().flat_map(|b| keys_for(mode, *b).iter().copied()));
-    p.held_keys.extend(buttons.iter().flat_map(|b| keys_for(mode, *b).iter().copied()));
+    p.pressed_keys.extend(newly.iter().filter_map(|b| vb(*b)).flat_map(|b| keys_for(mode, b).iter().copied()));
+    p.held_keys.extend(buttons.iter().filter_map(|b| vb(*b)).flat_map(|b| keys_for(mode, b).iter().copied()));
     p.prev = buttons;
     p.name = name;
     p.left = left;
@@ -310,6 +345,7 @@ pub fn update(mode: Mode, online: bool) {
         p.online = online;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         read_controller(&mut p, mode);
+        read_vr(&mut p, mode);
         if touch_mode() {
             if !p.touch_on {
                 p.touch_on = true;

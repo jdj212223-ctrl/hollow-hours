@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 
 /// A line to say: who (also the mixer's channel), the text, how corrupted (0..1), how loud.
-struct Job { who: String, text: String, corrupt: f32, gain: f32, gen: u64 }
+struct Job { who: String, text: String, corrupt: f32, gain: f32, gen: u64, star: bool }
 
 /// Bumped by hush(): lines from before it are dropped (not made, not played).
 static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -31,6 +31,8 @@ fn queue() -> &'static (Mutex<Sender<Job>>, Mutex<Receiver<Made>>) {
                 if job.gen != gen() { continue; }
                 if let Some((samples, rate)) = synth(&job.who, &job.text) {
                     let samples = if job.corrupt > 0.02 { corrupt(&samples, rate, job.corrupt) } else { samples };
+                    // 6.1 REBORN: the family's voices came through the hole a little higher and lighter, with a shimmer.
+                    let (samples, rate) = if job.star && job.corrupt <= 0.02 { (starlit(&samples, rate), rate * 108 / 100) } else { (samples, rate) };
                     if done_tx.send((job.who, samples, rate, job.gain, job.gen)).is_err() { break; }
                 }
             }
@@ -45,7 +47,7 @@ pub fn speak(who: &str, text: &str, corrupt: f32, gain: f32) {
     let text: String = text.chars().filter(|c| !c.is_control()).take(300).collect();
     if text.trim().is_empty() { return; }
     if let Ok(tx) = queue().0.lock() {
-        let _ = tx.send(Job { who: who.to_string(), text, corrupt: corrupt.clamp(0.0, 1.0), gain, gen: gen() });
+        let _ = tx.send(Job { who: who.to_string(), text, corrupt: corrupt.clamp(0.0, 1.0), gain, gen: gen(), star: crate::reborn::on() });
     }
 }
 
@@ -134,6 +136,18 @@ fn synth(who: &str, text: &str) -> Option<(Vec<f32>, u32)> {
     let bytes = std::fs::read(&out).ok()?;
     let _ = std::fs::remove_file(&out);
     read_wav(&bytes)
+}
+
+/// The reborn voice: two soft echoes (a shimmer, like talking inside glass).
+pub fn starlit(s: &[f32], rate: u32) -> Vec<f32> {
+    let (d1, d2) = ((rate as f32 * 0.045) as usize, (rate as f32 * 0.11) as usize);
+    let mut out = vec![0.0; s.len() + d2];
+    for (i, &x) in s.iter().enumerate() {
+        out[i] += x * 0.85;
+        out[i + d1] += x * 0.28;
+        out[i + d2] += x * 0.16;
+    }
+    out.iter().map(|v| v.clamp(-1.0, 1.0)).collect()
 }
 
 /// A 16-bit PCM WAV (any extra chunks, mono or stereo) as mono samples.

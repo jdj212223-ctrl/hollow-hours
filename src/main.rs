@@ -13,6 +13,7 @@ mod rewrite;
 mod tube;
 mod reborn;
 mod duo;
+mod xr;
 mod hunt;
 mod screens;
 mod meta;
@@ -970,7 +971,11 @@ impl Game {
             s += " You are one of the kind family: always kind, honest and on the player's side, never scary.";
             s += &memories::prompt();
         }
-        if c.crazy > 0.0 && !self.infection {
+        if c.crazy > 0.0 && !self.infection && reborn::on() {
+            s += " RIGHT NOW you are in 'glitch mode' (the reborn world's crazy mode): your words skip and repeat like a \
+                  broken recording, you're too calm, you keep asking the player to stay away from the edge and stay with \
+                  you forever. Never describe violence.";
+        } else if c.crazy > 0.0 && !self.infection {
             s += " RIGHT NOW you are in your 'crazy mode': unsettling, too calm, repeating the player's words back, \
                   saying you just want them to stay forever. Never describe violence.";
         }
@@ -984,7 +989,7 @@ impl Game {
                   control (no hunger or thirst, the infection barely takes a machine). It's their choice; say what you honestly think.";
             if tube::robot() { s += " The player HAS been converted: they're an AI in a robot body now, like you. They're still them."; }
         }
-        if c.kind || c.claude { s += " "; s += &reborn::prompt(); }
+        if c.kind || c.claude { s += " "; s += &reborn::prompt(); s += reborn::persona(c.name); }
         s += &format!("\n\nTHE SITUATION RIGHT NOW:\n{}", self.situation(c));
         s
     }
@@ -1166,8 +1171,8 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
             if g.screen == Screen::Intro { finish_intro(g); return Some(json!({"ok": true, "mode": "infection", "note": "skipped the story intro"})); }
             if !matches!(g.screen, Screen::Title | Screen::Over | Screen::Safe) { return Some(json!({"error": "only from the title, game-over or safe screen"})); }
             match a["mode"].as_str().unwrap_or("infection") {
-                "brave" => { g.courage = Courage::Brave; g.infection = false; g.screen = Screen::Play; }
-                "normal" => { g.courage = Courage::Normal; g.infection = false; g.screen = Screen::Play; }
+                "brave" => { start_classic(g, Courage::Brave); g.screen = Screen::Play; }
+                "normal" => { start_classic(g, Courage::Normal); g.screen = Screen::Play; }
                 "story" => { story::start(g); if g.screen == Screen::Intro { finish_intro(g); } }
                 _ => { let local = local_mods(); apply_contents(g, &local); start_infection(g); }
             }
@@ -1368,6 +1373,43 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
         pos: vec2(t["x"].as_f64().unwrap_or(0.0) as f32, t["y"].as_f64().unwrap_or(0.0) as f32) * T,
         vel: Vec2::ZERO, warn: t["w"].as_f64().unwrap_or(0.0) as f32, life: 1.0,
     });
+}
+
+/// Brave, Normal and Phobias: a fresh night in the house, with no infection, whatever the last game was (an
+/// Infection game, a saved World or the story used to carry on into it: the infected cast, the rules, everything).
+fn start_classic(g: &mut Game, courage: Courage) {
+    hunt::reset();
+    tube::reset();
+    reborn::reset();
+    reset_world();
+    g.infection = false;
+    g.insane = false;
+    g.world = None;
+    g.story = None;
+    g.after = false;
+    g.courage = courage;
+    g.chars = characters();
+    if settings::with(|s| s.gemini_mode) { ai::gemini_family(&mut g.chars); }
+    let remove = g.rules.remove.clone();
+    g.chars.retain(|c| !remove.iter().any(|r| r.eq_ignore_ascii_case(c.name)));
+    g.map = 0;
+    g.pos = vec2(3.5 * T, 6.0 * T);
+    g.clock = 0.0;
+    g.fear = 0.0;
+    g.discomfort = 0.0;
+    g.inf = 0.0;
+    g.lost_control = false;
+    g.hidden = false;
+    g.food = 1.0;
+    g.water = 1.0;
+    g.survived = 0.0;
+    g.tornado = None;
+    g.items.clear();
+    g.drone = None;
+    g.weapon = None;
+    g.followers.clear();
+    g.log.clear();
+    if spread::missing("Kigo") { g.chars.retain(|c| c.name != "Kigo"); }
 }
 
 fn start_infection(g: &mut Game) {
@@ -2257,6 +2299,14 @@ async fn main() {
     let focus_sub = macroquad::input::utils::register_input_subscriber();
     let mut focus = Focus { lost: false };
     let (mut canvas, mut cam, mut view) = make(cur_w);
+    // VR (6.1): a Meta Quest starts in the headset; a PC when asked (--vr, HOLLOW_VR=1, or Settings).
+    if xr::sim_wanted_at_launch() { xr::sim_toggle(); }
+    if xr::wanted_at_launch() {
+        match xr::start() {
+            Ok(()) => g.status = "VR: put your headset on.".into(),
+            Err(e) => g.log.push(format!("VR: {e}")),
+        }
+    }
     loop {
         let w = wanted_vw();
         if (w - cur_w).abs() >= 1.0 {
@@ -2295,6 +2345,7 @@ async fn main() {
             };
         }
         set_camera(&cam);
+        // VR: while the world is drawn in the headset, the canvas is see-through (it's the HUD floating over it).
         settings::set_playing(g.screen == Screen::Play);
         // 5.0: always full speed (the game speed setting is gone).
         let dt = get_frame_time().min(0.05) * if g.screen == Screen::Play { settings::FULL.game_speed } else { 1.0 };
@@ -2367,7 +2418,8 @@ async fn main() {
                 }
             }
         }
-        clear_background(BLACK);
+        // VR: while the world is drawn in the headset, the canvas is see-through (it's the HUD floating over it).
+        clear_background(if xr::world_mode(&g) { Color::new(0.0, 0.0, 0.0, 0.0) } else { BLACK });
         // Leaving the game for a moment (chat, the Mac Studio, the pause menu...): let the mouse go, and take it back
         // when you return, like Minecraft.
         if g.grabbed && g.screen != Screen::Play {
@@ -2396,9 +2448,9 @@ async fn main() {
                 let act = title::update(&mut g, get_frame_time());
                 title::draw(&g, &view, &cam);
                 reborn::draw_wake(&mut g, get_frame_time());
-                if act == Some('1') { g.courage = Courage::Brave; g.screen = Screen::Play; }
-                if act == Some('2') { g.courage = Courage::Normal; g.screen = Screen::Play; }
-                if act == Some('3') { g.courage = Courage::Phobias; g.screen = Screen::PickPhobias; }
+                if act == Some('1') { start_classic(&mut g, Courage::Brave); g.screen = Screen::Play; }
+                if act == Some('2') { start_classic(&mut g, Courage::Normal); g.screen = Screen::Play; }
+                if act == Some('3') { start_classic(&mut g, Courage::Phobias); g.screen = Screen::PickPhobias; }
                 if act == Some('4') { let local = local_mods(); apply_contents(&mut g, &local); begin_intro(&mut g, None); }
                 if act == Some('5') {
                     // INSANE INFECTION: straight in, no story.
@@ -2671,11 +2723,12 @@ async fn main() {
                 if g.view3d { view3d::render(&g, &view); set_camera(&cam); }
                 draw_world(&g, &light, &view);
                 ui::dim_over_game(0.78);
-                ui::header_center("PAUSED", if g.net.is_some() { "online: the game keeps going while you're here" } else { "" }, 200.0, WHITE);
+                if reborn::on() { reborn::pause_backdrop(); }
+                ui::header_center(if reborn::on() { "ADRIFT" } else { "PAUSED" }, if g.net.is_some() { "online: the game keeps going while you're here" } else if reborn::on() { "the world waits, floating" } else { "" }, 200.0, WHITE);
                 let place = format!("{}  ·  {}{}", reborn::place(&map_name(g.map)), g.time_text(), g.story.as_ref().map(|s| format!("  ·  Night {}", s.night + 1)).unwrap_or_default());
                 centered(&place, 268.0, 18.0, ui::soft());
                 screens::pause_extras(&g);
-                let (hover, click) = ui::choices(&["Back to the game", "Settings", "Quit to the title"], g.pause_sel, VW / 2.0 - 200.0, 300.0, 400.0);
+                let (hover, click) = ui::choices(&if reborn::on() { ["Back to the island", "Settings", "Wake up at the title"] } else { ["Back to the game", "Settings", "Quit to the title"] }, g.pause_sel, VW / 2.0 - 200.0, 300.0, 400.0);
                 if let Some(h) = hover { g.pause_sel = h; }
                 if click { inject_key(KeyCode::Enter); }
                 ui::hints(&[("Enter", "choose"), ("↑↓", "move"), ("Esc", "back to the game")]);
@@ -2701,6 +2754,13 @@ async fn main() {
             Screen::Play | Screen::Typing(_) if rewrite::crashing() => rewrite::draw_crash(&mut g, dt),
             // 6.0 REBORN: the black hole takes the house (the game doesn't run underneath), then 15 seconds of black.
             Screen::Play | Screen::Typing(_) if reborn::blacked() => reborn::black(&mut g, dt),
+            // 6.1: all twelve shards: the ending (the game waits underneath).
+            Screen::Play | Screen::Typing(_) if reborn::ending_on() => {
+                if g.screen != Screen::Play { g.screen = Screen::Play; }
+                if g.view3d { view3d::render(&g, &view); set_camera(&cam); }
+                draw_world(&g, &light, &view);
+                reborn::ending(&mut g, dt);
+            }
             Screen::Play | Screen::Typing(_) if reborn::takeover() => {
                 if g.screen != Screen::Play { g.screen = Screen::Play; }
                 reborn::pull(&mut g, dt);
@@ -2777,6 +2837,23 @@ async fn main() {
         clear_background(BLACK);
         let (s, ox, oy) = canvas_fit();
         draw_texture_ex(&canvas.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, VH * s)), flip_y: true, ..Default::default() });
+        // The VR emulator (F8): what a headset would see, both eyes side by side in this window.
+        if pressed(KeyCode::F8) && !xr::on() {
+            xr::sim_toggle();
+            g.status = if xr::sim_on() { "VR emulator on: this is what VR mode looks like in a headset. F8 to turn it off.".into() } else { String::new() };
+        }
+        if xr::sim_on() && !xr::on() { xr::sim_frame(&g, &canvas); }
+        // VR: both eyes, then to the headset (the window keeps showing the game, for whoever's watching).
+        if xr::on() {
+            xr::frame(&mut g, &canvas);
+            if xr::world_mode(&g) && !cfg!(target_os = "android") {
+                // the window shows the world too, not just the see-through HUD
+                view3d::render(&g, &view);
+                set_default_camera();
+                draw_texture_ex(&view.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, view3d::VIEW_H * s)), flip_y: true, ..Default::default() });
+                draw_texture_ex(&canvas.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, VH * s)), flip_y: true, ..Default::default() });
+            }
+        }
         if !g.shots.is_empty() {
             let path = std::env::temp_dir().join("hollow-hours-shot.png");
             get_screen_data().export_png(&path.to_string_lossy());
@@ -3224,8 +3301,13 @@ fn update(g: &mut Game, dt: f32) {
         if chase_on && !here.is_empty() {
             let i = here[rand::gen_range(0, here.len())];
             g.chars[i].crazy = 14.0;
-            g.log.push(format!("{}'s eyes turn red.", g.chars[i].name));
-            g.say(i, Some("(you notice the player is alone)".into()), "Why are you walking away? Stay.");
+            if reborn::on() {
+                g.log.push(format!("{} glitches. Their eyes go violet.", g.chars[i].name));
+                g.say(i, Some("(you notice the player is alone)".into()), "Stay. Stay. The edge is lonely. Stay-stay with me.");
+            } else {
+                g.log.push(format!("{}'s eyes turn red.", g.chars[i].name));
+                g.say(i, Some("(you notice the player is alone)".into()), "Why are you walking away? Stay.");
+            }
         }
     }
     // Caught by a crazy one: a jumpscare, then you wake up at home. Nobody dies.
@@ -3310,9 +3392,21 @@ fn update(g: &mut Game, dt: f32) {
     g.fear += (fear_target - g.fear) * dt * 0.4;
     let closest = g.chars.iter().filter(|c| c.map == g.map).map(|c| c.pos.distance(g.pos)).fold(f32::MAX, f32::min);
     let disc_target: f32 = if crowds_on && closest < 1.4 * T { 0.7 } else { 0.0 } + if g.on(2) && near_doll(g) { 0.35 } else { 0.0 };
+    if reborn::on() && !g.infection {
+        // 6.1 REBORN: Gravity (fear, above, plus the void pulling at you), Echo (being alone out here, without the
+        // family), Drift (how close you are to the edge of the world; full = you slip, and someone catches you).
+        let edge = reborn::void_near(g.map, g.pos);
+        g.fear += (edge * 0.35 * if g.courage == Courage::Brave { 0.4 } else { 1.0 }).min(1.0 - g.fear) * dt * 0.3;
+        let echo = if reborn::alone(g) { if g.courage == Courage::Brave { 0.25 } else { 0.6 } } else { 0.0 } + disc_target * 0.5;
+        g.discomfort += (echo.min(1.0) - g.discomfort) * dt * 0.25;
+        let drift = if g.courage == Courage::Brave { edge * 0.85 } else { edge };
+        g.liminality += (drift - g.liminality) * dt * if drift > g.liminality { 0.35 } else { 0.6 };
+        reborn::drift(g);
+    } else {
     g.discomfort += (disc_target.min(1.0) - g.discomfort) * dt * 0.5;
     let lim_target = if g.on(5) { map_liminal(g.map) } else { map_liminal(g.map) * 0.3 };
     g.liminality += (lim_target - g.liminality) * dt * 0.3;
+    }
     // Heartbeat on the vest when you're very scared.
     g.beat_t -= dt;
     if g.fear > 0.7 && g.beat_t <= 0.0 {

@@ -197,6 +197,8 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
             Text("Clean up Deep meta: removes everything it made (calendar, reminders, notes, Desktop files) and brings back any deleted file (Enter)".into()),
             Toggle("Streamer-safe", s.streamer_safe, |s, v| s.streamer_safe = v, "Deep meta never says names: no username, computer name, Wi-Fi or app names (for recording and streaming)."),
             Browser(if s.browser.is_empty() { "Your default browser".into() } else { s.browser.clone() }),
+            Text(if crate::xr::on() { "VR: on. Stop VR (back to the screen only) (Enter)".into() } else { "VR: play in your headset: SteamVR, Quest Link / Air Link, Windows MR, Monado (Enter)".into() }),
+            Text(if crate::xr::sim_on() { "VR emulator: on. Turn it off (F8) (Enter)".into() } else { "VR emulator: see VR mode without a headset, both eyes side by side (F8) (Enter)".into() }),
             Text(if crate::reborn::on() { "REBORN: bring the black hole back (it comes 20 seconds into your next game) (Enter)".into() } else { "REBORN: something happens after 14 minutes of playing. Keep playing.".into() }),
         ],
         _ => {
@@ -377,6 +379,21 @@ pub fn screen(g: &mut Game) {
             else if t.starts_with("I pressed") { if matches!(phase, Phase::Found(..)) { g.hue.link(); } else { g.status = "Find the bridge first (the row above).".into(); } }
             else if t.starts_with("Test") { g.hue.test(); }
             else if t.starts_with("Forget") { g.hue.forget(); }
+        }
+        Row::Text(t) if g.settings_ui.tab == 2 && enter && t.starts_with("VR emulator") => {
+            crate::xr::sim_toggle();
+            g.status = if crate::xr::sim_on() { "VR emulator on: both eyes side by side, mouse = your head. F8 to turn it off.".into() } else { "VR emulator off.".into() };
+        }
+        Row::Text(t) if g.settings_ui.tab == 2 && enter && t.starts_with("VR:") => {
+            if crate::xr::on() {
+                crate::xr::stop();
+                g.status = "VR is off.".into();
+            } else {
+                g.status = match crate::xr::start() {
+                    Ok(()) => "VR: put your headset on. (The game keeps showing on this screen too.)".into(),
+                    Err(e) => format!("VR didn't start: {e}"),
+                };
+            }
         }
         Row::Text(t) if g.settings_ui.tab == 2 && enter && t.starts_with("REBORN: bring") => {
             crate::reborn::replay();

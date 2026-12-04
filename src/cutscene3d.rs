@@ -358,7 +358,19 @@ pub fn reborn_title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(
             let scale = if name.contains("Kigo") { 0.8 } else if name.contains("Atlas") { 1.08 } else { 1.0 };
             let bob = if calm { 0.0 } else { 0.015 * (t * 1.6 + i as f32).sin() };
             let hop = if *talking && !calm { 0.04 * (t * 9.0).sin().abs() } else { 0.0 };
-            person(base + vec3(0.0, bob + hop, 0.0), *col, eye, scale);
+            // 6.1: starlit, with starlight eyes and little stars going round them.
+            let tw = 0.5 + 0.5 * (t * 1.3 + i as f32 * 1.7).sin();
+            let star = Color::new(col.r * 0.6 + 0.16 + 0.05 * tw, col.g * 0.55 + 0.12 + 0.04 * tw, col.b * 0.5 + 0.42 + 0.06 * tw, 1.0);
+            let at = base + vec3(0.0, bob + hop, 0.0);
+            person(at, star, eye, scale);
+            let head = at + vec3(0.0, 1.02 * scale, 0.0);
+            let to = (eye - head).normalize_or_zero();
+            let side = vec3(-to.z, 0.0, to.x).normalize_or_zero();
+            for sg in [-1.0, 1.0] {
+                let p = head + to * (0.22 * scale * 0.93) + side * (0.22 * scale * 0.38 * sg) + vec3(0.0, 0.22 * scale * 0.12, 0.0);
+                draw_sphere(p, 0.05 * scale, None, super::reborn::STAR);
+            }
+            super::reborn::specks3d(at + vec3(0.0, 0.7 * scale, 0.0), i, t);
         }
     });
     for (i, (name, _, talking)) in who.iter().enumerate() {

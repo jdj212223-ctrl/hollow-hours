@@ -65,7 +65,11 @@ fn asset() -> Option<&'static str> {
 fn dir() -> PathBuf { crate::platform::data_dir().join("update") }
 
 impl Updater {
-    pub fn get(&self) -> State { self.state.lock().map(|s| s.clone()).unwrap_or(State::Off) }
+    pub fn get(&self) -> State {
+        // A test hook: HOLLOW_FAKE_UPDATE=6.9.0 shows an update as ready (nothing is installed: there's no file).
+        if let Ok(v) = std::env::var("HOLLOW_FAKE_UPDATE") { return State::Ready(v, PathBuf::new()); }
+        self.state.lock().map(|s| s.clone()).unwrap_or(State::Off)
+    }
     fn set(&self, s: State) { if let Ok(mut m) = self.state.lock() { *m = s; } }
 
     /// Checks (and downloads) in the background. Does nothing for hand-made builds or with auto-update off.

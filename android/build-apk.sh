@@ -9,6 +9,8 @@
 # (from Maven Central) next to the game -> Hollow-Hours-Quest.apk.
 set -e
 QUEST=${HH_QUEST:-}
+# Quest: Android 10 (29) minimum, targets 32 (what Quest OS runs). Phones: 26 / 34.
+if [ -n "$QUEST" ]; then MIN_SDK=29; TARGET_SDK=32; else MIN_SDK=26; TARGET_SDK=34; fi
 OPENXR_LOADER=1.1.63
 cd "$(dirname "$0")/.."
 PKG=io.github.jdj212223_ctrl.hollowhours
@@ -48,7 +50,7 @@ javac --release 11 -cp "$PLATFORM/android.jar" -d "$OUT/classes" "$OUT/java/quad
 # 3. Pack, align, sign.
 "$BT/aapt2" compile --dir android/res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM/android.jar" --manifest "$MANIFEST" "$OUT/res.zip" \
-  --min-sdk-version ${QUEST:+29}${QUEST:-26} --target-sdk-version ${QUEST:+32}${QUEST:-34} --version-code 61 --version-name 6.1
+  --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK --version-code 61 --version-name 6.1
 (cd "$OUT" && zip -q base.apk classes.dex && zip -qr base.apk lib)
 "$BT/zipalign" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
 KS=${HH_KEYSTORE:-$OUT/debug.keystore}

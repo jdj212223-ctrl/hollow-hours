@@ -134,6 +134,7 @@ pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, cl
     let pos = |name: &str| match name {
         "Atlas" => vec3(1.05, 0.0, 1.0), // +x is screen-left looking down +z
         "Verse" => vec3(-1.05, 0.0, 1.0),
+        "Kigo" => vec3(0.4, 1.9, 4.3), // up in the attic, above the door: everyone looks up
         _ => vec3(0.0, 0.0, 3.1),
     };
     let speaker = if who == "You" { eye } else { pos(who) + vec3(0.0, 1.0, 0.0) };

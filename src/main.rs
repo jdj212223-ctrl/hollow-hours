@@ -2711,7 +2711,8 @@ async fn main() {
             Screen::Intro => {
                 g.intro_t += dt;
                 let done = draw_intro(&mut g, &view, &cam);
-                if done || pressed(KeyCode::Space) || pressed(KeyCode::Enter) { finish_intro(&mut g); }
+                let next = (pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left)) && intro::next_line(&mut g);
+                if done || pressed(KeyCode::Space) || (pressed(KeyCode::Enter) && !next) { tts::hush(); finish_intro(&mut g); }
                 if pressed(KeyCode::Escape) { g.intro_join = None; g.screen = Screen::Title; }
             }
             Screen::Over => {

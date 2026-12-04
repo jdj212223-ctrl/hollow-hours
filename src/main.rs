@@ -12,6 +12,7 @@ mod hue;
 mod rewrite;
 mod tube;
 mod reborn;
+mod reborn_maps;
 mod duo;
 mod xr;
 mod hunt;

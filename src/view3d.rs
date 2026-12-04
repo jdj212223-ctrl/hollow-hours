@@ -166,7 +166,16 @@ pub fn render(g: &Game, view: &RenderTarget) {
                     for dz in [-0.25, 0.25] { draw_cube(center + vec3(0.0, -0.42, dz), vec3(1.0, 0.06, 0.06), None, fog.at(Color::new(0.5, 0.5, 0.52, 1.0), center)); }
                 }
                 // 6.0: where the world fell into the black hole: nothing (space shows through).
-                '%' => {}
+                '%' => {
+                    // 6.1: look down into a rift and there are stars under the floor, and a violet glow at the lip.
+                    let h = (x as u32).wrapping_mul(73856093) ^ (y as u32).wrapping_mul(19349663);
+                    for j in 0..2u32 {
+                        let hh = h.wrapping_add(j.wrapping_mul(2654435761));
+                        let p = center + vec3((hh % 100) as f32 / 100.0 - 0.5, -1.5 - (hh / 100 % 50) as f32 / 10.0, (hh / 5000 % 100) as f32 / 100.0 - 0.5);
+                        draw_sphere(p, 0.03, None, Color::new(0.85, 0.85, 1.0, 0.5 + 0.4 * (t * 0.9 + (hh % 7) as f32).sin().abs()));
+                    }
+                    draw_plane(center - vec3(0.0, 0.6, 0.0), vec2(0.5, 0.5), None, Color::new(0.25, 0.12, 0.45, 0.25));
+                }
                 '^' => {
                     // A crystal where the hole's light touched: a tall shard and two small ones, glowing.
                     draw_plane(center, vec2(0.5, 0.5), None, fog.at(mul(floor, checker), center));

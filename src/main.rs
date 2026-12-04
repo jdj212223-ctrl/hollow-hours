@@ -2259,6 +2259,7 @@ async fn main() {
     let mut focus = Focus { lost: false };
     let (mut canvas, mut cam, mut view) = make(cur_w);
     // VR (6.1): a Meta Quest starts in the headset; a PC when asked (--vr, HOLLOW_VR=1, or Settings).
+    if xr::sim_wanted_at_launch() { xr::sim_toggle(); }
     if xr::wanted_at_launch() {
         match xr::start() {
             Ok(()) => g.status = "VR: put your headset on.".into(),
@@ -2787,6 +2788,12 @@ async fn main() {
         clear_background(BLACK);
         let (s, ox, oy) = canvas_fit();
         draw_texture_ex(&canvas.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, VH * s)), flip_y: true, ..Default::default() });
+        // The VR emulator (F8): what a headset would see, both eyes side by side in this window.
+        if pressed(KeyCode::F8) && !xr::on() {
+            xr::sim_toggle();
+            g.status = if xr::sim_on() { "VR emulator on: this is what VR mode looks like in a headset. F8 to turn it off.".into() } else { String::new() };
+        }
+        if xr::sim_on() && !xr::on() { xr::sim_frame(&g, &canvas); }
         // VR: both eyes, then to the headset (the window keeps showing the game, for whoever's watching).
         if xr::on() {
             xr::frame(&mut g, &canvas);

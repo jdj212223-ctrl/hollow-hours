@@ -150,6 +150,11 @@ flashlight, and the beam follows it. The HUD floats in front of you and follows 
 The controllers rumble with the scares. Walking around your room doesn't move you through walls: leaning does, up to
 40 cm.
 
+**No headset? The VR emulator.** Press **F8** (or Settings → Web & meta → VR emulator, or start with `--vr-sim`) on any
+computer, Macs too. The window shows what a headset would get, one picture per eye side by side, drawn by the same code
+as real VR: the floating HUD, the flashlight in your right hand, the cinema-screen menus. The mouse is your head and the
+keys are the controllers. F8 again turns it off.
+
 ## 6.0: REBORN
 
 Hollow Hours starts out exactly as it was (5.0, the Rewrite). Play for **14 minutes** (counted across all your offline

@@ -35,7 +35,7 @@ pub fn stop() { imp::stop() }
 
 /// Is the 3D world drawn in the headset itself (so the canvas only carries the HUD, on a see-through background)?
 pub fn world_mode(g: &Game) -> bool {
-    active()
+    (active() || sim_on())
         && g.view3d
         && matches!(g.screen, Screen::Play | Screen::Typing(_) | Screen::Paused)
         && !super::reborn::blacked()
@@ -142,17 +142,36 @@ fn panel(tex: &Texture2D, centre: Vec3, yaw: f32, w: f32, h: f32, uv: Rect, tint
 /// A controller in your hand (and in the right one, the flashlight).
 fn hand(at: Vec3, rot: Mat3, flashlight: bool, lit: bool) {
     let fwd = rot * vec3(0.0, 0.0, -1.0);
-    let body = Color::new(0.16, 0.16, 0.19, 1.0);
-    for i in 0..5 {
-        draw_cube(at + fwd * (i as f32 * 0.025 - 0.03), vec3(0.045, 0.045, 0.045), None, body);
-    }
+    // the controller in your fist: a grip, and a ring over it
+    obox(at, rot * Mat3::from_rotation_x(-0.35), vec3(0.018, 0.022, 0.05), Color::new(0.14, 0.14, 0.17, 1.0));
+    obox(at + fwd * 0.045 + rot * vec3(0.0, 0.02, 0.0), rot, vec3(0.035, 0.008, 0.03), Color::new(0.2, 0.2, 0.24, 1.0));
     if flashlight {
-        let tip = at + fwd * 0.12;
-        draw_cube(at + fwd * 0.07, vec3(0.05, 0.05, 0.05), None, Color::new(0.35, 0.33, 0.3, 1.0));
-        draw_sphere(tip, 0.028, None, if lit { Color::new(1.0, 0.92, 0.7, 1.0) } else { Color::new(0.3, 0.3, 0.3, 1.0) });
+        // the flashlight: a long body, a wider head, and the lens (lit while the world is on)
+        obox(at + fwd * 0.07, rot, vec3(0.014, 0.014, 0.06), Color::new(0.3, 0.29, 0.27, 1.0));
+        obox(at + fwd * 0.135, rot, vec3(0.022, 0.022, 0.014), Color::new(0.4, 0.38, 0.35, 1.0));
+        draw_sphere(at + fwd * 0.15, 0.017, None, if lit { Color::new(1.0, 0.93, 0.72, 1.0) } else { Color::new(0.35, 0.35, 0.35, 1.0) });
     } else {
-        draw_sphere(at + fwd * 0.08, 0.02, None, Color::new(0.5, 0.45, 0.8, 1.0));
+        draw_sphere(at + fwd * 0.06 + rot * vec3(0.0, 0.03, 0.0), 0.01, None, Color::new(0.55, 0.45, 0.9, 1.0));
     }
+}
+
+/// A box turned any way (the game's own cubes only sit square to the world). Lit from above.
+fn obox(c: Vec3, rot: Mat3, half: Vec3, col: Color) {
+    let (x, y, z) = (rot * vec3(half.x, 0.0, 0.0), rot * vec3(0.0, half.y, 0.0), rot * vec3(0.0, 0.0, half.z));
+    let shade = |k: f32| Color::new(col.r * k, col.g * k, col.b * k, col.a);
+    let mut vertices = vec![];
+    let mut indices: Vec<u16> = vec![];
+    // each face: its centre direction, the two edges across it, how bright
+    for (n, u, v) in [(y, x, z), (-y, z, x), (x, z, y), (-x, y, z), (z, y, x), (-z, x, y)] {
+        let up = n.normalize_or_zero().y;
+        let k = 0.62 + 0.38 * (up * 0.5 + 0.5);
+        let base = vertices.len() as u16;
+        for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            vertices.push(Vertex::new2(c + n + u * a + v * b, Vec2::ZERO, shade(k)));
+        }
+        indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
 }
 
 /// The dark room the screen hangs in (menus, the title, the 2D map).
@@ -174,6 +193,166 @@ fn theater(eye: Vec3, t: f32) {
         let p = eye + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 30.0;
         draw_sphere(p, 0.06, None, Color::new(0.8, 0.75, 1.0, 0.4 + 0.3 * (t * 0.7 + i as f32).sin().abs()));
     }
+}
+
+/// What one eye sees (the headset and the emulator draw exactly the same thing).
+struct Scene<'a> {
+    canvas: &'a RenderTarget,
+    /// your eyes' resting place in the game
+    anchor: Vec3,
+    /// which way the floating screen faces
+    panel_yaw: f32,
+    /// the 3D world (true) or the cinema room (false)
+    world: bool,
+    /// (0 = left / 1 = right, where, grip rotation, pointing rotation)
+    hands: &'a [(usize, Vec3, Mat3, Mat3)],
+    beam: Option<Vec3>,
+    t: f32,
+}
+
+fn draw_eye(g: &Game, s: &Scene, rt: &RenderTarget, mat: Mat4, pos: Vec3, look: Vec3) {
+    let cam = EyeCam { m: mat, rt: rt.clone(), depth: true };
+    let dir = vec3(s.panel_yaw.cos(), 0.0, s.panel_yaw.sin());
+    let shape = VH / vw();
+    if s.world {
+        EYE.with(|e| *e.borrow_mut() = Some(Eye { m: mat, pos, look, beam: s.beam.unwrap_or(look), rt: rt.clone() }));
+        view3d::render(g, rt);
+        EYE.with(|e| *e.borrow_mut() = None);
+        set_camera(&cam);
+        for h in s.hands { hand(h.1, h.3, h.0 == 1, true); }
+        // The HUD floats in front of you, always on top.
+        set_camera(&EyeCam { m: mat, rt: rt.clone(), depth: false });
+        let w = 1.45;
+        panel(&s.canvas.texture, s.anchor + dir * 1.1 + vec3(0.0, -0.05, 0.0), s.panel_yaw, w, w * shape, Rect::new(0.0, 0.0, 1.0, 1.0), WHITE);
+    } else {
+        set_camera(&cam);
+        theater(pos, s.t);
+        let c = s.anchor + dir * 2.2;
+        let w = 2.7;
+        // a soft glow behind the screen, and an opaque back so it never looks washed out
+        panel(&s.canvas.texture, c + dir * 0.05, s.panel_yaw, w * 1.04, w * shape * 1.06, Rect::new(0.0, 0.0, 0.01, 0.01), Color::new(0.4, 0.3, 0.7, 0.35));
+        panel(&s.canvas.texture, c + dir * 0.01, s.panel_yaw, w, w * shape, Rect::new(0.0, 0.0, 0.0, 0.0), BLACK);
+        panel(&s.canvas.texture, c, s.panel_yaw, w, w * shape, Rect::new(0.0, 0.0, 1.0, 1.0), WHITE);
+        for h in s.hands { hand(h.1, h.3, false, false); }
+    }
+    unsafe { get_internal_gl().flush(); }
+}
+
+/// The inside of a headset lens: clear in the middle, fading to black at the round edge (stretched over one eye).
+fn lens_texture() -> Texture2D {
+    let n = 256u16;
+    let mut img = Image::gen_image_color(n, n, Color::new(0.0, 0.0, 0.0, 0.0));
+    for y in 0..n {
+        for x in 0..n {
+            let (u, v) = (x as f32 / (n - 1) as f32 * 2.0 - 1.0, y as f32 / (n - 1) as f32 * 2.0 - 1.0);
+            let r = (u * u + v * v).sqrt();
+            let k = ((r - 0.9) / 0.22).clamp(0.0, 1.0);
+            img.set_pixel(x as u32, y as u32, Color::new(0.0, 0.0, 0.0, k * k * (3.0 - 2.0 * k)));
+        }
+    }
+    let t = Texture2D::from_image(&img);
+    t.set_filter(FilterMode::Linear);
+    t
+}
+
+// ---------------- the VR emulator ----------------
+//
+// No headset? F8 (or Settings → Web & meta → VR emulator, or HOLLOW_VR_SIM=1) shows what VR mode looks like in the
+// game's own window: one picture per eye, side by side, exactly as a headset would get them (the same drawing code).
+// The mouse is your head, the keys are the controllers, your "hands" hold still in front of you. Works on any
+// computer, Macs too.
+
+struct Sim { eyes: Option<(RenderTarget, RenderTarget, u32, u32)>, panel_yaw: f32, last: f64, lens: Option<Texture2D> }
+
+thread_local! {
+    static SIM: std::cell::RefCell<Option<Sim>> = const { std::cell::RefCell::new(None) };
+    static SIM_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Is the VR emulator showing?
+pub fn sim_on() -> bool { SIM_ON.with(|s| s.get()) }
+
+/// Turn the VR emulator on or off.
+pub fn sim_toggle() {
+    let on = !sim_on();
+    SIM_ON.with(|s| s.set(on));
+    SIM.with(|s| *s.borrow_mut() = on.then(|| Sim { eyes: None, panel_yaw: f32::NAN, last: get_time(), lens: None }));
+}
+
+/// Should the emulator start with the game (HOLLOW_VR_SIM=1 or --vr-sim)?
+pub fn sim_wanted_at_launch() -> bool {
+    std::env::var("HOLLOW_VR_SIM").is_ok() || std::env::args().any(|a| a == "--vr-sim")
+}
+
+/// One emulated headset frame, drawn over the window (after the canvas).
+pub fn sim_frame(g: &Game, canvas: &RenderTarget) {
+    SIM.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(sim) = s.as_mut() else { return };
+        let now = get_time();
+        let dt = ((now - sim.last) as f32).clamp(0.0, 0.1);
+        sim.last = now;
+        let (sw, sh) = (screen_width(), screen_height());
+        // Each eye: half the window, at the window's real pixels.
+        let (ew, eh) = (((sw / 2.0) * screen_dpi_scale()).max(64.0) as u32, (sh * screen_dpi_scale()).max(64.0) as u32);
+        if sim.eyes.as_ref().is_none_or(|e| e.2 != ew || e.3 != eh) {
+            let rt = || render_target_ex(ew, eh, RenderTargetParams { sample_count: 1, depth: true });
+            sim.eyes = Some((rt(), rt(), ew, eh));
+        }
+        let world = world_mode(g);
+        // Your head: in the world, where the mouse looks; in menus, straight at the screen.
+        let pitch = if world { g.pitch } else { 0.0 };
+        let head = Mat3::from_rotation_x(pitch);
+        let m = room_to_game(g.yaw);
+        if sim.panel_yaw.is_nan() { sim.panel_yaw = g.yaw; }
+        sim.panel_yaw = follow(sim.panel_yaw, g.yaw, if world { 0.5 } else { 0.0 }, dt);
+        let anchor = view3d::eye_anchor(g);
+        let to_game = |p: Vec3| anchor + m * (p * SCALE);
+        // Hands held in front of you, a little below the eyes; the right one points the flashlight where you look.
+        let flat = Mat3::from_rotation_x(pitch * 0.6 - 0.15);
+        let hands = [
+            (0usize, to_game(vec3(-0.2, -0.33, -0.3)), m * flat, m * flat),
+            (1usize, to_game(head * vec3(0.18, -0.3, -0.33)), m * head, m * head * Mat3::from_rotation_x(-0.05)),
+        ];
+        let beam = Some(m * head * vec3(0.0, 0.0, -1.0));
+        let scene = Scene { canvas, anchor, panel_yaw: sim.panel_yaw, world, hands: &hands, beam, t: now as f32 };
+        let (l, r) = (sim.eyes.as_ref().unwrap().0.clone(), sim.eyes.as_ref().unwrap().1.clone());
+        // A headset-like lens: about 100° across, a little taller than wide.
+        let tan_h = 50f32.to_radians().tan();
+        let tan_v = tan_h * eh as f32 / ew as f32;
+        let proj = projection(-tan_h.atan(), tan_h.atan(), tan_v.atan(), -tan_v.atan(), 0.03, 120.0);
+        for (side, rt) in [(-1.0f32, &l), (1.0, &r)] {
+            let eye_room = head * vec3(side * 0.032, 0.0, 0.0);
+            let pos = to_game(eye_room);
+            let rot = m * head;
+            let mat = proj * Mat4::from_mat3(rot.transpose()) * Mat4::from_translation(-pos);
+            draw_eye(g, &scene, rt, mat, pos, rot * vec3(0.0, 0.0, -1.0));
+        }
+        // Into the window: left eye, right eye, like the inside of a headset.
+        set_default_camera();
+        clear_background(BLACK);
+        let half = sw / 2.0;
+        for (i, rt) in [&l, &r].into_iter().enumerate() {
+            draw_texture_ex(&rt.texture, half * i as f32, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(half, sh)), flip_y: true, ..Default::default() });
+            // the lens's round edge
+            let lens = sim.lens.get_or_insert_with(lens_texture);
+            draw_texture_ex(lens, half * i as f32, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(half, sh)), ..Default::default() });
+        }
+        draw_line(half, 0.0, half, sh, 3.0, BLACK);
+        // The lens edges are see-through black: keep the window itself fully opaque (screenshots, see-through windows).
+        unsafe {
+            use miniquad::gl::*;
+            get_internal_gl().flush();
+            glColorMask(0, 0, 0, 1);
+            glClearColor(0.0, 0.0, 0.0, 1.0);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glColorMask(1, 1, 1, 1);
+        }
+        let tip = "VR EMULATOR  ·  what a headset sees, one picture per eye  ·  mouse = your head  ·  F8 = off";
+        let tw = measure_text(tip, None, 16, 1.0).width;
+        draw_rectangle(sw / 2.0 - tw / 2.0 - 10.0, sh - 30.0, tw + 20.0, 24.0, Color::new(0.0, 0.0, 0.0, 0.75));
+        draw_text(tip, sw / 2.0 - tw / 2.0, sh - 13.0, 16.0, Color::new(0.75, 0.65, 1.0, 1.0));
+    });
 }
 
 #[cfg(any(target_os = "android", target_os = "windows", target_os = "linux"))]
@@ -689,32 +868,8 @@ mod imp {
                 let proj = projection(fov.angle_left, fov.angle_right, fov.angle_up, fov.angle_down, 0.03, 120.0);
                 let mat = proj * Mat4::from_mat3(r.transpose()) * Mat4::from_translation(-pos);
                 let look = r * vec3(0.0, 0.0, -1.0);
-                let cam = EyeCam { m: mat, rt: eye.rt.clone(), depth: true };
-                if world {
-                    EYE.with(|e| *e.borrow_mut() = Some(Eye { m: mat, pos, look, beam: beam.unwrap_or(look), rt: eye.rt.clone() }));
-                    view3d::render(g, &eye.rt);
-                    EYE.with(|e| *e.borrow_mut() = None);
-                    set_camera(&cam);
-                    for h in &hands { hand(h.1, h.3, h.0 == 1, true); }
-                    // The HUD floats in front of you, always on top.
-                    set_camera(&EyeCam { m: mat, rt: eye.rt.clone(), depth: false });
-                    let d = 1.1;
-                    let c = anchor + vec3(self.panel_yaw.cos(), 0.0, self.panel_yaw.sin()) * d + vec3(0.0, -0.05, 0.0);
-                    let w = 1.45;
-                    panel(&canvas.texture, c, self.panel_yaw, w, w * VH / vw(), Rect::new(0.0, 0.0, 1.0, 1.0), WHITE);
-                } else {
-                    set_camera(&cam);
-                    theater(pos, t);
-                    let d = 2.2;
-                    let c = anchor + vec3(self.panel_yaw.cos(), 0.0, self.panel_yaw.sin()) * d;
-                    let w = 2.7;
-                    // a soft glow behind the screen
-                    panel(&canvas.texture, c + vec3(self.panel_yaw.cos(), 0.0, self.panel_yaw.sin()) * 0.05, self.panel_yaw, w * 1.04, w * VH / vw() * 1.06, Rect::new(0.0, 0.0, 0.01, 0.01), Color::new(0.4, 0.3, 0.7, 0.35));
-                    // (an opaque back, so the screen never looks washed out)
-                    panel(&canvas.texture, c + vec3(self.panel_yaw.cos(), 0.0, self.panel_yaw.sin()) * 0.01, self.panel_yaw, w, w * VH / vw(), Rect::new(0.0, 0.0, 0.0, 0.0), BLACK);
-                    panel(&canvas.texture, c, self.panel_yaw, w, w * VH / vw(), Rect::new(0.0, 0.0, 1.0, 1.0), WHITE);
-                    for h in &hands { hand(h.1, h.3, false, false); }
-                }
+                let scene = Scene { canvas, anchor, panel_yaw: self.panel_yaw, world, hands: &hands, beam, t };
+                draw_eye(g, &scene, &eye.rt, mat, pos, look);
                 get_internal_gl().flush();
                 // Hand the picture over.
                 let idx = eye.chain.acquire_image().map_err(|e| e.to_string())?;

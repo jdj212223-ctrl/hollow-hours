@@ -719,6 +719,8 @@ pub fn draw_shards2d(m: usize) {
 pub const VIOLET: Color = Color::new(0.74, 0.46, 1.0, 1.0);
 pub const STAR: Color = Color::new(0.55, 0.95, 1.0, 1.0);
 pub const GOLD: Color = Color::new(1.0, 0.84, 0.45, 1.0);
+/// The family's eyes on the other side: soft amber starlight.
+pub const EYES: Color = Color::new(1.0, 0.72, 0.3, 1.0);
 
 thread_local! {
     /// The ending (all twelve shards): seconds since it started.
@@ -745,7 +747,9 @@ pub fn look(c: &Character, body: Color, eye: Color, k: usize, t: f32) -> (Color,
     if c.disguise_t > 0.0 { return (Color::new(0.1, 0.06, 0.18, 1.0), VIOLET); }
     let tw = 0.5 + 0.5 * (t * 1.3 + k as f32 * 1.7).sin();
     let b = Color::new(c.color.r * 0.6 + 0.16 + 0.05 * tw, c.color.g * 0.55 + 0.12 + 0.04 * tw, c.color.b * 0.5 + 0.42 + 0.06 * tw, 1.0);
-    let e = if c.crazy > 0.0 { VIOLET } else if eye == BLACK { STAR } else { eye };
+    // Warm gold, never white: glowing white eyes read as a certain blocky legend.
+    let whitish = eye.r > 0.8 && eye.g > 0.8 && eye.b > 0.8;
+    let e = if c.crazy > 0.0 { VIOLET } else if eye == BLACK || whitish { EYES } else { eye };
     (b, e)
 }
 

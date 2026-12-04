@@ -72,9 +72,13 @@ fn line_now(k: f32) -> (usize, f32) {
     }
     (STORY.len(), k - at)
 }
-/// Enter during the conversation: on to the next line (true if it did).
+/// Enter: on to the next line of the talk, or the next scene before it (true if it did).
 pub(crate) fn next_line(g: &mut Game) -> bool {
-    if g.intro_t < WAKE { return false; }
+    if g.intro_t < WAKE {
+        // Before the talk: on to the next scene (the bench, being carried, ONE YEAR LATER, waking up).
+        g.intro_t = [11.0, 13.0, 20.0, 21.5, WAKE].into_iter().find(|&at| at > g.intro_t + 0.01).unwrap_or(WAKE);
+        return true;
+    }
     let (i, _) = line_now(g.intro_t - WAKE);
     if i >= STORY.len() { return false; }
     tts::hush();
@@ -179,7 +183,7 @@ pub(crate) fn draw_intro(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> b
             // ASTRA 9.1: a tall robot, its visor glowing the infected green.
             if cue(g, 4) { g.sfx.radio(); }
             let green = g.rules.eye;
-            cutscene3d::astra(view, cam, t, green);
+            cutscene3d::astra(view, cam, t, green, t - WAKE - line_at(ASTRA_FROM));
             centered("ASTRA 9.1", 70.0, 30.0, green);
             centered("HELIX DYNAMICS INC.", 104.0, 16.0, Color::new(0.55, 0.6, 0.6, 1.0));
         } else {
@@ -188,7 +192,10 @@ pub(crate) fn draw_intro(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> b
             if cue(g, 8) { g.sfx.heart(0.8); }
             let claude_in = if i >= EMBER_IN { Some(((t - WAKE - line_at(EMBER_IN)) / 1.5).clamp(0.0, 1.0)) } else { None };
             let speaker = who.split(' ').next().unwrap_or(who);
-            cutscene3d::bedroom(view, cam, t, speaker, claude_in);
+            // Kigo peeks down through the attic hatch from its line on.
+            let kigo = STORY.iter().position(|(w, _)| w.starts_with("Kigo"))
+                .and_then(|k| (i >= k).then(|| ((t - WAKE - line_at(k)) / 0.8).clamp(0.0, 1.0)));
+            cutscene3d::bedroom(view, cam, t, speaker, claude_in, kigo);
             if t < WAKE + 0.5 {
                 let k = (t - 26.0) / 3.0;
                 eyelids(1.0 - k + 0.35 * (k * 9.0).sin().max(0.0));

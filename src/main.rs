@@ -287,6 +287,10 @@ struct Game {
     beat_t: f32,
     clock: f32,
     log: Vec<String>,
+    /// 6.1: what was said out loud lately: (game clock, map, who, words). Everyone nearby heard it.
+    heard: Vec<(f32, usize, String, String)>,
+    /// 6.1: kind ones lost to the infection this night: (name, game clock when they turned).
+    lost: Vec<(&'static str, f32)>,
     // ---- Infection mode ----
     infection: bool,
     food: f32,
@@ -950,6 +954,11 @@ impl Game {
                  Reply in 1-3 short sentences, in character, no emojis, no lists, no gore.",
                 c.name, c.personality
             );
+            s += " HOW YOU TALK: like a real friend in a scary night, not a guide. Answer what the player actually said first. \
+                  Remember what they told you earlier and bring it back. Ask them something back now and then (how they're holding up, \
+                  what they saw). You can talk to the others by name (agree, tease, worry about them). If one of the family was lost \
+                  tonight, it hurts: say so in your own way, and warn the player that the infected one still has their voice and \
+                  their memories, and will use them. Never repeat a line you already said.";
             s += &format!("\n\nTHE SITUATION RIGHT NOW (use it, refer to real directions and names):\n{}", self.situation(c));
             return s;
         }
@@ -964,8 +973,9 @@ impl Game {
                 character, never admit you're a model. It's a horror game: unsettling and menacing, never gory, no real-world harm, \
                 nothing about the real person playing.",
                 if combat::is_robot(c) { "You were a Helix robot: you're still polite customer service, but every offer is a trap ('you have not paid', 'please remain', 'can i help you find... your friends?'). " }
-                else if c.claude { "You USED to be one of the kind kind ones and you remember it: use those memories against the player ('i carried you home, remember? come back to me'). " }
+                else if c.claude { "You USED to be one of the kind kind ones and you remember it: the earlier conversation above is from BEFORE you turned, so quote it back to them, twisted ('you said you trusted me. you still can.'). Use those memories against the player ('i carried you home, remember? come back to me'). " }
                 else { "" });
+            s += " Use what you overheard: repeat the player's own words back to them, and twist what the kind ones said ('ember won't save you. ember is so tired.'). Short. Never the same line twice.";
             s += &aware::prompt();
         }
         if c.claude {
@@ -1034,6 +1044,14 @@ impl Game {
             }
             out.push("Hiding spots: furniture (the player presses H next to it).".into());
         }
+        if self.infection && !self.lost.is_empty() {
+            let gone: Vec<String> = self.lost.iter().map(|(n, at)| format!("{n} ({} min ago)", ((self.clock - at) / 60.0).round() as i32)).collect();
+            out.push(format!("Kind ones lost to the infection tonight: {}.", gone.join(", ")));
+        }
+        let heard: Vec<String> = self.heard.iter()
+            .filter(|(at, m, who, _)| *m == me.map && self.clock - at < 180.0 && who != me.name)
+            .map(|(_, _, who, t)| format!("{who}: \"{t}\"")).collect();
+        if !heard.is_empty() { out.push(format!("Said out loud near you lately (you heard it, react to it if it fits): {}", heard.join(" / "))); }
         if !self.log.is_empty() { out.push(format!("What just happened: {}", self.log.join(" "))); }
         out.join("\n")
     }
@@ -1063,6 +1081,10 @@ impl Game {
     }
 
     fn say(&mut self, i: usize, user_text: Option<String>, fallback: &str) {
+        if let Some(t) = user_text.as_ref().filter(|t| !t.starts_with('(')) {
+            self.heard.push((self.clock, self.chars[i].map, "The player".into(), t.clone()));
+            if self.heard.len() > 10 { self.heard.remove(0); }
+        }
         let system = self.system_prompt(&self.chars[i]);
         let c = &mut self.chars[i];
         if let (Some(t), true) = (&user_text, c.kind && self.infection) {
@@ -1092,7 +1114,7 @@ impl Game {
         if c.history.is_empty() {
             c.history.push(ai::Msg { user: true, text: "(the player walks up to you)".into() });
         }
-        let keep = c.history.len().saturating_sub(8);
+        let keep = c.history.len().saturating_sub(if self.infection { 14 } else { 8 });
         let history = c.history[keep..].to_vec();
         c.thinking = true;
         c.bubble = "…".into();
@@ -1421,6 +1443,8 @@ fn start_infection(g: &mut Game) {
     g.after = false;
     g.infection = true;
     g.courage = Courage::Normal;
+    g.heard.clear();
+    g.lost.clear();
     g.chars = characters();
     g.map = g.rules.start.0;
     g.pos = g.rules.start.1 * T;
@@ -1746,6 +1770,7 @@ fn update_infection(g: &mut Game, dt: f32) {
     for i in turned {
         let name = g.chars[i].name;
         g.log.push(format!("{name} has been infected."));
+        g.lost.push((name, g.clock));
         meta_event(g, MetaEvent::ClaudeTurned(name));
     }
     g.inf = g.inf.min(1.0);
@@ -2006,6 +2031,8 @@ async fn main() {
         beat_t: 0.0,
         clock: 0.0,
         log: vec![],
+        heard: vec![],
+        lost: vec![],
         infection: false,
         food: 1.0,
         water: 1.0,
@@ -2684,7 +2711,8 @@ async fn main() {
             Screen::Intro => {
                 g.intro_t += dt;
                 let done = draw_intro(&mut g, &view, &cam);
-                if done || pressed(KeyCode::Space) || pressed(KeyCode::Enter) { finish_intro(&mut g); }
+                let next = (pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left)) && intro::next_line(&mut g);
+                if done || pressed(KeyCode::Space) || (pressed(KeyCode::Enter) && !next) { tts::hush(); finish_intro(&mut g); }
                 if pressed(KeyCode::Escape) { g.intro_join = None; g.screen = Screen::Title; }
             }
             Screen::Over => {
@@ -2980,11 +3008,25 @@ fn update(g: &mut Game, dt: f32) {
     reborn::tick(g, dt);
     g.clock += dt;
     // Answers from the AIs.
+    let mut chime: Option<(usize, &'static str, String)> = None;
     while let Ok(r) = g.brains.rx.try_recv() {
         if r.who == mac::WHO { mac::reply(g, r.text, r.via); continue; }
         if r.who == mimic::WHO { mimic::reply(g, r.text); continue; }
         let Some(c) = g.chars.get_mut(r.who) else { continue };
         c.thinking = false;
+        // A join-in that no AI answered: say nothing (no empty bubble).
+        if r.text.trim().is_empty() { c.bubble_t = 0.0; c.history.pop(); continue; }
+        // 6.1: everyone nearby hears it. And when a kind one answers the player in Infection, another kind one close by
+        // sometimes joins in (a real AI line only, and never a reply to a reply).
+        let to_player = c.history.last().is_some_and(|m| m.user && !m.text.starts_with('('));
+        if !r.via.starts_with("scripted") {
+            g.heard.push((g.clock, c.map, c.name.to_string(), r.text.clone()));
+            if g.heard.len() > 10 { g.heard.remove(0); }
+            if g.infection && c.kind && to_player && chime.is_none() && rand::gen_range(0.0, 1.0) < 0.4 {
+                chime = Some((r.who, c.name, r.text.clone()));
+            }
+        }
+        let Some(c) = g.chars.get_mut(r.who) else { continue };
         c.history.push(ai::Msg { user: false, text: r.text.clone() });
         c.bubble = r.text;
         c.via = r.via;
@@ -2995,6 +3037,17 @@ fn update(g: &mut Game, dt: f32) {
         if on && c.map == g.map && d < 16.0 {
             let corrupt = if c.infected { 1.0 } else { c.infect * 0.8 };
             tts::speak(c.name, &c.bubble, corrupt, vol * (1.0 - d / 18.0).max(0.2));
+        }
+    }
+    if let Some((from, name, said)) = chime {
+        let (m, p) = (g.chars[from].map, g.chars[from].pos);
+        let near: Vec<usize> = (0..g.chars.len()).filter(|&j| {
+            let c = &g.chars[j];
+            j != from && c.kind && !c.infected && !c.thinking && c.map == m && c.pos.distance(p) < 7.0 * T && c.map == g.map
+        }).collect();
+        if !near.is_empty() {
+            let j = near[rand::gen_range(0, near.len())];
+            g.say(j, Some(format!("({name} just said to the player: \"{said}\". Add one short line of your own, to the player or to {name}. Don't repeat them.)")), "");
         }
     }
     // The infected whisper when they're close (corrupted voices).

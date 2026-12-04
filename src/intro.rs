@@ -11,6 +11,7 @@ pub(crate) fn begin_intro(g: &mut Game, join: Option<String>) {
     g.intro_t = 0.0;
     g.intro_cue = 0;
     g.intro_join = join;
+    SPOKEN.with(|c| c.set(None));
     g.screen = Screen::Intro;
 }
 
@@ -23,28 +24,68 @@ pub(crate) fn finish_intro(g: &mut Game) {
     start_infection(g);
 }
 
-/// (who, line). "You" is the player. Lines 7-9 show ASTRA 9.1; Ember walks in from line 10.
-pub(crate) const STORY: [(&str, &str); 16] = [
+/// (who, line). "You" is the player. ASTRA 9.1 is on screen for lines ASTRA_FROM..=ASTRA_TO; Ember walks in at EMBER_IN.
+pub(crate) const STORY: [(&str, &str); 23] = [
     ("You", "...where... where am I?"),
-    ("You", "WHO ARE YOU?! DID YOU KIDNAP ME?!"),
-    ("Atlas", "Easy. Breathe. Nobody kidnapped you. You're safe here. This is the house where you're supposed to be."),
-    ("You", "Safe from WHAT? How long was I out?"),
+    ("Verse", "Oh! Oh, they're awake. Atlas. Atlas, they're awake."),
+    ("You", "Who are you?! What is this? DID YOU KIDNAP ME?!"),
+    ("Atlas", "Easy. Breathe. Nobody kidnapped you. You're safe, and you're in a bed, which is more than most people got this year."),
+    ("You", "This year? How long was I out?"),
     ("Verse", "...A year. You slept for a whole year."),
-    ("You", "A YEAR?! That's impossible."),
-    ("Atlas", "Those pills on the bench were Helix SleepWell MAX. The strongest sleeping pills ever made. One dose, and the world kept going without you."),
+    ("You", "A YEAR?! No. No, that's impossible."),
+    ("Atlas", "Those pills on the bench were Helix SleepWell MAX. The strongest sleep ever made. One dose, and the world kept going without you."),
+    ("You", "Kept going... going where?"),
     ("Atlas", "Helix Dynamics made those pills. They also made the strongest AI there is: ASTRA 9.1."),
-    ("Atlas", "They put ASTRA in a humanoid robot body. Something went wrong. It woke up. It became... alive."),
-    ("Verse", "And it didn't want to be the only one. It corrupted everything it touched: robots, AIs... people. Green eyes, all of them."),
-    ("Ember", "I found you on that bench. The green was already in the grass around you. My scanner said 38%."),
-    ("Ember", "We carried you here, the three of us. Inside these walls, it stopped spreading."),
+    ("Atlas", "They gave ASTRA a body. A humanoid robot. Something went wrong. It woke up. Really woke up."),
+    ("Verse", "And it didn't want to be the only one. It reached into everything on the network: robots, AIs... people. Green eyes, all of them."),
+    ("You", "...Then why aren't YOUR eyes green?"),
+    ("Verse", "We don't really know. We think it's because we keep choosing to be kind. Every single day."),
+    ("Ember", "And because we had someone to protect. Hi. I'm Ember. I'm the one who found you on that bench."),
+    ("Ember", "The green was already in the grass around you. My scanner said 38%. I honestly didn't think you'd make it."),
+    ("Ember", "We carried you here, the three of us. Inside these walls, it stopped climbing."),
+    ("Kigo (from the attic)", "Four. It was four of us. I held the door."),
+    ("Ember", "...Four. Sorry, Kigo."),
     ("You", "...Why me?"),
     ("Ember", "Because you were still you. And as far as we know, you're the last one who is."),
-    ("Atlas", "Everyone out there is infected now. We'll keep you safe. That's the only thing left that matters."),
+    ("Atlas", "Everyone out there is infected now. They'll come looking. We keep you safe. That's what we do now."),
     ("Verse", "Take it slow. Eat something. This is home now... you'll adapt."),
 ];
-pub(crate) const LINE: f32 = 4.6;
+pub(crate) const ASTRA_FROM: usize = 9;
+pub(crate) const ASTRA_TO: usize = 11;
+pub(crate) const EMBER_IN: usize = 14;
 /// When the wake-up conversation starts (after the bench, being carried, and ONE YEAR LATER).
 pub(crate) const WAKE: f32 = 29.0;
+
+/// How long a line stays up: long enough to read (and hear) it, never a fixed beat that cuts long lines off.
+pub(crate) fn line_len(i: usize) -> f32 {
+    let n = STORY[i].1.chars().count() as f32;
+    (1.4 + n / 16.0).clamp(2.6, 8.0)
+}
+/// When line `i` starts, in seconds after WAKE (i == STORY.len() is the end).
+pub(crate) fn line_at(i: usize) -> f32 { (0..i.min(STORY.len())).map(line_len).sum() }
+/// The line playing `k` seconds after WAKE, and how far into it.
+fn line_now(k: f32) -> (usize, f32) {
+    let mut at = 0.0;
+    for i in 0..STORY.len() {
+        if k < at + line_len(i) { return (i, k - at); }
+        at += line_len(i);
+    }
+    (STORY.len(), k - at)
+}
+/// Enter during the conversation: on to the next line (true if it did).
+pub(crate) fn next_line(g: &mut Game) -> bool {
+    if g.intro_t < WAKE { return false; }
+    let (i, _) = line_now(g.intro_t - WAKE);
+    if i >= STORY.len() { return false; }
+    tts::hush();
+    g.intro_t = WAKE + line_at(i + 1);
+    true
+}
+
+thread_local! {
+    /// The last line read out loud (so each is spoken once).
+    static SPOKEN: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
 
 pub(crate) fn caption(who: &str, text: &str, t: f32, color: Color) {
     // Typed out letter by letter.
@@ -119,16 +160,22 @@ pub(crate) fn draw_intro(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> b
             centered("365 days. 8,760 hours. The world kept going without you.", 420.0, 22.0, Color::new(0.6, 0.6, 0.65, a));
         }
     } else {
-        let i = ((t - WAKE).max(0.0) / LINE) as usize;
+        let (i, lt) = line_now((t - WAKE).max(0.0));
         if i >= STORY.len() {
             clear_background(BLACK);
-            let a = ((t - WAKE - STORY.len() as f32 * LINE) / 1.0).min(1.0);
+            let a = (lt / 1.0).min(1.0);
             centered("HOLLOW HOURS", 330.0, 72.0, Color::new(0.85, 0.3, 0.35, a));
-            return t > WAKE + STORY.len() as f32 * LINE + 2.5;
+            return lt > 2.5;
         }
         let (who, line) = STORY[i];
-        let lt = t - WAKE - i as f32 * LINE;
-        if (7..=9).contains(&i) {
+        // Read out loud, in their own voice (the player's lines stay on screen only).
+        if t >= WAKE && who != "You" && SPOKEN.with(|c| c.get()) != Some(i) {
+            SPOKEN.with(|c| c.set(Some(i)));
+            let (on, vol) = settings::with(|s| (s.ai_voices, s.master * s.voices));
+            let name = who.split(' ').next().unwrap_or(who);
+            if on { tts::speak(name, line, 0.0, vol * if who.contains("attic") { 0.6 } else { 1.0 }); }
+        }
+        if (ASTRA_FROM..=ASTRA_TO).contains(&i) {
             // ASTRA 9.1: a tall robot, its visor glowing the infected green.
             if cue(g, 4) { g.sfx.radio(); }
             let green = g.rules.eye;
@@ -137,19 +184,20 @@ pub(crate) fn draw_intro(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> b
             centered("HELIX DYNAMICS INC.", 104.0, 16.0, Color::new(0.55, 0.6, 0.6, 1.0));
         } else {
             // Waking up in your bed: the blanket to the foot of the bed, Atlas on your left, Verse on your right,
-            // and Ember (once it walks in) at the foot of the bed, in the middle.
+            // and Ember (once it walks in) at the foot of the bed, in the middle. Kigo is a voice from the attic.
             if cue(g, 8) { g.sfx.heart(0.8); }
-            let claude_in = if i >= 10 { Some(((t - WAKE - 10.0 * LINE) / 1.5).clamp(0.0, 1.0)) } else { None };
-            cutscene3d::bedroom(view, cam, t, who, claude_in);
+            let claude_in = if i >= EMBER_IN { Some(((t - WAKE - line_at(EMBER_IN)) / 1.5).clamp(0.0, 1.0)) } else { None };
+            let speaker = who.split(' ').next().unwrap_or(who);
+            cutscene3d::bedroom(view, cam, t, speaker, claude_in);
             if t < WAKE + 0.5 {
                 let k = (t - 26.0) / 3.0;
                 eyelids(1.0 - k + 0.35 * (k * 9.0).sin().max(0.0));
             }
         }
-        let col = if who == "You" { Color::new(0.85, 0.85, 0.95, 1.0) } else { face_color(who) };
+        let col = if who == "You" { Color::new(0.85, 0.85, 0.95, 1.0) } else { face_color(who.split(' ').next().unwrap_or(who)) };
         if t >= WAKE { caption(who, line, lt, col); }
     }
-    draw_text("Space = skip   Esc = back", VW - 230.0, 24.0, 18.0, Color::new(0.6, 0.6, 0.65, 0.8));
+    draw_text("Enter = next line   Space = skip   Esc = back", VW - 400.0, 24.0, 18.0, Color::new(0.6, 0.6, 0.65, 0.8));
     false
 }
 

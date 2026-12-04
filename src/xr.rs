@@ -175,24 +175,75 @@ fn obox(c: Vec3, rot: Mat3, half: Vec3, col: Color) {
 }
 
 /// The dark room the screen hangs in (menus, the title, the 2D map).
-fn theater(eye: Vec3, t: f32) {
-    clear_background(Color::new(0.008, 0.006, 0.014, 1.0));
+/// 6.2: the menus in VR are a place, not a cinema: the cozy living room in 3D all around you (or the other side's
+/// starlit void after REBORN), the game's screen floating in it, and the family standing around you on both sides
+/// of it, turned toward you, breathing, looking at you.
+fn theater(g: &Game, eye: Vec3, dir: Vec3, t: f32) {
+    let reb = super::reborn::on();
+    clear_background(if reb { Color::new(0.02, 0.01, 0.05, 1.0) } else { Color::new(0.03, 0.02, 0.015, 1.0) });
     let floor = eye.y - 1.05;
     let c = vec3(eye.x, floor, eye.z);
-    for i in -10..=10 {
-        let k = i as f32 * 0.6;
-        let a = 0.25 - (i as f32).abs() * 0.02;
-        let col = Color::new(0.25, 0.18, 0.4, a.max(0.03));
-        draw_line_3d(c + vec3(k, 0.0, -6.0), c + vec3(k, 0.0, 6.0), col);
-        draw_line_3d(c + vec3(-6.0, 0.0, k), c + vec3(6.0, 0.0, k), col);
+    let side = vec3(-dir.z, 0.0, dir.x);
+    if reb {
+        // The other side: a floating island of floor in the stars.
+        draw_cylinder(c - vec3(0.0, 0.25, 0.0), 4.0, 3.2, 0.25, None, Color::new(0.16, 0.12, 0.26, 1.0));
+        draw_cylinder(c - vec3(0.0, 0.005, 0.0), 4.0, 4.0, 0.01, None, Color::new(0.3, 0.22, 0.45, 1.0));
+        for i in 0..200u32 {
+            let h = i.wrapping_mul(2654435761);
+            let a = (h % 6283) as f32 / 1000.0;
+            let e = -0.9 + ((h / 6283) % 1000) as f32 / 1000.0 * 1.8;
+            let p = eye + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 25.0;
+            draw_sphere(p, 0.06, None, Color::new(0.85, 0.8, 1.0, 0.4 + 0.4 * (t * 0.7 + i as f32).sin().abs()));
+        }
+    } else {
+        // The cozy house's living room: wooden floor, a rug, walls, a lamp, a window with the night outside.
+        draw_plane(c, vec2(5.0, 5.0), None, Color::new(0.3, 0.2, 0.14, 1.0));
+        draw_plane(c + vec3(0.0, 0.005, 0.0) + dir * 0.9, vec2(0.9, 0.7), None, Color::new(0.38, 0.11, 0.11, 1.0));
+        let wall = Color::new(0.33, 0.24, 0.18, 1.0);
+        for (n, w) in [(dir, 5.0f32), (-dir, 5.0), (side, 5.0), (-side, 5.0)] {
+            let centre = c + n * w + vec3(0.0, 1.6, 0.0);
+            let size = if n.x.abs() > n.z.abs() { vec3(0.1, 3.2, 10.0) } else { vec3(10.0, 3.2, 0.1) };
+            draw_cube(centre, size, None, wall);
+        }
+        draw_cube(c + vec3(0.0, 3.2, 0.0), vec3(10.0, 0.05, 10.0), None, Color::new(0.2, 0.15, 0.11, 1.0));
+        // The window behind the screen, high up: night sky.
+        let win = c + dir * 4.94 + side * 2.6 + vec3(0.0, 2.0, 0.0);
+        draw_cube(win, vec3(1.2, 0.9, 1.2) * 0.9, None, Color::new(0.04, 0.06, 0.14, 1.0));
+        // A floor lamp, warm, flickering a little.
+        let lamp = c + dir * 1.8 - side * 2.4;
+        let fl = 0.9 + 0.1 * (t * 11.0).sin() * (t * 2.3).sin();
+        draw_cylinder(lamp, 0.04, 0.05, 1.6, None, Color::new(0.15, 0.15, 0.15, 1.0));
+        draw_cylinder(lamp + vec3(0.0, 1.55, 0.0), 0.16, 0.26, 0.3, None, Color::new(0.95 * fl, 0.8 * fl, 0.55 * fl, 1.0));
+        draw_sphere(lamp + vec3(0.0, 1.6, 0.0), 1.3, None, Color::new(1.0, 0.85, 0.5, 0.05 * fl));
     }
-    for i in 0..90u32 {
-        let h = i.wrapping_mul(2654435761);
-        let a = (h % 6283) as f32 / 1000.0;
-        let e = -0.2 + ((h / 6283) % 1000) as f32 / 1000.0 * 1.4;
-        let p = eye + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 30.0;
-        draw_sphere(p, 0.06, None, Color::new(0.8, 0.75, 1.0, 0.4 + 0.3 * (t * 0.7 + i as f32).sin().abs()));
+    // The family, around you on both sides of the screen, turned to you.
+    let fam = super::kind_characters();
+    for (i, f) in fam.iter().enumerate() {
+        // Alternating left and right of the screen, further round each time (never in front of it).
+        let ang = if i % 2 == 0 { -1.0 } else { 1.0 } * (0.95 + (i / 2) as f32 * 0.45);
+        let toward = dir * ang.cos() + side * ang.sin();
+        let base = c + toward * 2.1;
+        let col = if reb {
+            Color::new(f.color.r * 0.6 + 0.16, f.color.g * 0.55 + 0.12, f.color.b * 0.5 + 0.42, 1.0)
+        } else { f.color };
+        let breathe = 0.015 * (t * 1.4 + i as f32).sin();
+        let scale = if f.name == "Kigo" { 0.8 } else if f.name == "Atlas" { 1.08 } else { 1.0 };
+        let body = Color::new(col.r * 0.85, col.g * 0.85, col.b * 0.85, 1.0);
+        draw_cube(base + vec3(0.0, 0.62 * scale + breathe, 0.0), vec3(0.36, 0.56, 0.36) * scale, None, body);
+        for s in [-0.09, 0.09] {
+            draw_cube(base + side * s * scale + vec3(0.0, 0.17 * scale, 0.0), vec3(0.09, 0.34, 0.09) * scale, None, Color::new(col.r * 0.7, col.g * 0.7, col.b * 0.7, 1.0));
+        }
+        let head = base + vec3(0.0, 1.05 * scale + breathe, 0.0);
+        draw_sphere(head, 0.22 * scale, None, col);
+        // Eyes on the side of the head that faces you.
+        let to = (eye - head).normalize_or_zero();
+        let across = vec3(-to.z, 0.0, to.x).normalize_or_zero();
+        let eye_col = if reb { super::reborn::EYES } else { BLACK };
+        for sg in [-1.0, 1.0] {
+            draw_sphere(head + to * 0.2 * scale + across * 0.08 * sg * scale + vec3(0.0, 0.03, 0.0), 0.045 * scale, None, eye_col);
+        }
     }
+    let _ = g;
 }
 
 /// What one eye sees (the headset and the emulator draw exactly the same thing).
@@ -226,7 +277,7 @@ fn draw_eye(g: &Game, s: &Scene, rt: &RenderTarget, mat: Mat4, pos: Vec3, look: 
         panel(&s.canvas.texture, s.anchor + dir * 1.1 + vec3(0.0, -0.05, 0.0), s.panel_yaw, w, w * shape, Rect::new(0.0, 0.0, 1.0, 1.0), WHITE);
     } else {
         set_camera(&cam);
-        theater(pos, s.t);
+        theater(g, pos, dir, s.t);
         let c = s.anchor + dir * 2.2;
         let w = 2.7;
         // a soft glow behind the screen, and an opaque back so it never looks washed out

@@ -18,6 +18,8 @@
     <key>CFBundleURLName</key><string>Hollow Hours login</string>
     <key>CFBundleURLSchemes</key><array><string>hollowhours</string></array>
   </dict></array>
+  <key>NSCameraUsageDescription</key>
+  <string>Only if you turn on the camera in "Outside the window": your webcam shows up in the game for a few seconds at a time. Nothing is saved or sent anywhere.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Hollow Hours uses the microphone only while you hold V (voice chat) or R (the radio) in an online game.</string>
 </dict>

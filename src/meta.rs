@@ -13,6 +13,12 @@ use std::path::PathBuf;
 pub struct Meta {
     /// None = not asked yet.
     pub allowed: Option<bool>,
+    /// 6.2: the camera meta (your webcam, for a few seconds at a time). Its own yes; off until turned on.
+    #[serde(default)]
+    pub camera: bool,
+    /// 6.2: the location meta (your city, from the time zone setting). Its own yes; off until turned on.
+    #[serde(default)]
+    pub location: bool,
     /// Every file this game created (absolute paths).
     pub created: Vec<String>,
     /// Panic pressed: no more meta for this session.

@@ -39,6 +39,68 @@ pub(crate) fn bubble(text: &str, via: &str, x: f32, y: f32) {
     }
 }
 
+/// 6.2: the jumpscare. A rotten face rushes at you out of the dark: hollow eyes with a pinprick of light, a mouth
+/// that opens far too wide, cracks, the picture tearing and splitting, all of it shaking.
+fn jumpscare_face(g: &Game, sw: f32, sh: f32, flashing: bool) {
+    let len = if g.scare_t > 0.75 { 1.0 } else { 0.75 };
+    let k = (g.scare_t / len).clamp(0.0, 1.0); // 1 = it just started, 0 = gone
+    let p = 1.0 - k;
+    let a = (k * 2.5).min(1.0);
+    draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(0.0, 0.0, 0.0, 0.92 * a));
+    // A white hit in the first instant.
+    if flashing && p < 0.06 { draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(1.0, 1.0, 1.0, 0.85)); }
+    let jit = 14.0 * k;
+    let (cx, cy) = (sw / 2.0 + rand::gen_range(-jit, jit), sh / 2.0 + 20.0 + rand::gen_range(-jit, jit));
+    let s = (1.0 + p * 0.9) * sh / 520.0; // rushing at you
+    let f = g.scare_face;
+    let skin = Color::new(f.r * 0.35 + 0.05, f.g * 0.4 + 0.06, f.b * 0.35 + 0.05, a);
+    let face = |dx: f32, dy: f32, col: Color| {
+        draw_ellipse(cx + dx, cy + dy, 210.0 * s, 260.0 * s, 0.0, col);
+    };
+    // The picture splits: red and cyan ghosts of the face.
+    face(-10.0 * k, 0.0, Color::new(0.8, 0.0, 0.0, 0.35 * a));
+    face(10.0 * k, 0.0, Color::new(0.0, 0.7, 0.8, 0.25 * a));
+    face(0.0, 0.0, skin);
+    // Cheekbones sunk in.
+    for sx in [-1.0, 1.0] { draw_ellipse(cx + sx * 95.0 * s, cy + 40.0 * s, 50.0 * s, 70.0 * s, 0.0, Color::new(0.0, 0.0, 0.0, 0.35 * a)); }
+    // Eyes: deep black holes, a pinprick of light far inside (green when infected, red otherwise).
+    let glint = if g.infection { g.rules.eye } else { Color::new(1.0, 0.1, 0.05, 1.0) };
+    for (sx, tilt) in [(-1.0, 0.25), (1.0, -0.2)] {
+        let (ex, ey) = (cx + sx * 78.0 * s, cy - 55.0 * s);
+        draw_ellipse(ex, ey, 52.0 * s, 64.0 * s, tilt, Color::new(0.0, 0.0, 0.0, a));
+        draw_circle(ex + sx * 6.0 * s, ey + 8.0 * s, 7.0 * s * (1.0 + 0.4 * (get_time() as f32 * 40.0).sin()), Color::new(glint.r, glint.g, glint.b, a));
+    }
+    // The mouth: opening wider and wider, teeth around it.
+    let open = 60.0 + 130.0 * p.min(0.6) / 0.6;
+    let (mx, my) = (cx, cy + 120.0 * s);
+    draw_ellipse(mx, my, 95.0 * s, open * s, 0.0, Color::new(0.02, 0.0, 0.0, a));
+    for i in 0..9 {
+        let x = mx - 80.0 * s + i as f32 * 20.0 * s;
+        let top = my - open * s * 0.86 * (1.0 - ((i as f32 - 4.0) / 5.0).powi(2) * 0.6);
+        let bot = my + open * s * 0.86 * (1.0 - ((i as f32 - 4.0) / 5.0).powi(2) * 0.6);
+        let tooth = Color::new(0.85, 0.82, 0.7, a);
+        draw_triangle(vec2(x - 8.0 * s, top), vec2(x + 8.0 * s, top), vec2(x, top + 30.0 * s), tooth);
+        draw_triangle(vec2(x - 8.0 * s, bot), vec2(x + 8.0 * s, bot), vec2(x, bot - 26.0 * s), tooth);
+    }
+    // Cracks across it.
+    for i in 0..6 {
+        let h = (i as u32).wrapping_mul(2654435761);
+        let (x0, y0) = (cx + ((h % 300) as f32 - 150.0) * s, cy + (((h / 300) % 400) as f32 - 200.0) * s);
+        let (x1, y1) = (x0 + ((h % 77) as f32 - 38.0) * s, y0 + ((h % 91) as f32 - 45.0) * s);
+        draw_line(x0, y0, x1, y1, 2.0 * s, Color::new(0.0, 0.0, 0.0, 0.8 * a));
+    }
+    // The picture tears: black bars and torn slices.
+    for _ in 0..(6.0 * k) as i32 {
+        let y = rand::gen_range(0.0, sh);
+        draw_rectangle(-margin(), y, vw(), rand::gen_range(2.0, 14.0), Color::new(0.0, 0.0, 0.0, 0.8 * a));
+    }
+    // A red pulse at the edges.
+    for i in 0..10 {
+        let w = 30.0 * i as f32;
+        draw_rectangle_lines(-margin() + w * 0.5, w * 0.5, vw() - w, sh - w, 30.0, Color::new(0.5, 0.0, 0.0, 0.05 * a * (10 - i) as f32 / 10.0));
+    }
+}
+
 pub(crate) fn meter(x: f32, y: f32, label: &str, v: f32, color: Color, glitch: f32) {
     ui::meter(x, y, label, v, ui::tint(color), glitch);
 }
@@ -225,6 +287,11 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
                 draw_line(p.x, p.y - 6.0, p.x + 2.0, p.y - 10.0, 2.0, Color::new(0.3, 0.6, 0.2, 1.0));
             }
         }
+        // 6.2 Nightmare: things that aren't there.
+        for (p, a) in nightmare::phantoms(g.map) {
+            draw_circle(p.x, p.y, 13.0, Color::new(0.03, 0.05, 0.04, 0.9 * a));
+            for sx in [-4.0, 4.0] { draw_circle(p.x + sx, p.y - 2.0, 2.0, Color::new(g.rules.eye.r, g.rules.eye.g, g.rules.eye.b, a)); }
+        }
         // Characters.
         for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == g.map) {
             let t2 = get_time() as f32;
@@ -398,14 +465,13 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         draw_rectangle(sw / 2.0 - w / 2.0, y - size, w, size + 8.0, Color::new(0.0, 0.0, 0.0, 0.75));
         draw_text(c, sw / 2.0 - w / 2.0 + 8.0, y, size, WHITE);
     }
-    // Jumpscare: a face fills the screen for a moment (one quick fade; it strobes only with flashing lights on).
-    if g.scare_t > 0.0 && jumpscares {
-        let k = (g.scare_t / 0.7).min(1.0);
-        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.85 * k));
-        draw_circle(sw / 2.0, sh / 2.0, 220.0 * (1.2 - k * 0.2), Color::new(g.scare_face.r, g.scare_face.g, g.scare_face.b, k));
-        draw_circle(sw / 2.0 - 70.0, sh / 2.0 - 30.0, 26.0, Color::new(1.0, 0.0, 0.0, k));
-        draw_circle(sw / 2.0 + 70.0, sh / 2.0 - 30.0, 26.0, Color::new(1.0, 0.0, 0.0, k));
-    }
+    // 6.2 Nightmare: the lights went out for no reason.
+    let b = nightmare::black();
+    if b > 0.0 { draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(0.0, 0.0, 0.0, b * 0.97)); }
+    // 6.2: the camera meta's security feed.
+    senses::draw(sw);
+    // Jumpscare: a face rushes the screen (it strobes only with flashing lights on).
+    if g.scare_t > 0.0 && jumpscares { jumpscare_face(g, sw, sh, flashing); }
 
     if g.weak_t > 0.0 && g.screen == Screen::Play {
         let t = format!("{}  {:.0} s", if g.water <= 0.0 { "DEHYDRATED: find water" } else { "STARVING: find food" }, (60.0 - g.weak_t).max(0.0).ceil());
@@ -456,6 +522,12 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     let accent = ui::accent();
     draw_rectangle(-margin(), y0, vw(), 2.0, accent);
     for k in 0..6 { draw_rectangle(-margin(), y0 + 2.0 + k as f32 * 2.0, vw(), 2.0, Color::new(accent.r, accent.g, accent.b, 0.09 - k as f32 * 0.015)); }
+    if g.nightmare && g.screen == Screen::Play {
+        // 6.2 Nightmare: the two meters that matter here, up over the world.
+        let pulse = if g.fear > 0.75 { g.fear * 2.0 } else { 0.0 };
+        meter(14.0, 52.0, "Fear", g.fear, Color::new(0.95, 0.2, 0.2, 1.0), pulse);
+        meter(14.0, 74.0, "Liminality", g.liminality, Color::new(0.6, 0.72, 0.85, 1.0), if g.liminality > 0.6 { 1.0 } else { 0.0 });
+    }
     if reborn::on() { reborn::hud_rings(g, y0); } else {
     if !g.infection { meter(14.0, y0 + 24.0, "Fear", g.fear, Color::new(0.9, 0.2, 0.2, 1.0), 0.0); }
     if g.infection {

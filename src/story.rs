@@ -107,7 +107,7 @@ pub fn menu_entry() -> (String, String) {
 /// Starts (or carries on) the story from the title screen.
 pub fn start(g: &mut Game) {
     apply_contents(g, &[]); // the story needs the real maps (no mods)
-    g.insane = false;
+    g.nightmare = false;
     g.world = None;
     let night = progress().night.min(5);
     g.story = Some(Story { night, t: 0.0, done: [false; 3], card: 0.0, dawn: 0.0, cured: false, paid: false });

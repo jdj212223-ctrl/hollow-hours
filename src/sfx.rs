@@ -74,6 +74,8 @@ pub struct Sfx {
     r_sting: Option<Sound>,
     r_pickup: Option<Sound>,
     chord: Option<Sound>,
+    /// 6.2: the jumpscare scream: a boom, then a tearing, distorted shriek that climbs and breaks.
+    scream: Option<Sound>,
     captions: std::cell::RefCell<Vec<(String, f64)>>,
     pub on: bool,
     wind_on: bool,
@@ -198,7 +200,19 @@ impl Sfx {
             let fs = [65.4, 130.8, 196.0, 261.6, 329.6, 392.0, 587.3];
             env * fs.iter().enumerate().map(|(i, f)| (TAU * f * t + i as f32).sin() * (0.16 - i as f32 * 0.015)).sum::<f32>()
         });
+        // The scream: a boom under a shriek that climbs and breaks, three detuned voices hard-clipped, with noise torn
+        // through it.
+        let scream = gen(1.5, |t, r| {
+            let boom = (TAU * (55.0 - t * 30.0).max(25.0) * t).sin() * (-t * 5.0).exp() * 0.9;
+            let f = 520.0 + 900.0 * (t * 2.2).min(1.0) - 300.0 * (t - 0.9).max(0.0);
+            let wob = 1.0 + 0.04 * (TAU * 13.0 * t).sin();
+            let saw = |k: f32| 2.0 * ((f * k * wob * t) % 1.0) - 1.0;
+            let voice = saw(1.0) * 0.4 + saw(1.013) * 0.35 + saw(0.497) * 0.3 + r.next() * 0.45;
+            let env = (t * 40.0).min(1.0) * (-(t - 0.8).max(0.0) * 3.5).exp();
+            ((voice * env * 2.6).clamp(-1.0, 1.0) * 0.8 + boom).clamp(-1.0, 1.0)
+        });
         Sfx {
+            scream: s(scream).await,
             r_step: s(r_step).await, r_heart: s(r_heart).await, r_growl: s(r_growl).await, r_sting: s(r_sting).await, r_pickup: s(r_pickup).await, chord: s(chord).await,
             bang: s(bang).await, rumble: s(rumble).await, rumble_on: false, pad: s(pad).await,
             hum: s(hum).await, wind: s(wind).await, heart: s(heart).await, step: s(step).await, sting: s(sting).await,
@@ -259,6 +273,11 @@ impl Sfx {
     pub fn sting(&self) {
         self.once(self.pick(&self.sting, &self.r_sting), 0.8);
         self.caption(if crate::reborn::on() { "[a bright, wrong chord swells and cuts off]" } else { "[sudden screech]" });
+    }
+    /// 6.2: the jumpscare scream (as loud as the game gets).
+    pub fn scream(&self) {
+        self.once(&self.scream, 1.0);
+        self.caption("[A SCREAM, RIGHT IN YOUR FACE]");
     }
     /// 6.1: the ending's chord.
     pub fn chord(&self) { self.once(&self.chord, 0.8); self.caption("[a warm chord blooms]"); }

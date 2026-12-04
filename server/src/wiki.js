@@ -10,10 +10,10 @@ const TILE = {
   "#": "#38333d", b: "#6b4d38", "~": "#13304a", ",": "#3a4a2e", ".": null, "*": "#1f4d24", n: "#73512f", t: "#22282b", o: "#33735a",
   "=": "#2e2b29", y: "#e0e0eb", g: "#596150", w: "#4d73b3", m: "#c9c9d1", s: "#3a3a3d", L: "#ffd98a", d: "#c4707a", a: "#40bf73",
   c: "#73333a", k: "#b3b3b8", f: "#e0e5eb", p: "#33733a", h: "#8c6647", v: "#3373bf", q: "#808085", u: "#d94d4d", e: "#73737a",
-  j: "#14334d", i: "#14171c", z: "#9a7347", r: "#73241f", x: "#4d4a52",
+  j: "#14334d", i: "#14171c", z: "#9a7347", r: "#73241f", x: "#4d4a52", l: "#4fd1c5", "+": "#40bf73",
 };
 const FLOOR = { "The cozy house": "#8c6140", "The beach at 3 AM": "#5c5a3a", "The empty pool": "#5a6a6e", "The Marketplace": "#7a7d80",
-  "The Park": "#3a4a2e", "The Town": "#2b2b30", "The Helix Lab": "#c8cdd0", "The Subway": "#66666b", "Helix Tower": "#1a1a21" };
+  "The Park": "#3a4a2e", "The Town": "#2b2b30", "The Helix Lab": "#c8cdd0", "The Subway": "#66666b", "Helix Tower": "#1a1a21", "The cozy house: AI lab": "#333d40" };
 
 /** A place drawn as a small SVG (30×18 tiles). */
 export function minimap(name, rows) {
@@ -42,18 +42,19 @@ const PLACES = {
   "The cozy house: attic": "Boxes, dust, and Kigo's lookout chair at the round window. You can see the beach from here.",
   "The beach at 3 AM": "Black water, red and blue umbrellas nobody folded, rocks, and lightning out at sea.",
   "The empty pool": "Drained, pale, tiled. Loungers still lined up. Liminal. Something echoes when nothing moves.",
-  "The Town": "NEW. The empty streets between the beach and the Marketplace. Streetlights on for nobody, and a delivery robot still doing its rounds.",
+  "The Town": "The empty streets between the beach and the Marketplace. Streetlights on for nobody, and a delivery robot still doing its rounds.",
   "The Marketplace": "Helix Market. Half-empty shelves, checkouts, glowing vending machines, and staff robots that still want to help.",
   "The Park": "The bench where Ember found you, a pond, gravel paths, trees, and the stairs down to the Subway.",
+  "The cozy house: AI lab": "Under the basement: rows of glowing tubes, terminals, and the quiet hum of something being grown.",
   "The Helix Lab": "White benches, server racks, terminals full of lab logs, and ASTRA's empty pod in the middle.",
   "The Subway": "Pillars, yellow safety lines, vending machines. The Conductor announces trains that never come.",
-  "Helix Tower": "NEW. Behind a sealed door at the back of the Lab: floors of blinking servers, red security units, and at the very top… ASTRA.",
+  "Helix Tower": "Behind a sealed door at the back of the Lab: floors of blinking servers, red security units, and at the very top… ASTRA.",
 };
 
 export function placesPage(page, user) {
   const cards = MAPS.map((m) => `<article class="place"><a id="${esc(m.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"))}"></a>${minimap(m.name, m.rows)}
-<div><h3>${esc(m.name)}${m.name === "Helix Tower" ? ' <span class="tag">new</span>' : ""}</h3><p class="dim">${esc(PLACES[m.name] || "")}</p></div></article>`).join("");
-  return page("Places", user, `${banner("PLACES", "Twelve places, rebuilt for 4.0 with furniture you can hide behind. These maps are drawn straight from the game's files.")}
+<div><h3>${esc(m.name)}</h3><p class="dim">${esc(PLACES[m.name] || "")}</p></div></article>`).join("");
+  return page("Places", user, `${banner("PLACES", "Thirteen places, every one redrawn in 6.1, with furniture you can hide behind. These maps come straight from the game's files (the world as it is... for now).")}
 <div class="places">${cards}</div>
 <p class="dim small">Legend: brown = furniture you can hide behind · blue = water · gold = doors and stairs · green = ASTRA.</p>`);
 }

@@ -404,13 +404,13 @@ async function linkExchange(env, body) {
 
 const STYLE = `<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#09080c;--bg2:#100d14;--card:#15121a;--line:#2a2531;--fg:#efeaf3;--dim:#a39cad;--acc:#e2525f;--claude:#d97757;--green:#7dff6a;--ok:#5fd17a;--bad:#ff6b6b}
-@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f6f3ef;--bg2:#efe9e2;--card:#fff;--line:#e3dcd3;--fg:#1a1620;--dim:#6a6271}}
+:root{--bg:#07060d;--bg2:#0e0b18;--card:#13101d;--line:#2a2540;--fg:#eeeaf8;--dim:#a39cbd;--acc:#a98bff;--claude:#d97757;--green:#7dff6a;--ok:#5fd17a;--bad:#ff6b6b}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f4f2fa;--bg2:#ebe7f5;--card:#fff;--line:#ddd7ec;--fg:#18152a;--dim:#655f7a;--acc:#6f4fe0}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 Inter,-apple-system,"Segoe UI",system-ui,sans-serif}
 .mono{font-family:"Space Mono",ui-monospace,monospace}
 header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:14px;padding:12px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px)}
 header a.logo{font-family:"Space Mono",monospace;font-weight:700;font-size:18px;color:var(--acc);text-decoration:none;letter-spacing:.06em}
-header a.logo span{background:var(--claude);color:#fff;border-radius:5px;padding:0 6px;margin-left:6px;font-size:13px}
+header a.logo span{background:linear-gradient(90deg,#5fc9e6,#9b7cff);color:#fff;border-radius:5px;padding:0 6px;margin-left:6px;font-size:13px}
 nav{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 a{color:var(--acc)}.btn{background:var(--acc);color:#fff;padding:9px 16px;border-radius:10px;font-weight:600;border:0;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;display:inline-block;transition:transform .15s,filter .15s}
 .btn:hover{transform:translateY(-1px);filter:brightness(1.1)}.btn.ghost{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.big{padding:13px 22px;font-size:17px;border-radius:12px}.btn.claude{background:var(--claude)}
@@ -423,9 +423,9 @@ label{display:block;margin:12px 0 5px;font-weight:600}.dim{color:var(--dim)}.sma
 .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;background:var(--bg);border:1px solid var(--line);margin:1px}
 h1,h2,h3{line-height:1.2}h2{font-size:24px}
 /* The 3.0 landing page */
-.night{position:relative;overflow:hidden;border-radius:22px;padding:56px 36px 46px;margin:4px 0 26px;color:#fff;background:radial-gradient(1200px 500px at 70% 120%,#1d3a1d55,transparent),linear-gradient(160deg,#1a0d18 0%,#0b0910 60%,#081009 100%);border:1px solid #2a2531}
-.night h1{font-family:"Space Mono",monospace;font-size:clamp(40px,8vw,84px);margin:0;letter-spacing:.04em;color:#ff5d6c;text-shadow:0 0 24px #e2525f66}
-.night h1 small{font-size:.35em;vertical-align:super;background:var(--claude);color:#fff;border-radius:8px;padding:2px 10px;margin-left:10px;text-shadow:none}
+.night{position:relative;overflow:hidden;border-radius:22px;padding:56px 36px 46px;margin:4px 0 26px;color:#fff;background:radial-gradient(1200px 500px at 70% 120%,#5a3aa844,transparent),linear-gradient(160deg,#0d0a1c 0%,#05040b 60%,#080614 100%);border:1px solid #2a2540}
+.night h1{font-family:"Space Mono",monospace;font-size:clamp(40px,8vw,84px);margin:0;letter-spacing:.04em;color:#eef0ff;text-shadow:0 0 24px #9b7cff66}
+.night h1 small{font-size:.35em;vertical-align:super;background:linear-gradient(90deg,#5fc9e6,#9b7cff);color:#fff;border-radius:8px;padding:2px 10px;margin-left:10px;text-shadow:none}
 .night p.lead{font-size:clamp(16px,2.2vw,20px);color:#e6d3da;max-width:620px;margin:14px 0 26px}
 .rain{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(transparent 0 92%,#9fb4ff22 92% 100%);background-size:3px 60px;animation:rain .6s linear infinite;opacity:.6}
 @keyframes rain{to{background-position:0 60px}}
@@ -438,29 +438,37 @@ h1,h2,h3{line-height:1.2}h2{font-size:24px}
 .new{border-left:3px solid var(--claude)}.new li{margin:6px 0}
 .dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.dl a{display:block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;text-decoration:none;color:var(--fg);transition:border-color .15s,transform .15s}.dl a:hover{border-color:var(--acc);transform:translateY(-2px)}.dl a b{display:block;font-size:17px}
 footer{max-width:1040px;margin:10px auto 40px;padding:0 20px;color:var(--dim);font-size:13px}
-/* 4.0 */
+/* 6.1 REBORN */
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E")}
 body::after{content:"";position:fixed;left:0;top:0;bottom:0;width:3px;background:var(--acc);opacity:.6;z-index:20}
 header nav a.btn.ghost{border-color:transparent;background:transparent}header nav a.btn.ghost:hover{background:var(--card);border-color:var(--line)}header nav a.here{color:var(--acc)!important}
 h2{font-family:"Space Mono",monospace;letter-spacing:.02em}.card h2:first-child{margin-top:0}
 .card{transition:border-color .2s}.card:hover{border-color:color-mix(in srgb,var(--acc) 40%,var(--line))}
-.hero4{position:relative;overflow:hidden;border-radius:22px;min-height:min(72vh,620px);display:flex;flex-direction:column;justify-content:flex-end;padding:44px 38px;margin:4px 0 24px;color:#fff;background:radial-gradient(900px 420px at 75% 115%,#1f4a2255,transparent),radial-gradient(700px 300px at 10% -10%,#4a121f66,transparent),linear-gradient(170deg,#140a12,#070609 65%,#060b07);border:1px solid #2a2531}
-.hero4 h1{font-family:"Space Mono",monospace;font-size:clamp(42px,9vw,96px);line-height:.95;margin:0;color:#ff5d6c;letter-spacing:.03em;text-shadow:0 0 30px #e2525f55;position:relative}
-.hero4 h1::after{content:attr(data-t);position:absolute;left:3px;top:0;color:#7dff6a;opacity:0;animation:gl 7s infinite steps(1)}
+.hero4{position:relative;overflow:hidden;border-radius:22px;min-height:min(72vh,620px);display:flex;flex-direction:column;justify-content:flex-end;padding:44px 38px;margin:4px 0 24px;color:#fff;background:radial-gradient(800px 380px at 80% 110%,#5a3aa855,transparent),radial-gradient(600px 300px at 5% -10%,#2a6a9a44,transparent),linear-gradient(170deg,#0d0a1c,#05040b 65%,#080614);border:1px solid #2a2540}
+.stars{position:absolute;inset:0;pointer-events:none}.stars i{position:absolute;width:2px;height:2px;border-radius:50%;background:#dfe6ff;animation:tw 4s infinite ease-in-out}
+@keyframes tw{0%,100%{opacity:.25}50%{opacity:1}}
+.ring{position:absolute;right:7%;top:12%;width:min(34vw,300px);aspect-ratio:1;border-radius:50%;background:#000;box-shadow:0 0 0 3px #b9a6ff55,0 0 60px 10px #8b6cff44,inset 0 0 40px #000}
+.ring::after{content:"";position:absolute;inset:-22% -40%;border-radius:50%;border:2px dotted #c8bbff88;transform:rotate(-12deg) scaleY(.28);animation:spin 40s linear infinite}
+@keyframes spin{to{transform:rotate(348deg) scaleY(.28)}}
+.hero4 .reborn{font-family:"Space Mono",monospace;letter-spacing:.6em;font-size:clamp(16px,3vw,26px);background:linear-gradient(90deg,#8ce9ff,#b28cff);-webkit-background-clip:text;color:transparent;margin:10px 0 0}
+.hero4 h1{font-family:"Space Mono",monospace;font-size:clamp(42px,9vw,96px);line-height:.95;margin:0;color:#eef0ff;letter-spacing:.03em;text-shadow:0 0 30px #9b7cff66;position:relative}
+.hero4 h1::after{content:attr(data-t);position:absolute;left:3px;top:0;color:#8ce9ff;opacity:0;animation:gl 9s infinite steps(1)}
 @keyframes gl{0%,90%{opacity:0}91%{opacity:.55;transform:translate(-3px,1px)}93%{opacity:0}95%{opacity:.4;transform:translate(3px,-2px)}97%,100%{opacity:0}}
-.hero4 .badge{display:inline-block;font-family:"Space Mono",monospace;font-size:13px;background:var(--claude);border-radius:8px;padding:3px 10px;margin-bottom:16px;width:max-content}
-.hero4 .lead{font-size:clamp(16px,2.2vw,20px);color:#e6d3da;max-width:600px;margin:16px 0 24px}
+.hero4 .badge{display:inline-block;font-family:"Space Mono",monospace;font-size:13px;background:#8ce9ff;color:#0a0818;border-radius:8px;padding:3px 10px;margin-bottom:16px;width:max-content}
+.hero4 .lead{font-size:clamp(16px,2.2vw,20px);color:#d9d4ef;max-width:600px;margin:16px 0 24px}
 .watcher{position:absolute;display:flex;gap:10px}.watcher i{width:14px;height:14px;border-radius:50%;background:#1b3a1b;position:relative;box-shadow:0 0 18px #7dff6a55}
 .watcher i b{position:absolute;width:7px;height:7px;border-radius:50%;background:#7dff6a;left:3.5px;top:3.5px;box-shadow:0 0 10px #7dff6a}
 .infm{position:absolute;right:20px;top:18px;font-family:"Space Mono",monospace;font-size:12px;color:#9fd99a;text-align:right}
 .infm .bar{width:160px;height:6px;background:#ffffff18;border-radius:3px;margin-top:6px;overflow:hidden}.infm .bar div{height:100%;width:0;background:#7dff6a;box-shadow:0 0 10px #7dff6a}
-.strip{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:0 0 24px}.strip a{display:block;text-decoration:none;color:#eee;background:linear-gradient(180deg,#1a0d18,#0d0a12);border:1px solid #2a2531;border-left:3px solid var(--acc);border-radius:12px;padding:12px 14px;transition:transform .15s}
-.strip a:hover{transform:translateY(-2px)}.strip .n{font-family:"Space Mono",monospace;font-size:11px;color:#ff5d6c;letter-spacing:.1em}.strip b{display:block;font-size:15px}
+.strip{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:0 0 24px}.strip a{display:block;text-decoration:none;color:#eee;background:linear-gradient(180deg,#151027,#0b0914);border:1px solid #2a2540;border-left:3px solid var(--acc);border-radius:12px;padding:12px 14px;transition:transform .15s}
+.strip a:hover{transform:translateY(-2px)}.strip .n{font-family:"Space Mono",monospace;font-size:11px;color:#8ce9ff;letter-spacing:.1em}.strip b{display:block;font-size:15px}
 .mapsrow{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}.mapsrow a{flex:0 0 220px;scroll-snap-align:start;text-decoration:none;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .mapsrow a span{display:block;padding:8px 12px;font-size:13px;font-weight:600}
 .famrow{display:flex;gap:18px;flex-wrap:wrap}.famrow a{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--fg);font-size:13px;width:70px}
 @media(max-width:700px){.strip{grid-template-columns:1fr 1fr}.hero4{padding:30px 20px;min-height:480px}.infm{display:none}}
-@media(prefers-reduced-motion:reduce){.hero4 h1::after{animation:none}}
+@media(prefers-reduced-motion:reduce){.hero4 h1::after,.stars i,.ring::after{animation:none}}
+@media(max-width:700px){.ring{width:30vw;top:3%;right:4%;opacity:.8}}
+.hero4>*:not(.stars):not(.ring){position:relative;z-index:1}
 ${WIKI_STYLE}
 @media(max-width:600px){main{padding:18px 16px}td,th{padding:6px 4px}.night{padding:38px 20px 30px}header{padding:10px 16px}}
 </style>`;
@@ -476,8 +484,8 @@ function page(title, user, body, extraHeaders = {}) {
     ? `${links}<a class="btn ghost" href="/account">${esc(user.name)}</a><a class="btn" href="/servers/new">Make a server</a><a class="btn ghost" href="/logout">Log out</a>`
     : `${links}<a class="btn ghost" href="/login">Log in</a><a class="btn" href="/register">Register</a>`;
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Hollow Hours: a horror game where the characters are real AIs. The kind ones are waiting for you.">
-<title>${title === "Hollow Hours" ? "Hollow Hours: the characters are real AIs" : `${esc(title)} · Hollow Hours`}</title>${STYLE}</head><body><header><a class="logo" href="/">HOLLOW HOURS<span>4.0</span></a><nav>${nav}</nav></header><main>${body}</main>
+<meta name="description" content="Hollow Hours REBORN: a horror game where the characters are real AIs. The world ended at minute fourteen. This is what came back.">
+<title>${title === "Hollow Hours" ? "Hollow Hours REBORN: the characters are real AIs" : `${esc(title)} · Hollow Hours`}</title>${STYLE}</head><body><header><a class="logo" href="/">HOLLOW HOURS<span>REBORN 6.1</span></a><nav>${nav}</nav></header><main>${body}</main>
 <footer>Hollow Hours is open source: <a href="${REPO}">GitHub</a>. Helix Dynamics Inc. and ASTRA 9.1 are fictional: they exist only in the game. The characters are our own. The kind AIs are powered by Claude (Anthropic's AI); Hollow Hours is a fan-made game, not made or endorsed by Anthropic.</footer></body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", ...extraHeaders } });
 }
@@ -488,7 +496,7 @@ function downloads() {
   const items = [
     ["macOS", "Apple Silicon + Intel", "Hollow-Hours-macOS.zip", "🍎"], ["Windows", "x64", "Hollow-Hours-Windows.zip", "🪟"],
     ["Windows ARM64", "Snapdragon", "Hollow-Hours-Windows-ARM64.zip", "🪟"], ["Linux / SteamOS", "x86_64 (Steam Deck, Legion Go)", "Hollow-Hours-Linux-x86_64.tar.gz", "🐧"], ["Linux ARM64", "Raspberry Pi 4/5, Asahi Linux, ARM laptops", "Hollow-Hours-Linux-aarch64.tar.gz", "🐧"],
-    ["Flatpak", "any Linux (x86_64)", "Hollow-Hours.flatpak", "📦"], ["Flatpak ARM", "Asahi Linux, Raspberry Pi, ARM laptops", "Hollow-Hours-aarch64.flatpak", "📦"], ["Android", ".apk, touch controls", "Hollow-Hours-Android.apk", "🤖"], ["iPhone / iPad", ".ipa (sideload it)", "Hollow-Hours-iOS.ipa", "📱"], ["HH-Link for Minecraft", "NeoForge 1.21.1 mod: Minecraft, linked to the game", "HH-Link-NeoForge-1.21.1.jar", "⛏️"]];
+    ["Flatpak", "any Linux (x86_64)", "Hollow-Hours.flatpak", "📦"], ["Flatpak ARM", "Asahi Linux, Raspberry Pi, ARM laptops", "Hollow-Hours-aarch64.flatpak", "📦"], ["Android", ".apk, touch controls", "Hollow-Hours-Android.apk", "🤖"], ["iPhone / iPad", ".ipa (sideload it)", "Hollow-Hours-iOS.ipa", "📱"], ["Meta Quest", "VR .apk (sideload it)", "Hollow-Hours-Quest.apk", "🥽"], ["HH-Link for Minecraft", "NeoForge 1.21.1 mod: Minecraft, linked to the game", "HH-Link-NeoForge-1.21.1.jar", "⛏️"]];
   return `<div class="dl">${items.map(([n, w, f, e]) => `<a href="${DL}/${f}">${e} <b>${n}</b><span class="dim small">${w}</span></a>`).join("")}</div>`;
 }
 
@@ -502,26 +510,22 @@ async function home(env, user) {
   const eyes = [[90, 9], [80, 36], [95, 58], [72, 84], [62, 6]].map(([x, y], i) => `<div class="eyes" style="left:${x}%;top:${y}%;animation-delay:${i * 1.3}s"><i></i><i></i></div>`).join("");
   const watchers = [[86, 14], [70, 40], [92, 60], [60, 12], [78, 78]].map(([x, y], i) => `<div class="watcher" style="left:${x}%;top:${y}%;opacity:${0.5 + (i % 3) * 0.2}"><i><b></b></i><i><b></b></i></div>`).join("");
   const nights = ["Lights Out", "Wear Their Face", "The Lab", "The Last Train", "Helix Tower"];
-  return page("Hollow Hours", user, `<section class="hero4" id="hero"><div class="rain"></div>${watchers}
-<div class="infm">YOUR INFECTION <span id="infp">0%</span><div class="bar"><div id="infb"></div></div><span id="infl" class="small"></span></div>
-<span class="badge">NEW · STORY MODE · HELIX TOWER</span>
+  const stars = Array.from({ length: 70 }, (_, i) => { const h = (i * 2654435761) >>> 0; return `<i style="left:${h % 100}%;top:${(h >>> 8) % 100}%;animation-delay:${(h % 40) / 10}s"></i>`; }).join("");
+  return page("Hollow Hours", user, `<section class="hero4" id="hero"><div class="stars">${stars}</div><div class="ring"></div>
+<span class="badge">6.1 · REBORN · NOW IN VR</span>
 <h1 data-t="HOLLOW HOURS">HOLLOW HOURS</h1>
-<p class="lead">A horror game where the characters are <b>real AIs</b>. You slept for a year. The world got infected. Five nights to reach the top of Helix Tower, and the kind ones are coming with you.</p>
+<p class="reborn">REBORN</p>
+<p class="lead">A horror game where the characters are <b>real AIs</b>. The world ended at minute fourteen. This is what came back. Everything changed. We're not telling you what.</p>
 <div><a class="btn big" href="/download">Download free</a> <a class="btn big ghost" href="/story" style="background:#ffffff14;color:#fff;border-color:#ffffff33">The story</a></div>
 </section>
-<script>(()=>{const h=document.getElementById("hero");const eyes=[...h.querySelectorAll(".watcher i b")];
-addEventListener("pointermove",e=>{for(const b of eyes){const r=b.parentElement.getBoundingClientRect();const a=Math.atan2(e.clientY-r.top-7,e.clientX-r.left-7);b.style.transform="translate("+Math.cos(a)*3+"px,"+Math.sin(a)*3+"px)";}});
-const lines=["","they noticed you.","you're still reading.","why are you still here?","we can see the cursor.","come to the beach."];let t=0;
-setInterval(()=>{if(document.hidden)return;t++;const p=Math.min(99,Math.floor(t*1.5));document.getElementById("infp").textContent=p+"%";document.getElementById("infb").style.width=p+"%";document.getElementById("infl").textContent=lines[Math.min(lines.length-1,Math.floor(p/20))];},1000);})();</script>
 
 <div class="strip">${nights.map((n, i) => `<a href="/story"><span class="n">NIGHT ${i + 1}</span><b>${n}</b></a>`).join("")}</div>
 
-<div class="card new"><h2>New in this update</h2><ul>
-<li><b>Story mode:</b> five nights with goals, a title card before each and a dawn after, and two endings at the top of Helix Tower. You choose.</li>
-<li><b>Helix Tower:</b> a new place behind a sealed door at the back of the Lab. Servers, red security robots, and ASTRA in its pod.</li>
-<li><b>Every map rebuilt:</b> kitchens, couches, supermarket shelves, umbrellas on the beach, a pond in the park, server racks. More places to hide.</li>
-<li><b>Every menu redone</b> in one look, and characters that actually walk (arms and legs) in 3D.</li>
-<li><b>Deep meta (optional):</b> the infected know your computer. They can leave things in your calendar. They can delete one of the family's files…</li></ul></div>
+<div class="card new"><h2>New in this update: REBORN</h2><ul>
+<li><b>REBORN:</b> play for a while and something happens to the world. After that, nothing is the way it was: the family, the rules, the places, the sounds, the menus. There's an ending now too. No spoilers. Go find out.</li>
+<li><b>VR:</b> play in a <b>Meta Quest</b> (its own .apk) or a PC headset through SteamVR or Quest Link. Settings → Web &amp; meta → VR. No headset? Press <b>F8</b> for the VR emulator.</li>
+<li><b>Every map redrawn:</b> all thirteen places have new layouts.</li>
+<li><b>Fixes:</b> Brave, Normal and Phobias always start a fresh night (no more Infection carrying over).</li></ul></div>
 
 <div class="card"><h2>Places</h2><div class="mapsrow">${MAPS.map((m) => `<a href="/places#${m.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}">${minimap(m.name, m.rows)}<span>${esc(m.name)}</span></a>`).join("")}</div></div>
 
@@ -556,6 +560,7 @@ function downloadPage(user) {
 <div class="feat"><b>🪟 Windows</b><span class="dim small">Unzip and run <code>hollow-hours.exe</code>. If SmartScreen asks: More info → Run anyway.</span></div>
 <div class="feat"><b>🐧 Linux / SteamOS</b><span class="dim small">Unpack and run <code>./hollow-hours</code>, or install the Flatpak. On a Steam Deck: add it to Steam as a non-Steam game.</span></div>
 <div class="feat"><b>🤖 Android</b><span class="dim small">Open the .apk and allow installing from your browser. Touch controls are built in.</span></div>
+<div class="feat"><b>🥽 Meta Quest</b><span class="dim small">Sideload <code>Hollow-Hours-Quest.apk</code> with SideQuest or <code>adb install</code> (developer mode on). It starts in VR. PC headsets: run the PC version and turn on Settings → Web &amp; meta → VR.</span></div>
 <div class="feat"><b>📱 iPhone / iPad</b><span class="dim small">The .ipa is unsigned: install it with Sideloadly or AltStore (they sign it with your Apple ID).</span></div>
 <div class="feat"><b>🧠 Real Claude</b><span class="dim small">With the Claude app (Claude Code) installed, the kind family talks through real Claude. Without it they still talk (local models or scripted lines).</span></div>
 </div>
@@ -592,7 +597,7 @@ async function modsPage(env, user, msg = "") {
   return page("Mods", user, `<div class="card"><h2 style="margin-top:0">Mods (.hh)</h2>${msg}
 ${results.map((m) => `<p><a href="/mods/${m.id}"><b>${esc(m.name)}</b></a> ${esc(m.version)} <span class="dim small">by ${esc(m.author)} · id <code>${m.id}</code></span><br><span class="small">${esc(m.description)}</span></p>`).join("") || '<p class="dim">No mods yet.</p>'}</div>
 <div class="card"><h2 style="margin-top:0">Make a mod</h2><p>A <code>.hh</code> file is a zip with two files. Mods on the website are <b>data only</b>: they can't run code on anyone's computer.</p>
-<p><b>New in 4.0: Python mods.</b> A mod in your <b>own</b> mods folder (<code>mods/local</code>) can also have a <code>script.py</code> with
+<p><b>Python mods (since 4.0).</b> A mod in your <b>own</b> mods folder (<code>mods/local</code>) can also have a <code>script.py</code> with
 <code>on_start</code>, <code>on_tick</code>, <code>on_night</code> and <code>on_over</code>, returning actions like <code>say("Ember", "...")</code>, <code>log("...")</code>,
 <code>item("food")</code> or <code>give(water=0.2)</code>. Scripts run locked down (no files, no network, no other programs, a time limit) and never from servers.
 See the <a href="${REPO}/tree/main/mods/KindRadio">Kind Radio example</a>.</p>

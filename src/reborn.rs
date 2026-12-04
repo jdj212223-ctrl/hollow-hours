@@ -517,24 +517,15 @@ pub fn remake(maps: Vec<MapData>) -> Vec<MapData> {
         d.wall = ui::mix(d.wall, Color::new(0.5, 0.48, 0.64, 1.0), 0.6);
         d.dark *= 0.75;
         d.liminal = (d.liminal + 0.15).min(1.0);
-        let outside = d.rows[0].iter().filter(|&&c| c == b'#').count() <= MW / 2;
-        if outside {
-            let free = |c: u8| matches!(c, b'.' | b',' | b'r' | b'x');
-            for y in 0..MH { for x in 0..MW {
-                let edge = x == 0 || y == 0 || x == MW - 1 || y == MH - 1;
-                let c = d.rows[y][x];
-                // The sea at the top of the beach fell into the hole: the first rows of water are space now.
-                if (edge && free(c)) || (c == b'~' && y < 2) { d.rows[y][x] = b'%'; }
-            } }
-            let snapshot = d.rows.clone();
-            for y in 2..MH - 2 { for x in 2..MW - 2 {
-                let h = (x as u32).wrapping_mul(73856093) ^ (y as u32).wrapping_mul(19349663) ^ (m as u32).wrapping_mul(83492791);
-                if h % 29 != 0 { continue; }
-                let around = (y - 1..=y + 1).all(|yy| (x - 1..=x + 1).all(|xx| free(snapshot[yy][xx])));
-                let p = vec2(x as f32 + 0.5, y as f32 + 0.5);
-                let near = starts.iter().chain(arrivals.iter()).any(|(mm, q)| *mm == m && q.distance(p) < 2.0);
-                if around && !near { d.rows[y][x] = b'^'; }
-            } }
+        // 6.1: a whole new layout (only for the built-in places, not a mod's own maps).
+        if m < crate::reborn_maps::ROWS.len() && world::BUILTIN.get(m).is_some_and(|b| b.name == d.name) {
+            d.rows = crate::reborn_maps::ROWS[m].iter().map(|r| r.as_bytes().to_vec()).collect();
+            d.drained = false;
+        }
+        // Wherever someone starts or a door drops you stays open floor, whatever the layout.
+        for (_, p) in starts.iter().chain(arrivals.iter()).filter(|(mm, _)| *mm == m) {
+            let (x, y) = (p.x as usize, p.y as usize);
+            if y < MH && x < MW && blocks(d.rows[y][x] as char) { d.rows[y][x] = b'.'; }
         }
         d
     }).collect()
@@ -728,6 +719,8 @@ pub fn draw_shards2d(m: usize) {
 pub const VIOLET: Color = Color::new(0.74, 0.46, 1.0, 1.0);
 pub const STAR: Color = Color::new(0.55, 0.95, 1.0, 1.0);
 pub const GOLD: Color = Color::new(1.0, 0.84, 0.45, 1.0);
+/// The family's eyes on the other side: soft amber starlight.
+pub const EYES: Color = Color::new(1.0, 0.72, 0.3, 1.0);
 
 thread_local! {
     /// The ending (all twelve shards): seconds since it started.
@@ -754,7 +747,9 @@ pub fn look(c: &Character, body: Color, eye: Color, k: usize, t: f32) -> (Color,
     if c.disguise_t > 0.0 { return (Color::new(0.1, 0.06, 0.18, 1.0), VIOLET); }
     let tw = 0.5 + 0.5 * (t * 1.3 + k as f32 * 1.7).sin();
     let b = Color::new(c.color.r * 0.6 + 0.16 + 0.05 * tw, c.color.g * 0.55 + 0.12 + 0.04 * tw, c.color.b * 0.5 + 0.42 + 0.06 * tw, 1.0);
-    let e = if c.crazy > 0.0 { VIOLET } else if eye == BLACK { STAR } else { eye };
+    // Warm gold, never white: glowing white eyes read as a certain blocky legend.
+    let whitish = eye.r > 0.8 && eye.g > 0.8 && eye.b > 0.8;
+    let e = if c.crazy > 0.0 { VIOLET } else if eye == BLACK || whitish { EYES } else { eye };
     (b, e)
 }
 
@@ -1108,7 +1103,7 @@ mod tests {
         world::set_maps(vec![]);
     }
 
-    /// 6.1: reborn changes the names, and Drift reads the void: full at the beach's edge, nothing in the middle of the house.
+    /// 6.1: reborn changes the names, and Drift reads the void: full at the beach's edge, nothing where you wake up in the house.
     #[test]
     fn reborn_renames_modes_and_drift_reads_the_void() {
         force(false);
@@ -1122,7 +1117,7 @@ mod tests {
             .find(|&(x, y)| tile(1, x, y) == '%' && !blocks(tile(1, x + 1, y))).map(|(x, y)| vec2(x as f32 + 1.5, y as f32 + 0.5) * T);
         let edge = edge.expect("the beach has an open tile next to the void");
         assert!(void_near(1, edge) > 0.9, "right at the edge: {}", void_near(1, edge));
-        assert_eq!(void_near(0, vec2(15.0, 9.0) * T), 0.0);
+        assert_eq!(void_near(0, vec2(3.5, 6.0) * T), 0.0);
         force(false);
         world::set_maps(vec![]);
     }

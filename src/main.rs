@@ -49,7 +49,8 @@ mod memories;
 mod music;
 mod aware;
 mod update;
-mod insane;
+mod nightmare;
+mod senses;
 mod saves;
 mod deepmeta;
 mod spread;
@@ -380,8 +381,8 @@ struct Game {
     away_t: f32,
     /// Claude (through the bridge) asked to sprint while moving.
     ai_sprint: bool,
-    /// INSANE INFECTION (title: 5): 80 more infected, all much faster.
-    insane: bool,
+    /// NIGHTMARE INFECTION (title: 5, 6.2): fear and liminality are real, things that aren't there, jumpscares.
+    nightmare: bool,
     /// Auto-updating (checks GitHub on launch, installs with U on the title).
     updater: update::Updater,
     /// The 3.0 title screen: time on it, the highlighted entry, the mouse's, who's talking (char, line, seconds).
@@ -1076,6 +1077,7 @@ impl Game {
         self.voice.set_talking(None);
         rewrite::stop();
         self.meta.paused = true; // no more files, Terminal windows or window switching this session
+        senses::stop(); // the camera goes off at once
         self.lost_control = false;
         self.screen = Screen::Safe;
     }
@@ -1178,7 +1180,7 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
                     "disguised": g.disguise_t > 0.0, "intel": g.intel, "intel_needed": disguise::INTEL_NEEDED, "credits": g.credits,
                     "kits": g.kits, "antidotes": g.antidotes, "helix_chips": g.chips, "pantry": czech::summary(&g.pantry),
                     "curing": g.synth_t.map(|t| t.ceil() as i32), "near_mac_studio": near_mac(g), "at_lab_terminal": disguise::lab_ready(g),
-                    "insane": g.insane},
+                    "nightmare": g.nightmare},
                 "recent_log": g.log.iter().rev().take(6).rev().cloned().collect::<Vec<_>>(),
                 "time": g.time_text(), "survived_s": g.survived as i32,
                 "characters": chars, "claude_family": family, "supplies_nearest_first": items.into_iter().take(6).map(|x| x.1).collect::<Vec<_>>(), "doors": doors,
@@ -1406,7 +1408,7 @@ fn start_classic(g: &mut Game, courage: Courage) {
     reborn::reset();
     reset_world();
     g.infection = false;
-    g.insane = false;
+    g.nightmare = false;
     g.world = None;
     g.story = None;
     g.after = false;
@@ -1529,7 +1531,8 @@ fn start_infection(g: &mut Game) {
         "The Marketplace (south from the beach, through the Town) has lots of food... and corrupted Helix robots.".into()];
     g.shop_t = 30.0;
     g.screen = Screen::Play;
-    if g.insane { insane::spawn(g); }
+    senses::reset();
+    if g.nightmare { nightmare::start(g); }
     // Deep meta: Kigo's file is still gone (nobody brought it back): Kigo isn't in the house.
     if spread::missing("Kigo") {
         g.chars.retain(|c| c.name != "Kigo");
@@ -1704,7 +1707,7 @@ fn update_infection(g: &mut Game, dt: f32) {
             if g.disguise_t > 0.0 || g.resting || g.away_t > 0.0 { humans.push((g.pos, true, 0.0)); } else { humans.push((g.pos, g.hidden, g.noise)); }
         }
         humans.extend(g.remotes.iter().filter(|r| r.map == me.0 && !r.lc).map(|r| (r.pos, r.hid, r.noise)));
-        let (sight, hearing) = (g.rules.sight * insane::senses(g), g.rules.hearing * insane::senses(g));
+        let (sight, hearing) = (g.rules.sight * nightmare::senses(g), g.rules.hearing * nightmare::senses(g));
         let target = humans.iter().filter(|(p, hid, noise)| sees_at(me.0, me.1, *p, *hid, sight) || (*noise > 0.05 && me.1.distance(*p) < noise * hearing * T))
             .min_by(|a, b| a.0.distance(me.1).partial_cmp(&b.0.distance(me.1)).unwrap()).map(|h| h.0);
         if let Some(t) = target { g.chars[i].chase = t; }
@@ -1736,7 +1739,7 @@ fn update_infection(g: &mut Game, dt: f32) {
         g.lost_control = false;
         for c in g.chars.iter_mut().filter(|c| c.infected) { c.stun = c.stun.max(1.0); c.crazy = 0.0; }
     }
-    let spread = insane::spread(g);
+    let spread = nightmare::spread(g);
     for c in g.chars.iter().filter(|c| c.infected && c.map == g.map && c.stun <= 0.0) {
         if g.lost_control || disguised { break; }
         let d = c.pos.distance(g.pos);
@@ -1753,7 +1756,7 @@ fn update_infection(g: &mut Game, dt: f32) {
         .chain(g.remotes.iter().filter(|r| r.lc).map(|r| (r.map, r.pos))).collect();
     let mut turned = vec![];
     let is_guest = guest(g);
-    let claude_rate = g.rules.claude_infect * insane::spread(g);
+    let claude_rate = g.rules.claude_infect * nightmare::spread(g);
     for (i, c) in g.chars.iter_mut().enumerate() {
         if !c.claude || c.infected || is_guest || c.disguise_t > 0.0 { continue; }
         let near = spreaders.iter().filter(|(m, p)| *m == c.map && p.distance(c.pos) < 0.9 * T).count();
@@ -2094,7 +2097,7 @@ async fn main() {
         breach_t: 0.0,
         away_t: 0.0,
         ai_sprint: false,
-        insane: false,
+        nightmare: false,
         updater: update::Updater::default(),
         title_t: 0.0,
         title_sel: 0,
@@ -2256,9 +2259,9 @@ async fn main() {
         println!("{}", if ok { "WORLDTEST OK" } else { "WORLDTEST FAIL" });
         saves::delete("test-world-zz");
         std::process::exit(if ok { 0 } else { 1 });
-    } else if demo.as_deref() == Some("insane") {
-        // HOLLOW_DEMO=insane: INSANE INFECTION at once.
-        g.insane = true;
+    } else if demo.as_deref() == Some("nightmare") || demo.as_deref() == Some("insane") {
+        // HOLLOW_DEMO=nightmare: NIGHTMARE INFECTION at once.
+        g.nightmare = true;
         start_infection(&mut g);
     } else if let Some(n) = demo.as_deref().and_then(|d| d.strip_prefix("night")).and_then(|n| n.parse::<usize>().ok()) {
         // HOLLOW_DEMO=night1..night5: Story mode at that night (its title card first).
@@ -2360,6 +2363,8 @@ async fn main() {
             _ => pad::Mode::Menu,
         };
         pad::update(pad_mode, g.net.is_some());
+        // 6.2: the camera and location metas (they switch themselves off outside a game).
+        senses::update(&mut g, get_frame_time());
         // iPhone Duo: folding it is noticed (see duo.rs).
         duo::watch(&mut g, get_frame_time());
         // Logged in or out: phones ask your computer's Claude with this login; computers (re)start lending.
@@ -2481,10 +2486,10 @@ async fn main() {
                 if act == Some('3') { start_classic(&mut g, Courage::Phobias); g.screen = Screen::PickPhobias; }
                 if act == Some('4') { let local = local_mods(); apply_contents(&mut g, &local); begin_intro(&mut g, None); }
                 if act == Some('5') {
-                    // INSANE INFECTION: straight in, no story.
+                    // NIGHTMARE INFECTION: straight in, no story.
                     let local = local_mods();
                     apply_contents(&mut g, &local);
-                    g.insane = true;
+                    g.nightmare = true;
                     g.world = None;
                     start_infection(&mut g);
                     g.screen = Screen::Play;
@@ -2691,7 +2696,7 @@ async fn main() {
             Screen::Consent => {
                 ui::backdrop();
                 ui::header("Outside the window", "Hollow Hours wants to reach outside its window. You choose: you can change it later on the title (M).");
-                ui::panel(ui::LEFT, 180.0, VW - 2.0 * ui::LEFT, 300.0);
+                ui::panel(ui::LEFT, 180.0, VW - 2.0 * ui::LEFT, 380.0);
                 for (i, l) in [
                     "This update can scare you OUTSIDE the game:",
                     "  - create files in a \"Hollow Hours\" folder on your Desktop. They STAY, even after you quit.",
@@ -2699,12 +2704,19 @@ async fn main() {
                     "  - switch your window to a text editor or your file browser to show you its files",
                     "  - open your web browser on pages from Helix Dynamics (a company made up for this game)",
                     "",
+                    "NEW, each with its own yes (off unless you turn it on):",
+                    if g.meta.camera { "  C  CAMERA: ON. For a few seconds at a time, your webcam shows up in the game." } else { "  C  CAMERA: off. (On: for a few seconds at a time, your webcam shows up in the game.)" },
+                    if g.meta.location { "  G  LOCATION: ON. They know your city (from your time zone setting)." } else { "  G  LOCATION: off. (On: they know your city, from your time zone setting.)" },
+                    "  Camera frames stay in memory: never saved, uploaded or sent to any AI. Your city is never sent anywhere.",
+                    "",
                     "It only ever creates its OWN new files. It never changes, moves or deletes yours.",
                     "P (panic) stops all of this at once.",
                 ].iter().enumerate() {
-                    draw_text(l, ui::LEFT + 24.0, 214.0 + i as f32 * 30.0, 20.0, if i == 0 { ui::ink() } else { ui::soft() });
+                    draw_text(l, ui::LEFT + 24.0, 210.0 + i as f32 * 26.0, 18.0, if i == 0 { ui::ink() } else { ui::soft() });
                 }
-                ui::hints(&[("Y", "allow"), ("N", "keep everything inside the game")]);
+                ui::hints(&[("Y", "allow"), ("N", "keep everything inside the game"), ("C", "camera"), ("G", "location")]);
+                if pressed(KeyCode::C) { g.meta.camera = !g.meta.camera; g.meta.save(); if !g.meta.camera { senses::stop(); } }
+                if pressed(KeyCode::G) { g.meta.location = !g.meta.location; g.meta.save(); }
                 if pressed(KeyCode::Y) { g.meta.allowed = Some(true); g.meta.save(); g.screen = Screen::Title; }
                 if pressed(KeyCode::N) { g.meta.allowed = Some(false); g.meta.save(); g.screen = Screen::Title; }
             }
@@ -2803,7 +2815,10 @@ async fn main() {
                 // What the screen was at the start of this frame: Esc that just closed the chat doesn't also pause.
                 let was_playing = g.screen == Screen::Play && g.note.is_none() && !tube::inside();
                 update(&mut g, dt);
-                if g.screen == Screen::Play && pressed(KeyCode::Tab) { g.view3d = !g.view3d; }
+                // 6.2: in VR it's always 3D (a headset is made for it); the 2D map is for screens.
+                let in_vr = xr::active() || xr::sim_on();
+                if g.screen == Screen::Play && pressed(KeyCode::Tab) && !in_vr { g.view3d = !g.view3d; }
+                if in_vr && !g.view3d { g.view3d = true; }
                 // Looking around with the mouse: click to capture it, Esc lets go.
                 if g.view3d && g.screen == Screen::Play && !g.grabbed && !pad::touch_mode() && is_mouse_button_pressed(MouseButton::Left) {
                     g.grabbed = true;
@@ -3146,6 +3161,7 @@ fn update(g: &mut Game, dt: f32) {
             let (ls, _) = pad::sticks();
             d += vec2(ls.x, -ls.y);
         }
+        hunt::intent(d, pad::stick_in_use());
         // Claude's move (MCP), only when you aren't pressing anything: your keys always win.
         if d == Vec2::ZERO {
             if let Some(a) = &mut g.ai {
@@ -3277,9 +3293,9 @@ fn update(g: &mut Game, dt: f32) {
     let crowds_on = g.on(4);
     let is_guest = guest(g);
     let infection_on = g.infection;
-    let infected_speed = g.rules.infected_speed * insane::speed(g);
-    // INSANE: they get their breath back twice as fast and sprint three times as often.
-    let (breath, burst) = if g.insane { (2.0, 3.0) } else { (1.0, 1.0) };
+    let infected_speed = g.rules.infected_speed * nightmare::speed(g);
+    // NIGHTMARE: they get their breath back a bit faster and sprint a bit more often.
+    let (breath, burst) = if g.nightmare { (1.3, 1.5) } else { (1.0, 1.0) };
     let mut sprinters: Vec<&'static str> = vec![];
     for c in &mut g.chars {
         if c.bubble_t > 0.0 { c.bubble_t -= dt; }
@@ -3382,7 +3398,14 @@ fn update(g: &mut Game, dt: f32) {
     update_rest(g, dt);
     if g.infection { combat::update(g, dt); disguise::update(g, dt); }
     if g.infection { drone::update(g, dt); }
-    if g.scare_t > g.prev_scare + 0.2 { g.sfx.sting(); }
+    if g.scare_t > g.prev_scare + 0.2 {
+        // 6.2: a real scream, and every motor you've got (Brave keeps the old screech).
+        if g.courage == Courage::Brave && !g.infection { g.sfx.sting(); } else {
+            g.sfx.scream();
+            pad::rumble(1.0, 1.0, 0.6);
+            xr::buzz(1.0, 0.5);
+        }
+    }
     if g.scare_t > 0.0 { g.scare_t -= dt; }
     g.prev_scare = g.scare_t;
     if g.map != g.prev_map { g.sfx.door(); g.prev_map = g.map; }
@@ -3438,12 +3461,13 @@ fn update(g: &mut Game, dt: f32) {
         }
     }
 
+    nightmare::update(g, dt);
     // Meters.
     let dark = if g.on(0) { map_dark(g.map) } else { 0.1 };
     let crazy_near = g.chars.iter().filter(|c| c.crazy > 0.0 && c.map == g.map).map(|c| 1.0 - (c.pos.distance(g.pos) / (10.0 * T)).min(1.0)).fold(0.0f32, f32::max);
     let water_near = g.on(1) && map_has_water(g.map);
     let fear_target = (dark * 0.45 + crazy_near * 0.7 + if water_near { 0.1 } else { 0.0 }).min(1.0) * if g.courage == Courage::Brave { 0.4 } else { 1.0 };
-    g.fear += (fear_target - g.fear) * dt * 0.4;
+    if !g.nightmare { g.fear += (fear_target - g.fear) * dt * 0.4; }
     let closest = g.chars.iter().filter(|c| c.map == g.map).map(|c| c.pos.distance(g.pos)).fold(f32::MAX, f32::min);
     let disc_target: f32 = if crowds_on && closest < 1.4 * T { 0.7 } else { 0.0 } + if g.on(2) && near_doll(g) { 0.35 } else { 0.0 };
     if reborn::on() && !g.infection {
@@ -3459,7 +3483,7 @@ fn update(g: &mut Game, dt: f32) {
     } else {
     g.discomfort += (disc_target.min(1.0) - g.discomfort) * dt * 0.5;
     let lim_target = if g.on(5) { map_liminal(g.map) } else { map_liminal(g.map) * 0.3 };
-    g.liminality += (lim_target - g.liminality) * dt * 0.3;
+    if !g.nightmare { g.liminality += (lim_target - g.liminality) * dt * 0.3; }
     }
     // Heartbeat on the vest when you're very scared.
     g.beat_t -= dt;

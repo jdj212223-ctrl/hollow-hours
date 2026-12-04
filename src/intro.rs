@@ -6,7 +6,7 @@ use super::*;
 // ---------------- 2.0: the story ----------------
 
 pub(crate) fn begin_intro(g: &mut Game, join: Option<String>) {
-    g.insane = false;
+    g.nightmare = false;
     g.world = None;
     g.intro_t = 0.0;
     g.intro_cue = 0;

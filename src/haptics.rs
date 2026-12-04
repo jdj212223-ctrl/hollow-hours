@@ -50,10 +50,11 @@ impl Vest {
 
     pub fn play(&self, e: Effect) {
         // VR controllers rumble with the same moments (xr.rs).
+        // 6.2: and so do gamepads.
         match e {
-            Effect::Chill => crate::xr::buzz(0.35, 0.25),
-            Effect::Heartbeat => crate::xr::buzz(0.5, 0.08),
-            Effect::Tense => crate::xr::buzz(0.9, 0.35),
+            Effect::Chill => { crate::xr::buzz(0.35, 0.25); crate::pad::rumble(0.5, 0.4, 0.3); }
+            Effect::Heartbeat => { crate::xr::buzz(0.5, 0.08); crate::pad::rumble(0.45, 0.0, 0.09); }
+            Effect::Tense => { crate::xr::buzz(0.9, 0.35); crate::pad::rumble(0.8, 0.5, 0.4); }
             Effect::StopAll => {}
         }
         let stop = matches!(e, Effect::StopAll);

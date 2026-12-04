@@ -15,8 +15,8 @@ fn slug(name: &str) -> String {
 
 fn now() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
 
-/// A world on disk: (file slug, name, minutes played, last played, insane, food%, infection%).
-pub struct Entry { pub slug: String, pub name: String, pub minutes: u32, pub last: u64, pub insane: bool, pub alive: bool }
+/// A world on disk: (file slug, name, minutes played, last played, nightmare, food%, infection%).
+pub struct Entry { pub slug: String, pub name: String, pub minutes: u32, pub last: u64, pub nightmare: bool, pub alive: bool }
 
 pub fn list() -> Vec<Entry> {
     let mut v: Vec<Entry> = std::fs::read_dir(dir()).into_iter().flatten().flatten().filter_map(|e| {
@@ -28,7 +28,7 @@ pub fn list() -> Vec<Entry> {
             name: w["name"].as_str().unwrap_or("World").to_string(),
             minutes: (w["survived"].as_f64().unwrap_or(0.0) / 60.0) as u32,
             last: w["last"].as_u64().unwrap_or(0),
-            insane: w["insane"].as_bool().unwrap_or(false),
+            nightmare: w["insane"].as_bool().unwrap_or(false),
             alive: !w["over"].as_bool().unwrap_or(false),
         })
     }).collect();
@@ -62,7 +62,7 @@ pub fn save(g: &Game) {
         }
     }));
     let w = json!({
-        "name": name, "last": now(), "insane": g.insane, "over": g.screen == Screen::Over,
+        "name": name, "last": now(), "insane": g.nightmare /* the old key, so 6.1 worlds still load */, "over": g.screen == Screen::Over,
         "map": g.map, "x": g.pos.x / T, "y": g.pos.y / T, "yaw": g.yaw,
         "food": g.food, "water": g.water, "inf": g.inf, "survived": g.survived, "clock": g.clock, "learn": g.learn_level,
         "credits": g.credits, "kits": g.kits, "antidotes": g.antidotes, "chips": g.chips, "intel": g.intel,
@@ -79,7 +79,7 @@ pub fn save(g: &Game) {
 pub fn create(g: &mut Game, name: &str) {
     let local = local_mods();
     apply_contents(g, &local);
-    g.insane = false;
+    g.nightmare = false;
     start_infection(g);
     g.world = Some(name.to_string());
     g.log.push(format!("New world: {name}. It saves by itself (and when you leave)."));
@@ -98,7 +98,7 @@ pub fn load(g: &mut Game, slug_: &str) -> bool {
     }
     let local = local_mods();
     apply_contents(g, &local);
-    g.insane = w["insane"].as_bool().unwrap_or(false);
+    g.nightmare = w["insane"].as_bool().unwrap_or(false);
     start_infection(g); // a fresh world first (characters, supplies), then everything saved on top
     story::set_tower(w["tower"].as_bool().unwrap_or(false));
     g.after = w["after"].as_bool().unwrap_or(false);
@@ -189,7 +189,7 @@ pub fn screen(g: &mut Game) {
         .chain(worlds.iter().map(|w| {
             let ago = now().saturating_sub(w.last);
             let when = if ago < 3600 { format!("{} min ago", ago / 60) } else if ago < 86400 { format!("{} h ago", ago / 3600) } else { format!("{} days ago", ago / 86400) };
-            (w.name.clone(), format!("{} min survived · {}{}{}", w.minutes, when, if w.insane { " · INSANE" } else { "" }, if w.alive { "" } else { " · game over" }))
+            (w.name.clone(), format!("{} min survived · {}{}{}", w.minutes, when, if w.nightmare { " · NIGHTMARE" } else { "" }, if w.alive { "" } else { " · game over" }))
         })).collect();
     let first = g.worlds_sel.saturating_sub(9);
     for (i, (name, what)) in rows.iter().enumerate().skip(first).take(10) {

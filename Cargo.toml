@@ -37,6 +37,22 @@ keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 
+# 6.2: the camera meta (only with its own yes, in "Outside the window"): a few frames from your webcam, kept in memory.
+[target.'cfg(target_os = "macos")'.dependencies.nokhwa]
+version = "0.10"
+default-features = false
+features = ["input-avfoundation"]
+
+[target.'cfg(windows)'.dependencies.nokhwa]
+version = "0.10"
+default-features = false
+features = ["input-msmf"]
+
+[target.'cfg(target_os = "linux")'.dependencies.nokhwa]
+version = "0.10"
+default-features = false
+features = ["input-v4l"]
+
 [profile.release]
 opt-level = 3
 

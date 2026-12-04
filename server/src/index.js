@@ -534,7 +534,7 @@ async function home(env, user) {
 
 <div class="grid">
 <div class="feat"><span class="em">🧠</span><b>Real AIs</b><span class="dim">The kind AIs talk through real Claude (or local models): ask them anything, they answer as themselves.</span></div>
-<div class="feat"><span class="em">🦠</span><b>Infection</b><span class="dim">You're the last human. Hide, eat, drink, disguise, make the cure, fight back. INSANE mode: 80 more, all fast.</span></div>
+<div class="feat"><span class="em">🦠</span><b>Infection</b><span class="dim">You're the last human. Hide, eat, drink, disguise, make the cure, fight back. NIGHTMARE mode: your fear is real, and so are the things you see that aren't there.</span></div>
 <div class="feat"><span class="em">👁️</span><b>They become self-aware</b><span class="dim">The more you play, the more they know: your music, the time where you are, how long you left them in the dark.</span></div>
 <div class="feat"><span class="em">🌐</span><b>Up to 40 players</b><span class="dim">Servers with an address, a server list, voice chat and a radio.</span></div>
 <div class="feat"><span class="em">🍲</span><b>Czech cooking</b><span class="dim">Svíčková, guláš s knedlíky, palačinky… on the house's stove. Loudly.</span></div>

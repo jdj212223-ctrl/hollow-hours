@@ -50,6 +50,9 @@ struct State {
     name: Option<String>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     prev: HashSet<Button>,
+    /// 6.2: rumbles playing on the controller (an effect stops when it's dropped), with when each ends.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    rumbles: Vec<(gilrs::ff::Effect, f64)>,
     // ---- VR controllers (xr.rs): the buttons held and the two sticks, and last frame's buttons ----
     vr: Option<(HashSet<Vb>, Vec2, Vec2)>,
     vr_prev: HashSet<Vb>,
@@ -163,6 +166,8 @@ fn read_controller(p: &mut State, mode: Mode) {
         p.tried = true;
         p.gilrs = Gilrs::new().ok();
     }
+    let now = get_time();
+    p.rumbles.retain(|(_, until)| *until > now);
     let Some(gilrs) = p.gilrs.as_mut() else { return };
     while gilrs.next_event().is_some() {}
     // The first connected controller.
@@ -387,6 +392,35 @@ pub fn pressed(k: KeyCode) -> bool { PAD.with(|p| p.borrow().pressed_keys.contai
 /// A controller or touch button standing for this key is held.
 pub fn down(k: KeyCode) -> bool { PAD.with(|p| p.borrow().held_keys.contains(&k)) }
 /// The sticks: (left = walk, right = look). Up is +y. The touch joystick is the left stick.
+/// 6.2: rumble the controller. `strong` is the big low motor, `weak` the small fast one (0..1), for `secs`.
+/// Nothing happens without a controller that can rumble (or on phones).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn rumble(strong: f32, weak: f32, secs: f32) {
+    use gilrs::ff::{BaseEffect, BaseEffectType, EffectBuilder, Replay, Ticks};
+    PAD.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(gilrs) = p.gilrs.as_mut() else { return };
+        let ids: Vec<gilrs::GamepadId> = gilrs.gamepads().filter(|(_, g)| g.is_connected() && g.is_ff_supported()).map(|(id, _)| id).collect();
+        if ids.is_empty() { return; }
+        let ms = (secs.clamp(0.02, 3.0) * 1000.0) as u32;
+        let replay = Replay { play_for: Ticks::from_ms(ms), with_delay: Ticks::from_ms(0), after: Ticks::from_ms(0) };
+        let m = |v: f32| (v.clamp(0.0, 1.0) * u16::MAX as f32) as u16;
+        let effect = EffectBuilder::new()
+            .add_effect(BaseEffect { kind: BaseEffectType::Strong { magnitude: m(strong) }, scheduling: replay, ..Default::default() })
+            .add_effect(BaseEffect { kind: BaseEffectType::Weak { magnitude: m(weak) }, scheduling: replay, ..Default::default() })
+            .gamepads(&ids)
+            .finish(gilrs);
+        if let Ok(e) = effect {
+            if e.play().is_ok() { p.rumbles.push((e, get_time() + secs as f64 + 0.1)); }
+        }
+    });
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn rumble(_strong: f32, _weak: f32, _secs: f32) {}
+
+/// 6.2: is a controller being used right now (a stick pushed)?
+pub fn stick_in_use() -> bool { PAD.with(|p| p.borrow().left.length() > 0.2) }
+
 pub fn sticks() -> (Vec2, Vec2) { PAD.with(|p| { let p = p.borrow(); (p.left, p.right) }) }
 /// How far a finger dragged to look around this frame (canvas pixels).
 pub fn look_drag() -> Vec2 { PAD.with(|p| p.borrow().look) }

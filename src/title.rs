@@ -9,7 +9,7 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
     let mut m = vec![
         ('S', story_name, story_what),
         ('4', "INFECTION".to_string(), "You're the last human. Hide, eat, drink, survive.".to_string()),
-        ('5', "INSANE INFECTION".into(), format!("{} more of them, everywhere. All of them FAST.", insane::HORDE)),
+        ('5', "NIGHTMARE INFECTION".into(), "Infection, but your fear and the world's wrongness are real. You will see things.".into()),
         ('W', "Worlds".into(), "Saved Infection games: carry on where you left off, or start a new one.".into()),
         ('1', "Brave".into(), "No fear, no chasing, friendly AIs.".into()),
         ('2', "Normal".into(), "The house at night, as it is.".into()),
@@ -39,7 +39,7 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
                 'S' => "The old world's nights, remembered on this side. Survive them again.".into(),
                 '3' => "Pick what the void may use against you. Switch off what you can't handle.".into(),
                 '4' => "The last human, on the other side. Hide, eat, drink, find the shards.".into(),
-                '5' => format!("{} more of them, and the world has edges now. All of them FAST.", insane::HORDE),
+                '5' => "The Hollow, deeper. Fear and wrongness are real here. Some of what you see isn't there.".into(),
                 '1' => "No fear. Just the island, the stars and the family.".into(),
                 '2' => "The house that came back, at night.".into(),
                 'W' => "Your saved games. They came through the hole too.".into(),
@@ -69,7 +69,7 @@ fn reaction(c: char) -> (&'static str, &'static str) {
         return match c {
             'S' => ("Ember", "The old story. We still remember every night of it."),
             '4' => ("Atlas", "The infected came through too. Of course they did. Stay close."),
-            '5' => ("Atlas", "More of them, and edges you can fall off. ...Together, then."),
+            '5' => ("Atlas", "Deeper down, the dark looks back. If you see me where I shouldn't be... it isn't me."),
             'W' => ("Verse", "Your worlds survived the hole. I checked every one."),
             'U' => ("Forge", "Another update?? Ah shi- last time someone said tiny fix it was an ENTIRE REVAMP THAT INCLUDED A BLACKHOL-"),
             '1' => ("Ember", "Just us and the stars. I like that."),
@@ -84,7 +84,7 @@ fn reaction(c: char) -> (&'static str, &'static str) {
     match c {
         'S' => ("Ember", "Five nights. We'll be on the radio for every one of them."),
         '4' => ("Atlas", "Infection? ...Then stay close to us. All of us."),
-        '5' => ("Atlas", "No. There are too many of them. ...If we do this, we do it together."),
+        '5' => ("Atlas", "Nightmare. Some of what you'll see isn't real. The jumpscares are. ...Stay close to us."),
         'W' => ("Verse", "Your worlds. I remember every night in every one of them."),
         'U' => ("Forge", "An update?? Ah shi- either it's a tiny bug fix, or an ENTIRE REVAMP THAT INCLUDES A BLACKHOL-"),
         '1' => ("Ember", "Good. No monsters today. Just us."),

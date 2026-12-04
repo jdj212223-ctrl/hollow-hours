@@ -18,7 +18,16 @@ thread_local! {
     /// Watchers: how close each one was when you last looked at it (to screech when it got closer).
     static SEEN_AT: RefCell<Vec<(usize, f32)>> = const { RefCell::new(vec![]) };
     static SCREECH_CD: Cell<f32> = const { Cell::new(0.0) };
+    /// 6.2: where you're TRYING to go this frame (your keys or your stick, before walls stop you), and whether it
+    /// came from a controller stick.
+    static INTENT: Cell<(Vec2, bool)> = const { Cell::new((Vec2::ZERO, false)) };
+    /// 6.2: which way you dodge when one gets close (-1 = to its left, +1 = to its right): they learn it.
+    static DODGE: Cell<f32> = const { Cell::new(0.0) };
+    static READ_SAID: Cell<f32> = const { Cell::new(0.0) };
 }
+
+/// 6.2: the player's input this frame (world direction), and whether a controller stick gave it.
+pub fn intent(dir: Vec2, stick: bool) { INTENT.with(|i| i.set((dir.normalize_or_zero(), stick))); }
 
 const OUT_LEN: f32 = 20.0;
 
@@ -86,6 +95,33 @@ pub fn before(g: &mut Game, dt: f32) -> Vec<(usize, Vec2)> {
         // Only if that spot is open and it's not already on top of you.
         if g.chars[i].pos.distance(me) > 2.5 * T && !solid(g.map, spot.x, spot.y) { g.chars[i].chase = spot; }
     }
+    // 6.2: the closest one reads you. With a controller it reads the stick itself (where you're about to go, before
+    // you get there); either way it learns which way you dodge and cuts that way. You will get juked.
+    let (want, stick) = INTENT.with(|i| i.get());
+    if let Some(&i) = chasers.first() {
+        let c = &g.chars[i];
+        let to_me = me - c.pos;
+        let d = to_me.length() / T;
+        if want != Vec2::ZERO && d < 7.0 {
+            // Learn: a sideways move while it's close is a dodge.
+            let across = to_me.normalize_or_zero().perp_dot(want);
+            if d < 4.0 && across.abs() > 0.5 {
+                DODGE.with(|b| b.set((b.get() * 0.97 + across.signum() * 0.03 * if stick { 2.0 } else { 1.0 }).clamp(-1.0, 1.0)));
+            }
+            let skill = if g.nightmare { 1.0 } else { 0.6 } * if stick { 1.0 } else { 0.55 };
+            let lead = want * (1.0 + d * 0.25) * T * skill;
+            let bias = to_me.normalize_or_zero().perp() * DODGE.with(|b| b.get()) * 1.4 * T * skill;
+            let spot = me + lead + bias;
+            if !solid(g.map, spot.x, spot.y) && d > 1.2 { g.chars[i].chase = spot; }
+            let said = READ_SAID.with(|r| r.get());
+            READ_SAID.with(|r| r.set((said - dt).max(0.0)));
+            if stick && d < 3.0 && said <= 0.0 && DODGE.with(|b| b.get()).abs() > 0.35 {
+                READ_SAID.with(|r| r.set(90.0));
+                g.log.push(format!("{} moved before you did. It's reading your controller.", g.chars[i].name));
+                crate::pad::rumble(0.3, 0.9, 0.25);
+            }
+        }
+    }
     // Watchers: they always stalk you on your map; while you look, they don't move at all.
     let mut frozen = vec![];
     SCREECH_CD.with(|c| c.set((c.get() - dt).max(0.0)));
@@ -141,6 +177,7 @@ pub fn reset() {
     // HOLLOW_BLACKOUT_NOW=1 (for testing): the first blackout after 5 seconds.
     NEXT_OUT.with(|n| n.set(if std::env::var("HOLLOW_BLACKOUT_NOW").is_ok() { 5.0 } else { rand::gen_range(150.0, 260.0) }));
     LAST_POS.with(|l| l.set(None));
+    DODGE.with(|b| b.set(0.0));
     SEEN_AT.with(|s| s.borrow_mut().clear());
 }
 

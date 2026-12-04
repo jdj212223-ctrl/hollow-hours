@@ -423,6 +423,20 @@ pub fn render(g: &Game, view: &RenderTarget) {
             draw_cylinder(c - vec3(0.0, 0.03, 0.0), 0.35, 0.35, 0.003, None, Color::new(1.0, 0.5, 0.8, 0.12 + 0.06 * (t * 2.0).sin()));
         }
     }
+    // 6.2 Nightmare: figures at the edge of your light that aren't there.
+    for (p, a) in super::nightmare::phantoms(m) {
+        let b = vec3(p.x / T, 0.0, p.y / T);
+        let dark = Color::new(0.02, 0.03, 0.03, a);
+        draw_cube(b + vec3(0.0, 0.75, 0.0), vec3(0.34, 1.0, 0.24), None, dark);
+        draw_cube(b + vec3(0.0, 0.2, 0.0), vec3(0.26, 0.4, 0.2), None, dark);
+        draw_sphere(b + vec3(0.0, 1.45, 0.0), 0.22, None, dark);
+        let to = (vec2(cam.position.x, cam.position.z) - vec2(b.x, b.z)).normalize_or_zero();
+        let side = vec3(-to.y, 0.0, to.x);
+        let eye = g.rules.eye;
+        for s in [-1.0, 1.0] {
+            draw_sphere(b + vec3(0.0, 1.48, 0.0) + vec3(to.x, 0.0, to.y) * 0.2 + side * 0.08 * s, 0.035, None, Color::new(eye.r, eye.g, eye.b, a));
+        }
+    }
     // The characters.
     for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == m) {
         let base = vec3(c.pos.x / T, 0.0, c.pos.y / T) + vec3(super::reborn::glitch(c, k, t), 0.0, 0.0);

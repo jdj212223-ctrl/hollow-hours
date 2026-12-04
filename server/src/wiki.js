@@ -53,7 +53,7 @@ const PLACES = {
 export function placesPage(page, user) {
   const cards = MAPS.map((m) => `<article class="place"><a id="${esc(m.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"))}"></a>${minimap(m.name, m.rows)}
 <div><h3>${esc(m.name)}${m.name === "Helix Tower" ? ' <span class="tag">new</span>' : ""}</h3><p class="dim">${esc(PLACES[m.name] || "")}</p></div></article>`).join("");
-  return page("Places", user, `${banner("PLACES", "Twelve places, rebuilt for 4.0 with furniture you can hide behind. These maps are drawn straight from the game's files.")}
+  return page("Places", user, `${banner("PLACES", "Thirteen places, with furniture you can hide behind. These maps are drawn straight from the game's files (the world as it was, at least).")}
 <div class="places">${cards}</div>
 <p class="dim small">Legend: brown = furniture you can hide behind · blue = water · gold = doors and stairs · green = ASTRA.</p>`);
 }

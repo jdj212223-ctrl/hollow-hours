@@ -240,6 +240,9 @@ jobs:
           mkdir -p "$APP"
           cp target/aarch64-apple-ios/release/hollow-hours "$APP/HollowHours"
           cp ios/Info.plist "$APP/Info.plist"
+          # The real version (AltStore checks it against altstore.json): 6.1.<run>, build <run>.
+          base=$(grep -m1 '^version' Cargo.toml | sed -E 's/version = "([0-9]+)\.([0-9]+).*/\1.\2/')
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $base.${{ github.run_number }}" -c "Set :CFBundleVersion ${{ github.run_number }}" "$APP/Info.plist"
           cp ios/AppIcon60x60@2x.png ios/AppIcon76x76@2x.png "$APP/"
           zip -qr Hollow-Hours-iOS.ipa Payload
       - uses: actions/upload-artifact@v4
@@ -296,10 +299,14 @@ jobs:
             echo "**What's new**"
             if [ -n "$last" ]; then git log --pretty='- %s' "$last"..HEAD; else git log -20 --pretty='- %s'; fi
             echo
-            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Fedora / Red Hat (.rpm, x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload), and HH-Link for Minecraft (NeoForge 1.21.1)."
+            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Fedora / Red Hat (.rpm, x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload; AltStore source: add https://github.com/${{ github.repository }}/releases/latest/download/altstore.json), and HH-Link for Minecraft (NeoForge 1.21.1)."
             echo "First launch: macOS right-click → Open; Windows \"More info\" → \"Run anyway\"."
             echo
             echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
           } > notes.md
           ls -la dist
+          # The AltStore source for this release (AltStore: Sources -> + -> .../releases/latest/download/altstore.json).
+          ipa=dist/Hollow-Hours-iOS.ipa
+          python3 ios/altstore-source.py "${tag#v}" "${{ github.run_number }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(stat -c %s $ipa)" \
+            "https://github.com/${{ github.repository }}/releases/download/$tag/Hollow-Hours-iOS.ipa" > dist/altstore.json
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Hollow Hours ${tag#v}" --notes-file notes.md --latest

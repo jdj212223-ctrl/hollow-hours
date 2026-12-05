@@ -1,5 +1,0 @@
-#!/bin/bash
-# fedbuntu run CMD [ARGS...]: one Fedora program, as whoever asked (root: private mounts; you: bubblewrap).
-. /usr/lib/fedbuntu/common
-[ $# -gt 0 ] || { echo "usage: fedbuntu run COMMAND [ARGS...]" >&2; exit 2; }
-in_fedora "$@"

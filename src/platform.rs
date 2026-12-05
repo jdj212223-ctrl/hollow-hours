@@ -173,11 +173,18 @@ pub fn os_name() -> &'static str {
 /// GNOME looks it up to show "Hollow Hours" and the icon (instead of "miniquad-application").
 pub const APP_ID: &str = "io.github.jdj212223_ctrl.HollowHours";
 
+/// Installed by a package manager (Flatpak, or the .rpm in /opt/hollow-hours): updates and the launcher come from
+/// the package, so the game doesn't replace its own files or add a second launcher.
+pub fn packaged() -> bool {
+    std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists()
+        || std::env::current_exe().is_ok_and(|e| e.starts_with("/opt/hollow-hours") || e.starts_with("/usr/"))
+}
+
 /// Linux outside Flatpak (the tar.gz, a container, a self-built copy): put a launcher and the icon in the user's
 /// own folders, so GNOME and other desktops know the window. Runs before the window opens. Only rewrites the
 /// launcher when the game moved. The Flatpak brings its own.
 pub fn linux_launcher() {
-    if !cfg!(target_os = "linux") || std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists() { return; }
+    if !cfg!(target_os = "linux") || packaged() { return; }
     let Ok(exe) = std::env::current_exe() else { return };
     let share = std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| home().join(".local/share"));
     let _ = write_launcher(&share, &exe);

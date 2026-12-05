@@ -145,6 +145,46 @@ jobs:
         with:
           files: ${{ matrix.out }}
 
+  # The Linux build packed as an .rpm for Fedora / Red Hat, built and test-installed with dnf inside real Fedora.
+  rpm:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            linux: Hollow-Hours-Linux
+            tarball: Hollow-Hours-Linux-x86_64.tar.gz
+            out: Hollow-Hours-x86_64.rpm
+          - runner: ubuntu-22.04-arm
+            linux: Hollow-Hours-Linux-ARM64
+            tarball: Hollow-Hours-Linux-aarch64.tar.gz
+            out: Hollow-Hours-aarch64.rpm
+    runs-on: ${{ matrix.runner }}
+    container: fedora:latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.linux }}
+      - run: tar xzf ${{ matrix.tarball }}
+      - name: Build the .rpm
+        run: |
+          dnf install -y -q rpm-build
+          base=$(grep -m1 '^version' Cargo.toml | sed -E 's/version = "([0-9]+)\.([0-9]+).*/\1.\2/')
+          sh linux/build-rpm.sh "$base.${{ github.run_number }}" hollow-hours
+      - name: Install it with dnf, like a player would
+        run: |
+          dnf install -y -q ./${{ matrix.out }}
+          rpm -q hollow-hours
+          test -x /opt/hollow-hours/hollow-hours && test -x /usr/bin/hollow-hours
+          ldd /opt/hollow-hours/hollow-hours | tee ldd.txt
+          ! grep -q "not found" ldd.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.out }}
+          path: ${{ matrix.out }}
+
   # Android (.apk) with touch controls, built with today's tools (android/build-apk.sh).
   android:
     runs-on: ubuntu-latest
@@ -233,7 +273,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, flatpak, android, ios, hh-link]
+    needs: [build, flatpak, rpm, android, ios, hh-link]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -256,7 +296,7 @@ jobs:
             echo "**What's new**"
             if [ -n "$last" ]; then git log --pretty='- %s' "$last"..HEAD; else git log -20 --pretty='- %s'; fi
             echo
-            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload), and HH-Link for Minecraft (NeoForge 1.21.1)."
+            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Fedora / Red Hat (.rpm, x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload), and HH-Link for Minecraft (NeoForge 1.21.1)."
             echo "First launch: macOS right-click → Open; Windows \"More info\" → \"Run anyway\"."
             echo
             echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"

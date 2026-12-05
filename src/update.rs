@@ -53,7 +53,7 @@ pub fn newer(tag: &str, cur: (u32, u32, u32)) -> bool { parse(tag).is_some_and(|
 
 /// The download for this computer (None: can't update itself here).
 fn asset() -> Option<&'static str> {
-    if std::env::var("FLATPAK_ID").is_ok() { return None; }
+    if crate::platform::packaged() { return None; } // Flatpak / .rpm: updates come through the package manager
     if cfg!(target_os = "macos") { Some("Hollow-Hours-macOS.zip") }
     else if cfg!(all(windows, target_arch = "aarch64")) { Some("Hollow-Hours-Windows-ARM64.zip") }
     else if cfg!(windows) { Some("Hollow-Hours-Windows.zip") }

@@ -6,3 +6,4 @@ hh-link/build/
 hh-link/run/
 hh-link/.gradle/
 prints/stl/
+__pycache__/

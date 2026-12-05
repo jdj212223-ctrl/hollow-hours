@@ -143,7 +143,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
             let a = (h % 6283) as f32 / 1000.0;
             let e = 0.15 + ((h / 6283) % 1000) as f32 / 1000.0 * 1.2;
             let p = cam.position + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 40.0;
-            draw_sphere(p, 0.08, None, Color::new(0.85, 0.85, 1.0, 0.5 + 0.4 * (t + i as f32).sin().abs()));
+            sphere(p, 0.08, None, Color::new(0.85, 0.85, 1.0, 0.5 + 0.4 * (t + i as f32).sin().abs()));
         }
     }
 
@@ -158,7 +158,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
                     // A tree: a trunk and a dark crown.
                     draw_plane(center, vec2(0.5, 0.5), None, fog.at(floor, center));
                     draw_cylinder(center, 0.1, 0.14, 1.4, None, fog.at(Color::new(0.3, 0.2, 0.13, 1.0), center));
-                    draw_sphere(center + vec3(0.0, 1.8, 0.0), 0.75, None, fog.at(Color::new(0.1, 0.28 + 0.03 * ((x + y) % 3) as f32, 0.12, 1.0), center + vec3(0.0, 1.8, 0.0)));
+                    sphere(center + vec3(0.0, 1.8, 0.0), 0.75, None, fog.at(Color::new(0.1, 0.28 + 0.03 * ((x + y) % 3) as f32, 0.12, 1.0), center + vec3(0.0, 1.8, 0.0)));
                 }
                 '=' => {
                     // Subway tracks: a dark trench with two rails.
@@ -172,7 +172,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
                     for j in 0..2u32 {
                         let hh = h.wrapping_add(j.wrapping_mul(2654435761));
                         let p = center + vec3((hh % 100) as f32 / 100.0 - 0.5, -1.5 - (hh / 100 % 50) as f32 / 10.0, (hh / 5000 % 100) as f32 / 100.0 - 0.5);
-                        draw_sphere(p, 0.03, None, Color::new(0.85, 0.85, 1.0, 0.5 + 0.4 * (t * 0.9 + (hh % 7) as f32).sin().abs()));
+                        sphere(p, 0.03, None, Color::new(0.85, 0.85, 1.0, 0.5 + 0.4 * (t * 0.9 + (hh % 7) as f32).sin().abs()));
                     }
                     draw_plane(center - vec3(0.0, 0.6, 0.0), vec2(0.5, 0.5), None, Color::new(0.25, 0.12, 0.45, 0.25));
                 }
@@ -277,12 +277,12 @@ pub fn render(g: &Game, view: &RenderTarget) {
                     // Kigo's lookout: a chair facing a round window full of night.
                     draw_cube(center + vec3(0.0, 0.25, 0.2), vec3(0.5, 0.5, 0.5), None, fog.at(Color::new(0.4, 0.3, 0.2, 1.0), center));
                     draw_cube(center + vec3(0.0, 0.6, 0.42), vec3(0.5, 0.6, 0.06), None, fog.at(Color::new(0.4, 0.3, 0.2, 1.0), center));
-                    draw_sphere(center + vec3(0.0, 1.15, -0.45), 0.42, None, Color::new(0.12, 0.2, 0.45, 0.9));
+                    sphere(center + vec3(0.0, 1.15, -0.45), 0.42, None, Color::new(0.12, 0.2, 0.45, 0.9));
                 }
                 'g' => {
                     // The generator: a humming green-grey box with a little light.
                     draw_cube(center + vec3(0.0, 0.5, 0.0), vec3(0.96, 1.0, 0.96), None, fog.at(Color::new(0.33, 0.36, 0.3, 1.0), center));
-                    draw_sphere(center + vec3(0.0, 1.05, 0.0), 0.06, None, Color::new(1.0, 0.6 + 0.3 * (t * 4.0).sin(), 0.2, 1.0));
+                    sphere(center + vec3(0.0, 1.05, 0.0), 0.06, None, Color::new(1.0, 0.6 + 0.3 * (t * 4.0).sin(), 0.2, 1.0));
                 }
                 'n' => {
                     // The park bench (where Ember found you).
@@ -313,7 +313,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
                         let body = Color::new(0.72, 0.75, 0.8, 1.0);
                         draw_cylinder(c + vec3(0.0, 0.2, 0.0), 0.2, 0.24, 0.92, None, body);
                         let head = c + vec3(0.03 * (t * 0.7).sin(), 1.32, 0.0);
-                        draw_sphere(head, 0.2, None, body);
+                        sphere(head, 0.2, None, body);
                         eyes(head, 0.2, cam.position, Color::new(0.3, 1.0, 0.4, 1.0), 0.04);
                         draw_cylinder(c + vec3(0.0, 1.62, 0.0), 0.95, 1.0, 0.07, None, Color::new(0.2, 0.22, 0.25, 1.0));
                     }
@@ -321,7 +321,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
                 'Z' if !super::story::tower_open() => {
                     // Helix Tower's door, sealed: a steel slab with a red light.
                     draw_cube(center + vec3(0.0, WALL_H / 2.0, 0.0), vec3(1.0, WALL_H, 1.0), None, fog.at(Color::new(0.3, 0.31, 0.34, 1.0), center));
-                    draw_sphere(center + vec3(0.0, WALL_H * 0.75, 0.52), 0.07, None, Color::new(1.0, 0.15 + 0.1 * (t * 3.0).sin(), 0.12, 1.0));
+                    sphere(center + vec3(0.0, WALL_H * 0.75, 0.52), 0.07, None, Color::new(1.0, 0.15 + 0.1 * (t * 3.0).sin(), 0.12, 1.0));
                 }
                 's' => stove(&fog, center, t, g.fry_t > 0.0),
                 'l' => tube(&fog, center, t, x, y, super::tube::robot()),
@@ -341,13 +341,13 @@ pub fn render(g: &Game, view: &RenderTarget) {
                 'L' => {
                     draw_cylinder(center, 0.03, 0.05, 1.3, None, fog.at(Color::new(0.25, 0.25, 0.27, 1.0), center));
                     let on = 1.0 - out;
-                    draw_sphere(center + vec3(0.0, 1.35, 0.0), 0.16, None, Color::new(0.15 + 0.85 * on, 0.12 + 0.73 * on, 0.1 + 0.4 * on, 1.0));
+                    sphere(center + vec3(0.0, 1.35, 0.0), 0.16, None, Color::new(0.15 + 0.85 * on, 0.12 + 0.73 * on, 0.1 + 0.4 * on, 1.0));
                 }
                 'd' if g.on(2) => {
                     // A doll on the floor that turns its eyes toward you.
                     let head = center + vec3(0.0, 0.35, 0.0);
                     draw_cylinder(center, 0.1, 0.16, 0.25, None, fog.at(Color::new(0.75, 0.3, 0.35, 1.0), center));
-                    draw_sphere(head, 0.14, None, fog.at(Color::new(0.95, 0.85, 0.85, 1.0), head));
+                    sphere(head, 0.14, None, fog.at(Color::new(0.95, 0.85, 0.85, 1.0), head));
                     eyes(head, 0.14, cam.position, BLACK, 0.025);
                 }
                 c if c.is_ascii_uppercase() => {
@@ -384,7 +384,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
             for (r, a) in [(2.6, 0.06), (1.7, 0.08), (0.9, 0.1)] {
                 draw_cylinder(c, r, r, 0.004, None, Color::new(1.0, 0.8, 0.45, a * flick));
             }
-            draw_sphere(c + vec3(0.0, 1.34, 0.0), 0.32, None, Color::new(1.0, 0.85, 0.5, 0.12 * flick));
+            sphere(c + vec3(0.0, 1.34, 0.0), 0.32, None, Color::new(1.0, 0.85, 0.5, 0.12 * flick));
         }
     }
 
@@ -397,7 +397,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
             draw_cylinder(c + vec3(0.0, 0.05 + bounce, 0.0), 0.07, 0.07, 0.3, None, fog.at(Color::new(0.35, 0.65, 1.0, 1.0), c));
             draw_cylinder(c + vec3(0.0, 0.35 + bounce, 0.0), 0.03, 0.03, 0.06, None, Color::new(0.85, 0.9, 1.0, 1.0));
         } else {
-            draw_sphere(c + vec3(0.0, 0.16 + bounce, 0.0), 0.13, None, fog.at(Color::new(0.85, 0.15, 0.15, 1.0), c));
+            sphere(c + vec3(0.0, 0.16 + bounce, 0.0), 0.13, None, fog.at(Color::new(0.85, 0.15, 0.15, 1.0), c));
             draw_cylinder(c + vec3(0.0, 0.27 + bounce, 0.0), 0.01, 0.015, 0.08, None, Color::new(0.3, 0.6, 0.2, 1.0));
         }
     }
@@ -429,12 +429,12 @@ pub fn render(g: &Game, view: &RenderTarget) {
         let dark = Color::new(0.02, 0.03, 0.03, a);
         draw_cube(b + vec3(0.0, 0.75, 0.0), vec3(0.34, 1.0, 0.24), None, dark);
         draw_cube(b + vec3(0.0, 0.2, 0.0), vec3(0.26, 0.4, 0.2), None, dark);
-        draw_sphere(b + vec3(0.0, 1.45, 0.0), 0.22, None, dark);
+        sphere(b + vec3(0.0, 1.45, 0.0), 0.22, None, dark);
         let to = (vec2(cam.position.x, cam.position.z) - vec2(b.x, b.z)).normalize_or_zero();
         let side = vec3(-to.y, 0.0, to.x);
         let eye = g.rules.eye;
         for s in [-1.0, 1.0] {
-            draw_sphere(b + vec3(0.0, 1.48, 0.0) + vec3(to.x, 0.0, to.y) * 0.2 + side * 0.08 * s, 0.035, None, Color::new(eye.r, eye.g, eye.b, a));
+            sphere(b + vec3(0.0, 1.48, 0.0) + vec3(to.x, 0.0, to.y) * 0.2 + side * 0.08 * s, 0.035, None, Color::new(eye.r, eye.g, eye.b, a));
         }
     }
     // The characters.
@@ -482,14 +482,14 @@ pub fn render(g: &Game, view: &RenderTarget) {
         // The infected's heads hang off to one side (a little more the longer they've had it).
         let tilt = if c.infected && !disguised { side * 0.07 - vec3(0.0, 0.05, 0.0) } else { Vec3::ZERO };
         let head = base + vec3(sway, 0.78 * grow + (swing.abs() * 0.08), 0.0) + tilt;
-        draw_sphere(head, 0.22 * grow, None, fog.at(mul(body, 1.1), head));
+        sphere(head, 0.22 * grow, None, fog.at(mul(body, 1.1), head));
         // A neck joint, so the head sits on the body instead of floating.
         draw_cylinder(base + vec3(0.0, 0.56 * grow, 0.0), 0.07, 0.07, 0.06, None, fog.at(mul(body, 0.6), head));
         if c.kind && !c.infected && !painted {
             // The kind ones: a small antenna with a light in their own colour.
             let tip = head + vec3(0.0, 0.34 * grow, 0.0);
             draw_cylinder(head + vec3(0.0, 0.2, 0.0), 0.012, 0.012, 0.14, None, fog.at(Color::new(0.6, 0.6, 0.62, 1.0), tip));
-            draw_sphere(tip, 0.035, None, Color::new(c.color.r, c.color.g, c.color.b, 0.6 + 0.4 * (t * 2.0 + k as f32).sin().abs()));
+            sphere(tip, 0.035, None, Color::new(c.color.r, c.color.g, c.color.b, 0.6 + 0.4 * (t * 2.0 + k as f32).sin().abs()));
         }
         // The Mimic's eyes give it away only for a blink now and then.
         let flicker = disguised && (t * 3.1 + base.x).sin() > 0.985;
@@ -500,7 +500,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
             for w in 0..4 {
                 let f = (t * 0.6 + w as f32 * 0.25 + k as f32 * 0.13) % 1.0;
                 let p = chest + vec3((w as f32 - 1.5) * 0.1, 0.2 + f * 1.0, 0.05 * (t + w as f32).sin());
-                draw_sphere(p, 0.04 * (1.0 - f) + 0.01, None, Color::new(0.6, 0.35, 1.0, 0.5 * (1.0 - f)));
+                sphere(p, 0.04 * (1.0 - f) + 0.01, None, Color::new(0.6, 0.35, 1.0, 0.5 * (1.0 - f)));
             }
         } else if !c.infected { super::reborn::specks3d(chest + vec3(0.0, 0.2, 0.0), k, t); }
         let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
@@ -512,14 +512,14 @@ pub fn render(g: &Game, view: &RenderTarget) {
             for d in 0..3 {
                 let fall = ((t * 0.9 + d as f32 * 0.33 + k as f32 * 0.17) % 1.0) * 0.9;
                 let drip = head + vec3((d as f32 - 1.0) * 0.08, -0.15 - fall, 0.12 * (d as f32 * 2.1).sin());
-                draw_sphere(drip, 0.018, None, Color::new(eye.r * 0.6, eye.g * 0.9, eye.b * 0.5, 0.7 * (1.0 - fall)));
+                sphere(drip, 0.018, None, Color::new(eye.r * 0.6, eye.g * 0.9, eye.b * 0.5, 0.7 * (1.0 - fall)));
             }
         }
         if c.kind {
             // A small halo over the kind ones.
             for k in 0..10 {
                 let a = k as f32 / 10.0 * std::f32::consts::TAU + t;
-                draw_sphere(head + vec3(a.cos() * 0.2, 0.32, a.sin() * 0.2), 0.025, None, g.rules.halo);
+                sphere(head + vec3(a.cos() * 0.2, 0.32, a.sin() * 0.2), 0.025, None, g.rules.halo);
             }
         }
     }
@@ -527,14 +527,14 @@ pub fn render(g: &Game, view: &RenderTarget) {
     if g.drone.is_some() {
         let base = vec3(g.pos.x / T, 0.0, g.pos.y / T);
         draw_cylinder(base, 0.18, 0.22, 0.85, None, fog.at(Color::new(0.95, 0.95, 0.98, 1.0), base));
-        draw_sphere(base + vec3(0.0, 1.05, 0.0), 0.19, None, fog.at(Color::new(0.95, 0.85, 0.8, 1.0), base));
+        sphere(base + vec3(0.0, 1.05, 0.0), 0.19, None, fog.at(Color::new(0.95, 0.85, 0.8, 1.0), base));
     }
     // The other humans in the room.
     for r in g.remotes.iter().filter(|r| r.map == m) {
         let base = vec3(r.pos.x / T, 0.0, r.pos.y / T);
         let col = if r.lc { Color::new(0.4, 0.95, 0.35, 1.0) } else { Color::new(0.85, 0.9, 1.0, if r.hid { 0.35 } else { 1.0 }) };
         draw_cylinder(base, 0.18, 0.22, 0.85, None, fog.at(col, base));
-        draw_sphere(base + vec3(0.0, 1.05, 0.0), 0.19, None, fog.at(col, base));
+        sphere(base + vec3(0.0, 1.05, 0.0), 0.19, None, fog.at(col, base));
     }
     atmosphere(g, &fog, cam.position, inside, t);
     // 6.0: the black hole (and, after it, the remnant ring, the floating pieces, the aurora) and the memory shards.
@@ -547,7 +547,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
         if tw.warn > 0.0 {
             for k in 0..16 {
                 let a = k as f32 / 16.0 * std::f32::consts::TAU + t;
-                draw_sphere(base + vec3(a.cos() * r, 0.1, a.sin() * r), 0.08, None, Color::new(0.8, 0.8, 0.85, 0.6));
+                sphere(base + vec3(a.cos() * r, 0.1, a.sin() * r), 0.08, None, Color::new(0.8, 0.8, 0.85, 0.6));
             }
         } else {
             for k in 0..8 {
@@ -600,8 +600,8 @@ fn furniture(fog: &Fog, c: char, center: Vec3, x: usize, y: usize, t: f32, m: us
         'p' => {
             draw_cylinder(center, 0.18, 0.22, 0.35, None, fog.at(Color::new(0.55, 0.3, 0.2, 1.0), center));
             let leaf = Color::new(0.12, 0.35 + 0.05 * (h % 3) as f32, 0.15, 1.0);
-            draw_sphere(at(vec3(0.0, 0.62, 0.0)), 0.32, None, fog.at(leaf, center));
-            draw_sphere(at(vec3(0.12, 0.85, 0.05)), 0.2, None, fog.at(mul(leaf, 1.2), center));
+            sphere(at(vec3(0.0, 0.62, 0.0)), 0.32, None, fog.at(leaf, center));
+            sphere(at(vec3(0.12, 0.85, 0.05)), 0.2, None, fog.at(mul(leaf, 1.2), center));
         }
         'h' => {
             // A shop shelf, stocked with whatever is left.
@@ -635,8 +635,8 @@ fn furniture(fog: &Fog, c: char, center: Vec3, x: usize, y: usize, t: f32, m: us
         }
         'e' => {
             let k = 0.32 + (h % 3) as f32 * 0.06;
-            draw_sphere(at(vec3(0.0, k * 0.5, 0.0)), k, None, fog.at(Color::new(0.38, 0.38, 0.4, 1.0), center));
-            draw_sphere(at(vec3(0.2, k * 0.35, 0.15)), k * 0.6, None, fog.at(Color::new(0.33, 0.33, 0.35, 1.0), center));
+            sphere(at(vec3(0.0, k * 0.5, 0.0)), k, None, fog.at(Color::new(0.38, 0.38, 0.4, 1.0), center));
+            sphere(at(vec3(0.2, k * 0.35, 0.15)), k * 0.6, None, fog.at(Color::new(0.33, 0.33, 0.35, 1.0), center));
         }
         'j' => {
             let wave = 0.02 * (t * 1.1 + x as f32).sin();
@@ -674,7 +674,7 @@ fn eyes(head: Vec3, r: f32, cam: Vec3, color: Color, size: f32) {
     let to = vec3(cam.x - head.x, 0.0, cam.z - head.z).normalize_or_zero();
     let side = vec3(-to.z, 0.0, to.x);
     for s in [-1.0, 1.0] {
-        draw_sphere(head + to * (r * 0.9) + side * (r * 0.38 * s) + vec3(0.0, r * 0.15, 0.0), size, None, color);
+        sphere(head + to * (r * 0.9) + side * (r * 0.38 * s) + vec3(0.0, r * 0.15, 0.0), size, None, color);
     }
 }
 
@@ -692,12 +692,12 @@ fn tube(fog: &Fog, c: Vec3, t: f32, x: usize, y: usize, you_did_it: bool) {
         let bob = 0.03 * (t * 0.6 + h).sin();
         let body = Color::new(0.12, 0.2, 0.2, 0.85);
         draw_cube(c + vec3(0.0, 0.75 + bob, 0.0), vec3(0.22, 0.6, 0.16), None, body);
-        draw_sphere(c + vec3(0.0, 1.2 + bob, 0.0), 0.12, None, body);
+        sphere(c + vec3(0.0, 1.2 + bob, 0.0), 0.12, None, body);
     }
     for k in 0..6 {
         let rise = ((t * (0.3 + k as f32 * 0.07) + h + k as f32 * 0.31) % 1.0) * (WALL_H - 0.4);
         let a = h + k as f32 * 1.7;
-        draw_sphere(c + vec3(a.cos() * 0.22, 0.25 + rise, a.sin() * 0.22), 0.025, None, Color::new(0.8, 1.0, 0.95, 0.5));
+        sphere(c + vec3(a.cos() * 0.22, 0.25 + rise, a.sin() * 0.22), 0.025, None, Color::new(0.8, 1.0, 0.95, 0.5));
     }
     draw_cylinder(c + vec3(0.0, 0.18, 0.0), 0.43, 0.43, WALL_H - 0.3, None, Color::new(0.8, 1.0, 0.95, 0.07));
     // A light at the foot of each tube.
@@ -718,7 +718,7 @@ fn stove(fog: &Fog, c: Vec3, t: f32, frying: bool) {
         draw_cylinder(pan + vec3(0.0, 0.05, 0.0), 0.12, 0.12, 0.01, None, Color::new(0.95, 0.8, 0.4, 1.0));
         for k in 0..5 {
             let rise = ((t * 0.8 + k as f32 * 0.2) % 1.0) * 0.6;
-            draw_sphere(pan + vec3(((t + k as f32) * 2.0).sin() * 0.06, 0.1 + rise, ((t * 1.3 + k as f32) * 2.0).cos() * 0.06), 0.03 + rise * 0.04, None, Color::new(0.9, 0.9, 0.95, 0.35 * (1.0 - rise / 0.6)));
+            sphere(pan + vec3(((t + k as f32) * 2.0).sin() * 0.06, 0.1 + rise, ((t * 1.3 + k as f32) * 2.0).cos() * 0.06), 0.03 + rise * 0.04, None, Color::new(0.9, 0.9, 0.95, 0.35 * (1.0 - rise / 0.6)));
         }
     }
 }
@@ -771,4 +771,12 @@ fn atmosphere(g: &Game, fog: &Fog, eye: Vec3, inside: bool, t: f32) {
             draw_cube(p, vec3(0.008, 0.35, 0.008), None, fog.at(Color::new(0.55, 0.6, 0.75, 0.35), p));
         }
     }
+}
+
+/// Every sphere in the game goes through here. Small ones (stars, sparks, specks) don't need macroquad's 16x16
+/// sphere: hundreds of those made each frame thousands of hidden triangles and a new draw call (with its own
+/// ~0.4 MB buffer that is never freed) every few spheres. Heads and anything bigger keep full detail.
+pub fn sphere(center: Vec3, radius: f32, texture: Option<&Texture2D>, color: Color) {
+    let (rings, slices) = if radius >= 0.15 { (16, 16) } else if radius >= 0.035 { (6, 8) } else { (3, 5) };
+    draw_sphere_ex(center, radius, texture, color, DrawSphereParams { rings, slices, draw_mode: DrawMode::Triangles });
 }

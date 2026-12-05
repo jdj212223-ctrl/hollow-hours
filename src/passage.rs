@@ -283,6 +283,6 @@ pub fn draw_door(center: Vec3, open_side: Vec2, open: f32, wall: Color, outside:
         draw_cube(line, if along_x { vec3(0.01, 0.45, 0.6) } else { vec3(0.6, 0.45, 0.01) }, None, fogc(Color::new(0.32, 0.21, 0.13, 1.0), center));
     }
     let knob = -across * 0.74 + vec3(0.0, 0.7, 0.0) - a * 0.06;
-    draw_sphere(knob, 0.035, None, Color::new(0.85, 0.72, 0.35, 1.0));
+    crate::view3d::sphere(knob, 0.035, None, Color::new(0.85, 0.72, 0.35, 1.0));
     gl.quad_gl.pop_model_matrix();
 }

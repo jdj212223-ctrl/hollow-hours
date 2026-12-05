@@ -396,7 +396,7 @@ pub fn draw3d(eye: Vec3, inside: bool) {
             let a = (h % 6283) as f32 / 1000.0;
             let e = -0.15 - ((h / 6283) % 1000) as f32 / 1000.0 * 1.2;
             let p = eye + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 40.0;
-            draw_sphere(p, 0.08, None, Color::new(0.8, 0.85, 1.0, 0.4 + 0.4 * (t * 0.7 + i as f32).sin().abs()));
+            crate::view3d::sphere(p, 0.08, None, Color::new(0.8, 0.85, 1.0, 0.4 + 0.4 * (t * 0.7 + i as f32).sin().abs()));
         }
         // Pieces of the old world, floating around the edges: rock, a door, the sofa, a lamp.
         for i in 0..26u32 {
@@ -417,7 +417,7 @@ pub fn draw3d(eye: Vec3, inside: bool) {
             match i % 6 {
                 0 => draw_cube(p + vec3(0.0, s * 0.7, 0.0), vec3(0.35, 0.8, 0.05), None, Color::new(0.45, 0.3, 0.2, 1.0)),
                 1 => draw_cube(p + vec3(0.0, s * 0.55, 0.0), vec3(0.9, 0.3, 0.4), None, Color::new(0.24, 0.3, 0.38, 1.0)),
-                2 => { draw_cylinder(p + vec3(0.0, s * 0.3, 0.0), 0.03, 0.06, 0.9, None, Color::new(0.2, 0.2, 0.2, 1.0)); draw_sphere(p + vec3(0.0, s * 0.3 + 1.0, 0.0), 0.16, None, Color::new(1.0, 0.85, 0.55, 1.0)); }
+                2 => { draw_cylinder(p + vec3(0.0, s * 0.3, 0.0), 0.03, 0.06, 0.9, None, Color::new(0.2, 0.2, 0.2, 1.0)); crate::view3d::sphere(p + vec3(0.0, s * 0.3 + 1.0, 0.0), 0.16, None, Color::new(1.0, 0.85, 0.55, 1.0)); }
                 3 => draw_cylinder(p + vec3(0.0, s * 0.3, 0.0), 0.0, 0.2, 0.9, None, Color::new(0.55, 0.85, 1.0, 0.85)),
                 _ => {}
             }
@@ -440,11 +440,11 @@ pub fn draw3d(eye: Vec3, inside: bool) {
 
 /// A black hole: the dark middle, a glowing photon ring, and a tilted disk turning around it.
 fn hole(at: Vec3, r: f32, t: f32, hot: Color, white: Color) {
-    draw_sphere(at, r, None, BLACK);
+    crate::view3d::sphere(at, r, None, BLACK);
     // The photon ring: a thin bright rim just outside the dark.
     for i in 0..60 {
         let a = i as f32 / 60.0 * std::f32::consts::TAU;
-        draw_sphere(at + vec3(a.cos() * r * 1.04, a.sin() * r * 1.04, 0.0), r * 0.05, None, Color::new(white.r, white.g * 0.95, white.b * 0.85, 1.0));
+        crate::view3d::sphere(at + vec3(a.cos() * r * 1.04, a.sin() * r * 1.04, 0.0), r * 0.05, None, Color::new(white.r, white.g * 0.95, white.b * 0.85, 1.0));
     }
     let n = 140;
     for i in 0..n {
@@ -768,7 +768,7 @@ pub fn specks3d(at: Vec3, k: usize, t: f32) {
     for j in 0..4 {
         let a = t * (0.9 + j as f32 * 0.25) + j as f32 * 1.57 + k as f32;
         let p = at + vec3(a.cos() * 0.36, 0.25 * (t * 1.1 + j as f32 * 2.0).sin(), a.sin() * 0.36);
-        draw_sphere(p, 0.022, None, Color::new(0.85, 0.95, 1.0, 0.55 + 0.45 * (t * 4.0 + j as f32).sin().abs()));
+        crate::view3d::sphere(p, 0.022, None, Color::new(0.85, 0.95, 1.0, 0.55 + 0.45 * (t * 4.0 + j as f32).sin().abs()));
     }
 }
 

@@ -1970,11 +1970,14 @@ fn shopping(g: &mut Game, dt: f32) {
 const VW: f32 = MW as f32 * T;
 const VH: f32 = MH as f32 * T + HUD;
 
-fn window_conf() -> Conf {
+fn window_conf() -> macroquad::conf::Conf {
     platform::linux_launcher();
     let mut wm = miniquad::conf::Platform::default();
     wm.linux_wm_class = platform::APP_ID; // GNOME shows "Hollow Hours" and the icon, not "miniquad-application"
-    Conf { window_title: "Hollow Hours".into(), window_width: VW as i32, window_height: VH as i32, window_resizable: true, high_dpi: true, platform: wm, ..Default::default() }
+    let window = Conf { window_title: "Hollow Hours".into(), window_width: VW as i32, window_height: VH as i32, window_resizable: true, high_dpi: true, platform: wm, ..Default::default() };
+    // Room for ~30 full spheres per draw call (the default 5000 indices filled after 3, and every draw call keeps
+    // its own buffer for good: that was most of the memory jump in busy 3D scenes).
+    macroquad::conf::Conf { miniquad_conf: window, update_on: None, default_filter_mode: FilterMode::Linear, draw_call_vertex_capacity: 10000, draw_call_index_capacity: 30000 }
 }
 
 /// How wide the canvas is right now: at least VW, wider on wide windows (so full screen is filled, not black
@@ -2341,6 +2344,7 @@ async fn main() {
             Err(e) => g.log.push(format!("VR: {e}")),
         }
     }
+    let mut frame_start = std::time::Instant::now();
     loop {
         let w = wanted_vw();
         if (w - cur_w).abs() >= 1.0 {
@@ -2915,7 +2919,17 @@ async fn main() {
             let l = reborn::hue(playing).or(rewrite::hue_override()).or(tube::hue()).or(hunt::hue()).unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }
+        // Container mode: no screen refresh to wait for (Xvfb, VNC), so the game drew as fast as the CPU allowed,
+        // with all its cores (software 3D has no graphics card). 30 a second, about what a VNC shows, leaves CPU to the desktop.
+        if container_mode() {
+            let next = frame_start + std::time::Duration::from_secs_f64(1.0 / 30.0);
+            let now = std::time::Instant::now();
+            if next > now { std::thread::sleep(next - now); }
+        }
         next_frame().await;
+        // HOLLOW_FPS=1: print the frame rate every 5 seconds (for checking containers and slow machines).
+        if std::env::var_os("HOLLOW_FPS").is_some() && (get_time() % 5.0) < get_frame_time() as f64 { eprintln!("fps {}", get_fps()); }
+        frame_start = std::time::Instant::now();
     }
     g.vest.play(haptics::Effect::StopAll);
     g.hue.shutdown();

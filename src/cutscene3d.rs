@@ -37,7 +37,7 @@ fn person(base: Vec3, color: Color, at: Vec3, scale: f32) {
     }
     draw_cube(base + vec3(0.0, 0.6 * scale, 0.0), vec3(0.38, 0.56, 0.38) * scale, None, body);
     let head = base + vec3(0.0, 1.02 * scale, 0.0);
-    draw_sphere(head, 0.22 * scale, None, color);
+    crate::view3d::sphere(head, 0.22 * scale, None, color);
     eyes(head, 0.22 * scale, at, color.a);
 }
 
@@ -46,7 +46,7 @@ fn eyes(head: Vec3, r: f32, at: Vec3, alpha: f32) {
     let to = (at - head).normalize_or_zero();
     let side = vec3(-to.z, 0.0, to.x).normalize_or_zero();
     for s in [-1.0, 1.0] {
-        draw_sphere(head + to * (r * 0.9) + side * (r * 0.38 * s) + vec3(0.0, r * 0.12, 0.0), r * 0.2, None, Color::new(0.0, 0.0, 0.0, alpha));
+        crate::view3d::sphere(head + to * (r * 0.9) + side * (r * 0.38 * s) + vec3(0.0, r * 0.12, 0.0), r * 0.2, None, Color::new(0.0, 0.0, 0.0, alpha));
     }
 }
 
@@ -62,7 +62,7 @@ fn trees(t: f32, ring: f32) {
         let r = ring + (k % 3) as f32 * 2.5;
         let base = vec3(a.cos() * r, 0.0, a.sin() * r);
         draw_cylinder(base, 0.12, 0.16, 1.6, None, Color::new(0.12, 0.08, 0.05, 1.0));
-        draw_sphere(base + vec3(0.0, 2.1 + 0.03 * (t + k as f32).sin(), 0.0), 0.95, None, Color::new(0.04, 0.12, 0.06, 1.0));
+        crate::view3d::sphere(base + vec3(0.0, 2.1 + 0.03 * (t + k as f32).sin(), 0.0), 0.95, None, Color::new(0.04, 0.12, 0.06, 1.0));
     }
 }
 
@@ -71,7 +71,7 @@ fn stars(around: Vec3, t: f32) {
         let h = i.wrapping_mul(2654435761);
         let a = (h % 6283) as f32 / 1000.0;
         let e = 0.25 + ((h / 6283) % 1000) as f32 / 1000.0 * 1.1;
-        draw_sphere(around + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 40.0, 0.09, None,
+        crate::view3d::sphere(around + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 40.0, 0.09, None,
             Color::new(0.85, 0.85, 1.0, 0.45 + 0.4 * (t * 1.3 + i as f32).sin().abs()));
     }
 }
@@ -86,8 +86,8 @@ pub fn park(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, slump: f32) {
     scene(view, canvas_cam, eye, look, Color::new(0.02, 0.03, 0.08, 1.0), |_| {
         stars(eye, t);
         // The moon, low and pale.
-        draw_sphere(vec3(-18.0, 14.0, -26.0), 1.6, None, Color::new(0.92, 0.92, 0.85, 1.0));
-        draw_sphere(vec3(-18.0, 14.0, -26.0), 3.2, None, Color::new(0.8, 0.85, 1.0, 0.06));
+        crate::view3d::sphere(vec3(-18.0, 14.0, -26.0), 1.6, None, Color::new(0.92, 0.92, 0.85, 1.0));
+        crate::view3d::sphere(vec3(-18.0, 14.0, -26.0), 3.2, None, Color::new(0.8, 0.85, 1.0, 0.06));
         draw_plane(vec3(0.0, 0.0, 0.0), vec2(30.0, 30.0), None, Color::new(0.05, 0.1, 0.06, 1.0));
         // A gravel path past the bench.
         draw_plane(vec3(0.0, 0.01, 1.3), vec2(30.0, 0.8), None, Color::new(0.16, 0.15, 0.13, 1.0));
@@ -107,21 +107,21 @@ pub fn park(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, slump: f32) {
         // Bushes along the path.
         for i in 0..10 {
             let x = -9.0 + i as f32 * 2.0 + (i % 3) as f32 * 0.4;
-            draw_sphere(vec3(x, 0.25, -1.6 - (i % 2) as f32 * 0.6), 0.5, None, Color::new(0.03, 0.08, 0.04, 1.0));
+            crate::view3d::sphere(vec3(x, 0.25, -1.6 - (i % 2) as f32 * 0.6), 0.5, None, Color::new(0.03, 0.08, 0.04, 1.0));
         }
         // Two lamps: the near one hums, the far one flickers.
         for (x, z, flick) in [(2.2, -1.2, false), (-6.0, -1.0, true)] {
             let on = if flick { if (t * 7.3).sin() > 0.75 || (t * 2.1).sin() > 0.9 { 0.15 } else { 1.0 } } else { 1.0 };
             draw_cylinder(vec3(x, 0.0, z), 0.05, 0.07, 3.0, None, Color::new(0.2, 0.2, 0.22, 1.0));
-            draw_sphere(vec3(x, 3.05, z), 0.16, None, Color::new(0.25 + 0.75 * on, 0.22 + 0.66 * on, 0.18 + 0.42 * on, 1.0));
-            draw_sphere(vec3(x, 3.05, z), 0.9, None, Color::new(1.0, 0.85, 0.5, 0.07 * on));
+            crate::view3d::sphere(vec3(x, 3.05, z), 0.16, None, Color::new(0.25 + 0.75 * on, 0.22 + 0.66 * on, 0.18 + 0.42 * on, 1.0));
+            crate::view3d::sphere(vec3(x, 3.05, z), 0.9, None, Color::new(1.0, 0.85, 0.5, 0.07 * on));
             draw_plane(vec3(x, 0.02, z + 0.6), vec2(1.4, 1.4), None, Color::new(1.0, 0.85, 0.5, 0.05 * on));
         }
         // Fireflies.
         for i in 0..14 {
             let f = i as f32;
             let p = vec3((t * 0.3 + f * 1.7).sin() * 4.0, 0.6 + 0.5 * (t * 0.9 + f).sin().abs(), (t * 0.23 + f * 2.3).cos() * 3.0);
-            draw_sphere(p, 0.035, None, Color::new(1.0, 0.95, 0.5, 0.4 + 0.6 * (t * 3.0 + f).sin().abs()));
+            crate::view3d::sphere(p, 0.035, None, Color::new(1.0, 0.95, 0.5, 0.4 + 0.6 * (t * 3.0 + f).sin().abs()));
         }
         // The bench.
         let wood = Color::new(0.35, 0.24, 0.16, 1.0);
@@ -136,14 +136,14 @@ pub fn park(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, slump: f32) {
         }
         draw_cylinder(vec3(-0.1 + slump * 0.06, 0.5, 0.0), 0.2, 0.24, 0.6, None, coat);
         draw_cube(vec3(0.2 + slump * 0.1, 0.62 - slump * 0.1, 0.1), vec3(0.1, 0.4, 0.1), None, coat);
-        draw_sphere(vec3(-0.1 + slump * 0.24, 1.25 - slump * 0.14, 0.05), 0.2, None, Color::new(0.93, 0.8, 0.7, 1.0));
+        crate::view3d::sphere(vec3(-0.1 + slump * 0.24, 1.25 - slump * 0.14, 0.05), 0.2, None, Color::new(0.93, 0.8, 0.7, 1.0));
         // Helix SleepWell MAX, tipped over once you're out.
         if slump < 0.8 {
             draw_cylinder(vec3(0.6, 0.49, 0.1), 0.06, 0.06, 0.18, None, Color::new(0.95, 0.55, 0.15, 1.0));
             draw_cylinder(vec3(0.6, 0.67, 0.1), 0.065, 0.065, 0.04, None, WHITE);
         } else {
             draw_cube(vec3(0.62, 0.53, 0.12), vec3(0.18, 0.12, 0.12), None, Color::new(0.95, 0.55, 0.15, 1.0));
-            for i in 0..4 { draw_sphere(vec3(0.75 + i as f32 * 0.05, 0.5, 0.15 + (i % 2) as f32 * 0.04), 0.02, None, WHITE); }
+            for i in 0..4 { crate::view3d::sphere(vec3(0.75 + i as f32 * 0.05, 0.5, 0.15 + (i % 2) as f32 * 0.04), 0.02, None, WHITE); }
         }
         // The green, creeping through the grass toward the bench as you fall asleep.
         for i in 0..60 {
@@ -152,7 +152,7 @@ pub fn park(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, slump: f32) {
             let far = 2.0 + ((h / 6283) % 900) as f32 / 100.0;
             let r = far * (1.0 - 0.75 * slump) + 0.6;
             let glow = (0.25 + 0.5 * (t * 2.0 + i as f32).sin().abs()) * slump.max(0.15);
-            draw_sphere(vec3(a.cos() * r, 0.03, a.sin() * r), 0.05, None, Color::new(0.3, 1.0, 0.45, glow));
+            crate::view3d::sphere(vec3(a.cos() * r, 0.03, a.sin() * r), 0.05, None, Color::new(0.3, 1.0, 0.45, glow));
         }
     });
 }
@@ -170,29 +170,29 @@ pub fn carried(view: &RenderTarget, canvas_cam: &Camera2D, k: f32, speaking: &st
                 let p = vec3(side * (2.6 + (z % 3) as f32 * 0.3), 3.4 + (z % 2) as f32 * 0.4, z as f32 * 2.0);
                 // Behind you (where you came from), the leaves glow faintly green.
                 let behind = ((eye.z - p.z) / 6.0).clamp(0.0, 1.0);
-                draw_sphere(p, 1.0, None, Color::new(0.03, 0.09 + 0.12 * behind, 0.05 + 0.04 * behind, 1.0));
+                crate::view3d::sphere(p, 1.0, None, Color::new(0.03, 0.09 + 0.12 * behind, 0.05 + 0.04 * behind, 1.0));
             }
         }
         // Street lamps passing overhead.
         for z in [3.0, 8.5] {
             draw_cylinder(vec3(1.9, 0.0, z), 0.05, 0.06, 4.0, None, Color::new(0.15, 0.15, 0.17, 1.0));
-            draw_sphere(vec3(1.9, 4.05, z), 0.18, None, Color::new(1.0, 0.88, 0.6, 1.0));
-            draw_sphere(vec3(1.9, 4.05, z), 1.2, None, Color::new(1.0, 0.85, 0.5, 0.06));
+            crate::view3d::sphere(vec3(1.9, 4.05, z), 0.18, None, Color::new(1.0, 0.88, 0.6, 1.0));
+            crate::view3d::sphere(vec3(1.9, 4.05, z), 1.2, None, Color::new(1.0, 0.85, 0.5, 0.06));
         }
         // The house at the end of the road: the roof edge sliding into view, the porch light warm.
         let near = ((k - 4.8) / 2.0).clamp(0.0, 1.0);
         if near > 0.0 {
             let z = eye.z + 4.5 - near * 1.5;
             draw_cube(vec3(0.0, 3.6, z), vec3(6.0, 0.25, 2.0), None, Color::new(0.12, 0.08, 0.07, 1.0));
-            draw_sphere(vec3(0.0, 3.2, z - 0.9), 0.15, None, Color::new(1.0, 0.8, 0.5, near));
-            draw_sphere(vec3(0.0, 3.2, z - 0.9), 1.4, None, Color::new(1.0, 0.75, 0.4, 0.1 * near));
+            crate::view3d::sphere(vec3(0.0, 3.2, z - 0.9), 0.15, None, Color::new(1.0, 0.8, 0.5, near));
+            crate::view3d::sphere(vec3(0.0, 3.2, z - 0.9), 1.4, None, Color::new(1.0, 0.75, 0.4, 0.1 * near));
         }
         for (name, off) in [("Ember", vec3(0.0, 1.65, 1.15)), ("Verse", vec3(-0.95, 1.35, 0.85)), ("Atlas", vec3(0.95, 1.35, 0.85))] {
             let head = eye + off + vec3(0.0, 0.03 * (k * 3.2 + off.x).sin(), 0.0);
             let col = face_color(name);
             let glow = if name == speaking { 1.0 } else { 0.8 };
             let c = Color::new(col.r * glow, col.g * glow, col.b * glow, 1.0);
-            draw_sphere(head, 0.3, None, c);
+            crate::view3d::sphere(head, 0.3, None, c);
             eyes(head, 0.3, eye, 1.0);
         }
     });
@@ -247,10 +247,10 @@ pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, cl
         let wc = vec3(-0.6, 1.9, 4.43);
         draw_cube(wc, vec3(1.5, 1.0, 0.02), None, Color::new(0.03, 0.05, 0.13, 1.0));
         draw_cube(wc + vec3(0.0, -0.38, -0.005), vec3(1.5, 0.22, 0.02), None, Color::new(0.1, 0.35 + 0.08 * (t * 0.7).sin(), 0.18, 0.9));
-        draw_sphere(wc + vec3(0.35, 0.25, -0.03), 0.09, None, Color::new(0.95, 0.95, 0.88, 1.0));
+        crate::view3d::sphere(wc + vec3(0.35, 0.25, -0.03), 0.09, None, Color::new(0.95, 0.95, 0.88, 1.0));
         for i in 0..12 {
             let h = (i as u32).wrapping_mul(2654435761);
-            draw_sphere(wc + vec3((h % 140) as f32 / 100.0 - 0.7, ((h / 140) % 80) as f32 / 100.0 - 0.3, -0.02), 0.012, None,
+            crate::view3d::sphere(wc + vec3((h % 140) as f32 / 100.0 - 0.7, ((h / 140) % 80) as f32 / 100.0 - 0.3, -0.02), 0.012, None,
                 Color::new(1.0, 1.0, 1.0, 0.4 + 0.5 * (t * 1.7 + i as f32).sin().abs()));
         }
         draw_cube(wc + vec3(0.0, 0.0, -0.02), vec3(0.04, 1.0, 0.02), None, Color::new(0.25, 0.18, 0.13, 1.0));
@@ -273,7 +273,7 @@ pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, cl
         if peek > 0.0 {
             let head = pos("Kigo") + vec3(0.0, 0.45 * (1.0 - peek), 0.0);
             let c = face_color("Kigo");
-            draw_sphere(head, 0.2, None, c);
+            crate::view3d::sphere(head, 0.2, None, c);
             eyes(head, 0.2, eye, 1.0);
         }
         // A lamp on the nightstand (flickering a little), its pool of light.
@@ -281,7 +281,7 @@ pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, cl
         draw_cube(ns + vec3(0.0, 0.3, 0.0), vec3(0.5, 0.6, 0.45), None, Color::new(0.3, 0.2, 0.14, 1.0));
         draw_cylinder(ns + vec3(0.0, 0.6, 0.0), 0.03, 0.06, 0.35, None, Color::new(0.2, 0.2, 0.2, 1.0));
         draw_cylinder(ns + vec3(0.0, 0.92, 0.0), 0.12, 0.2, 0.22, None, Color::new(0.95 * flick, 0.82 * flick, 0.55 * flick, 1.0));
-        draw_sphere(ns + vec3(0.0, 1.0, 0.0), 1.0, None, Color::new(1.0, 0.85, 0.5, 0.06 * flick));
+        crate::view3d::sphere(ns + vec3(0.0, 1.0, 0.0), 1.0, None, Color::new(1.0, 0.85, 0.5, 0.06 * flick));
         // A shelf on the left wall: books, a plant.
         let sh = vec3(2.7, 1.4, 2.6);
         draw_cube(sh, vec3(0.3, 0.04, 1.4), None, Color::new(0.3, 0.2, 0.14, 1.0));
@@ -292,12 +292,12 @@ pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, cl
             draw_cube(sh + vec3(0.0, 0.02 + hgt / 2.0, -0.6 + i as f32 * 0.11), vec3(0.2, hgt, 0.08), None, Color::new(r, g, b, 1.0));
         }
         draw_cylinder(sh + vec3(0.0, 0.02, 0.55), 0.07, 0.06, 0.12, None, Color::new(0.55, 0.3, 0.2, 1.0));
-        draw_sphere(sh + vec3(0.0, 0.22, 0.55), 0.11, None, Color::new(0.2, 0.45, 0.25, 1.0));
+        crate::view3d::sphere(sh + vec3(0.0, 0.22, 0.55), 0.11, None, Color::new(0.2, 0.45, 0.25, 1.0));
         // Dust in the lamplight.
         for i in 0..24 {
             let f = i as f32;
             let p = vec3(-1.6 + (t * 0.05 + f * 0.7).sin() * 0.9, 0.6 + ((t * 0.04 + f * 0.13) % 1.6), 1.2 + (f * 1.3).sin() * 1.2);
-            draw_sphere(p, 0.008, None, Color::new(1.0, 0.95, 0.8, 0.5));
+            crate::view3d::sphere(p, 0.008, None, Color::new(1.0, 0.95, 0.8, 0.5));
         }
         // The bed: the blanket over your legs, the foot board, and Ember's note.
         draw_cube(vec3(0.0, 0.55, 1.2), vec3(1.3, 0.25, 2.2), None, Color::new(0.86, 0.84, 0.8, 1.0));
@@ -365,7 +365,7 @@ pub fn astra(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, green: Color, b
                 let to = *r + vec3(0.0, 0.6, 0.31);
                 draw_line_3d(from, to, g(0.5));
                 let k = (t * 0.9 + i as f32 * 0.3) % 1.0;
-                draw_sphere(from.lerp(to, k), 0.04, None, g(0.9));
+                crate::view3d::sphere(from.lerp(to, k), 0.04, None, g(0.9));
             }
         }
         // The pod ASTRA woke up in: cracked open, its light still on.
@@ -384,8 +384,8 @@ pub fn astra(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, green: Color, b
         draw_cube(vec3(0.17, 2.0, 0.0), vec3(1.0, 0.12, 0.46), None, trim);
         draw_cube(vec3(-0.35, 1.45, 0.0), vec3(0.18, 0.9, 0.18), None, body);
         draw_cube(vec3(0.69, 1.45, 0.0), vec3(0.18, 0.9, 0.18), None, body);
-        draw_sphere(vec3(0.17, 1.62, 0.22), 0.09, None, g(0.6 + 0.4 * (t * 2.0).sin().abs()));
-        draw_sphere(vec3(0.17, 1.62, 0.22), 0.3, None, g(0.08));
+        crate::view3d::sphere(vec3(0.17, 1.62, 0.22), 0.09, None, g(0.6 + 0.4 * (t * 2.0).sin().abs()));
+        crate::view3d::sphere(vec3(0.17, 1.62, 0.22), 0.3, None, g(0.08));
         let head = vec3(0.17, 2.3, 0.0);
         draw_cube(head, vec3(0.5, 0.42, 0.42), None, body);
         // Eyes: at first on the visor (facing away from you), then turned toward the camera.
@@ -394,8 +394,8 @@ pub fn astra(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, green: Color, b
         let side = vec3(-fwd.z, 0.0, fwd.x).normalize_or_zero();
         for s in [-1.0, 1.0] {
             let p = head + fwd * 0.24 + side * 0.11 * s + vec3(0.0, 0.03, 0.0);
-            draw_sphere(p, 0.045 + 0.02 * turn, None, g(0.7 + 0.3 * (t * 6.0).sin().abs()));
-            draw_sphere(p, 0.12 + 0.1 * turn, None, g(0.08 + 0.1 * turn));
+            crate::view3d::sphere(p, 0.045 + 0.02 * turn, None, g(0.7 + 0.3 * (t * 6.0).sin().abs()));
+            crate::view3d::sphere(p, 0.12 + 0.1 * turn, None, g(0.08 + 0.1 * turn));
         }
         // Green sparks rising.
         for i in 0..50 {
@@ -403,7 +403,7 @@ pub fn astra(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, green: Color, b
             let x = (h % 600) as f32 / 100.0 - 3.0;
             let z = ((h / 600) % 600) as f32 / 100.0 - 3.0;
             let y = (t * 0.6 + i as f32 * 0.37) % 3.5;
-            draw_sphere(vec3(x, y, z), 0.025, None, g(0.5));
+            crate::view3d::sphere(vec3(x, y, z), 0.025, None, g(0.5));
         }
     });
 }
@@ -454,7 +454,7 @@ pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String,
         for x in [-1.75, 1.75] { draw_cube(vec3(x, 0.45, 2.4), vec3(0.25, 0.9, 0.9), None, sofa); }
         draw_cylinder(vec3(2.6, 0.0, 2.6), 0.04, 0.12, 1.6, None, Color::new(0.15, 0.14, 0.13, 1.0));
         draw_cylinder(vec3(2.6, 1.6, 2.6), 0.18, 0.3, 0.32, None, Color::new(1.0, 0.85, 0.55, 1.0));
-        draw_sphere(vec3(2.6, 1.7, 2.6), 1.3, None, Color::new(1.0, 0.8, 0.45, 0.06));
+        crate::view3d::sphere(vec3(2.6, 1.7, 2.6), 1.3, None, Color::new(1.0, 0.8, 0.45, 0.06));
         draw_cube(vec3(-2.7, 0.3, 1.6), vec3(0.7, 0.6, 0.7), None, Color::new(0.33, 0.22, 0.15, 1.0));
         for x in [-2.85, -2.55] { draw_cylinder(vec3(x, 0.6, 1.6), 0.05, 0.05, 0.12, None, Color::new(0.85, 0.47, 0.32, 1.0)); }
         // The family.
@@ -502,11 +502,11 @@ pub fn reborn_title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(
             let az = (h % 6283) as f32 / 1000.0;
             let el = ((h / 6283) % 2000) as f32 / 1000.0 - 1.0;
             let p = vec3(az.cos() * el.cos(), el.sin(), az.sin() * el.cos()) * 30.0 + vec3(0.0, 1.0, 0.0);
-            draw_sphere(p, 0.05 + (i % 3) as f32 * 0.02, None, Color::new(0.85, 0.85, 1.0, 0.45 + 0.4 * (t * 0.8 + i as f32).sin().abs()));
+            crate::view3d::sphere(p, 0.05 + (i % 3) as f32 * 0.02, None, Color::new(0.85, 0.85, 1.0, 0.45 + 0.4 * (t * 0.8 + i as f32).sin().abs()));
         }
         // The remnant ring behind them, high up: black in the middle, a slow cold disk.
         let ring = vec3(-1.5, 5.2, 14.0);
-        draw_sphere(ring, 2.4, None, BLACK);
+        crate::view3d::sphere(ring, 2.4, None, BLACK);
         for i in 0..160 {
             let f = i as f32 / 160.0;
             let an = f * std::f32::consts::TAU + t * if calm { 0.05 } else { 0.18 };
@@ -552,7 +552,7 @@ pub fn reborn_title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(
         draw_cylinder(lamp + vec3(0.0, 1.2, 0.0), 0.15, 0.26, 0.28, None, Color::new(1.0, 0.85, 0.55, 1.0));
         let door = vec3(-2.0, 3.4 + drift((t * 0.25 + 2.0).sin() * 0.3), 7.0);
         draw_cube(door, vec3(0.8, 1.8, 0.08), None, Color::new(0.45, 0.3, 0.2, 1.0));
-        draw_sphere(door + vec3(0.28, -0.1, -0.05), 0.04, None, Color::new(0.85, 0.72, 0.35, 1.0));
+        crate::view3d::sphere(door + vec3(0.28, -0.1, -0.05), 0.04, None, Color::new(0.85, 0.72, 0.35, 1.0));
         let win = vec3(2.2, 4.2 + drift((t * 0.2 + 3.0).sin() * 0.3), 8.0);
         draw_cube(win, vec3(1.4, 1.0, 0.05), None, Color::new(0.05, 0.08, 0.14, 1.0));
         for dx in [-0.7, 0.0, 0.7] { draw_cube(win + vec3(dx, 0.0, -0.03), vec3(0.05, 1.05, 0.03), None, Color::new(0.2, 0.15, 0.12, 1.0)); }
@@ -562,7 +562,7 @@ pub fn reborn_title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(
             let x = (h % 1000) as f32 / 1000.0 * 10.0 - 5.0;
             let z = (h / 1000 % 1000) as f32 / 1000.0 * 6.0 - 1.0;
             let y = ((h / 7 % 1000) as f32 / 1000.0 * 6.0 + t * 0.15).rem_euclid(6.0);
-            draw_sphere(vec3(x, y, z), 0.025, None, Color::new(0.8, 0.75, 1.0, 0.6));
+            crate::view3d::sphere(vec3(x, y, z), 0.025, None, Color::new(0.8, 0.75, 1.0, 0.6));
         }
         // The family.
         for (i, (name, col, talking)) in who.iter().enumerate() {
@@ -580,7 +580,7 @@ pub fn reborn_title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(
             let side = vec3(-to.z, 0.0, to.x).normalize_or_zero();
             for sg in [-1.0, 1.0] {
                 let p = head + to * (0.22 * scale * 0.93) + side * (0.22 * scale * 0.38 * sg) + vec3(0.0, 0.22 * scale * 0.12, 0.0);
-                draw_sphere(p, 0.05 * scale, None, super::reborn::EYES);
+                crate::view3d::sphere(p, 0.05 * scale, None, super::reborn::EYES);
             }
             super::reborn::specks3d(at + vec3(0.0, 0.7 * scale, 0.0), i, t);
         }

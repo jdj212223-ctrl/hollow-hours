@@ -5,7 +5,7 @@
 //! Fifteen seconds of black. Then the game comes back REBORN, and stays that way: a new title, a new palette (starlight
 //! instead of lamplight), new air, the maps rebuilt on the other side (void at the edges, crystals, floating pieces of
 //! the old world, the hole's remnant ring in the sky), new names for every place, and twelve memory shards of the old
-//! world to find. Settings > Web & meta can bring the black hole back (it comes 20 seconds into your next game).
+//! world to find. Settings > Game can bring the black hole back (it comes 20 seconds into your next game).
 
 use super::*;
 use std::cell::{Cell, RefCell};

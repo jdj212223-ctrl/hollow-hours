@@ -1,5 +1,5 @@
 //! VR (6.1): Hollow Hours in a headset, through OpenXR. Meta Quest (the Quest .apk starts straight in VR) and PC
-//! headsets (SteamVR, Quest Link / Air Link, Windows Mixed Reality, Monado on Linux: Settings → Web & meta → VR, or
+//! headsets (SteamVR, Quest Link / Air Link, Windows Mixed Reality, Monado on Linux: Settings → Game → VR, or
 //! start the game with `--vr` / HOLLOW_VR=1).
 //!
 //! How it works: the game keeps drawing exactly as it does on a screen (the 2D canvas, the 3D view). In the headset:
@@ -308,7 +308,7 @@ fn lens_texture() -> Texture2D {
 
 // ---------------- the VR emulator ----------------
 //
-// No headset? F8 (or Settings → Web & meta → VR emulator, or HOLLOW_VR_SIM=1) shows what VR mode looks like in the
+// No headset? F8 (or Settings → Game → VR emulator, or HOLLOW_VR_SIM=1) shows what VR mode looks like in the
 // game's own window: one picture per eye, side by side, exactly as a headset would get them (the same drawing code).
 // The mouse is your head, the keys are the controllers, your "hands" hold still in front of you. Works on any
 // computer, Macs too.

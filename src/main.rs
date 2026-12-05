@@ -2753,7 +2753,7 @@ async fn main() {
                     "  Camera frames stay in memory: never saved, uploaded or sent to any AI. Your city is never sent anywhere.",
                     "",
                     "It only ever creates its OWN new files. It never changes, moves or deletes yours.",
-                    "P (panic) stops all of this at once.",
+                    "P (panic) stops all of this at once.   D: Deep meta and Minecraft (HH-Link) settings.",
                 ];
                 narrator::note("body", &narrator::sentences(&lines));
                 // Wrapped, so Larger text stays inside the card; when it can't fit, the usual size (the narrator reads it).
@@ -2771,9 +2771,10 @@ async fn main() {
                 for (i, (l, first)) in rows.iter().enumerate() {
                     draw_text(l, ui::LEFT + 24.0, 210.0 + i as f32 * step, size, if *first { ui::ink() } else { ui::soft() });
                 }
-                ui::hints(&[("Y", "allow"), ("N", "keep everything inside the game"), ("C", "camera"), ("G", "location")]);
+                ui::hints(&[("Y", "allow"), ("N", "keep everything inside the game"), ("C", "camera"), ("G", "location"), ("D", "deep meta, Minecraft")]);
                 if pressed(KeyCode::C) { g.meta.camera = !g.meta.camera; g.meta.save(); if !g.meta.camera { senses::stop(); } }
                 if pressed(KeyCode::G) { g.meta.location = !g.meta.location; g.meta.save(); }
+                if pressed(KeyCode::D) { settings::open_meta(&mut g); }
                 if pressed(KeyCode::Y) { g.meta.allowed = Some(true); g.meta.save(); g.screen = Screen::Title; }
                 if pressed(KeyCode::N) { g.meta.allowed = Some(false); g.meta.save(); g.screen = Screen::Title; }
             }

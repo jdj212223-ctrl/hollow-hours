@@ -5,7 +5,7 @@
 //!    back ("mc_event"): eat in Minecraft and it counts here. With Deep meta on and your Yes, they BUILD in your world:
 //!    green moss creeping, signs saying "come to the beach".
 //!  - The infected can offer to open Minecraft ("we built you somewhere else."): a real Yes/No, your own launcher.
-//!  - Settings > Minecraft: install HH-Link into an instance you pick; infect a world you pick with the
+//!  - Outside the window (M on the title) > D > Minecraft: install HH-Link into an instance you pick; infect a world you pick with the
 //!    hh_infection datapack (the world is backed up first; removing the datapack stops it).
 //! Nothing here touches anything you didn't pick, and nothing personal goes to Minecraft.
 
@@ -276,7 +276,7 @@ pub fn ask(g: &mut Game) -> bool {
         if g.grabbed { g.grabbed = false; g.regrab = true; set_cursor_grab(false); show_mouse(true); }
         g.pause_sel = 0;
         g.screen = Screen::Paused;
-        g.log.push(if ok { "Your Minecraft launcher opens. (Install HH-Link in Settings > Minecraft to bring them along.)".into() } else { "They couldn't find a Minecraft launcher to open.".into() });
+        g.log.push(if ok { "Your Minecraft launcher opens. (Install HH-Link: Outside the window, then D to bring them along.)".into() } else { "They couldn't find a Minecraft launcher to open.".into() });
         return true;
     }
     if pressed(KeyCode::N) {

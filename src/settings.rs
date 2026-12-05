@@ -124,7 +124,13 @@ pub const FULL: Full = Full { flashing: true, jumpscares: true, reduce_motion: f
 
 // ---------------- The settings screen ----------------
 
-const TABS: [&str; 7] = ["Sound", "Voice & AI", "Web & meta", "Hue lights", "Controls", "Minecraft", "Vision"];
+const TABS: [&str; 8] = ["Sound", "Voice & AI", "Game", "Hue lights", "Controls", "Minecraft", "Vision", "Deep meta"];
+const SUBS: [&str; 8] = ["volume", "mic, AI voices, modes", "updates, VR", "your room's lights", "keys, mouse", "HH-Link, worlds", "bigger text, narrator", "it knows your computer"];
+/// The sections Settings lists. Deep meta and Minecraft aren't among them: anyone browsing Settings would find out
+/// what the game can do outside its window. They open from the Outside the window screen (M on the title, then D).
+const NORMAL: [usize; 6] = [0, 1, 2, 3, 4, 6];
+const META: [usize; 2] = [7, 5];
+fn shown(ui: &Ui) -> &'static [usize] { if ui.meta { &META } else { &NORMAL } }
 
 /// What the settings screen is doing: tab, row, waiting for a key to bind, where to go back.
 #[derive(Default)]
@@ -133,6 +139,8 @@ pub struct Ui {
     pub row: usize,
     pub binding: Option<usize>,
     pub back_to_pause: bool,
+    /// Opened from Outside the window (D): only Deep meta and Minecraft, and Esc goes back there.
+    pub meta: bool,
     fresh: bool,
     /// The Minecraft tab: the game folders and worlds found (looked up when the tab opens), which is chosen,
     /// and whether Enter on "Infect" was pressed once already.
@@ -146,6 +154,12 @@ pub fn open(g: &mut Game, from_pause: bool) {
     g.settings_ui = Ui { back_to_pause: from_pause, ..Default::default() };
     g.screen = Screen::Settings;
     crate::rewrite::settings_opened();
+}
+
+/// Deep meta and Minecraft (from the Outside the window screen).
+pub fn open_meta(g: &mut Game) {
+    g.settings_ui = Ui { meta: true, tab: META[0], ..Default::default() };
+    g.screen = Screen::Settings;
 }
 
 enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String), Info(String, &'static str) }
@@ -205,16 +219,22 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
                 Info("Forget this bridge (Enter)".into(), "Deletes the saved address and key (hue.json). Your lights go back to how they were."),
             ]
         }
-        2 => vec![
-            Toggle("Auto-update", s.auto_update, |s, v| s.auto_update = v, "Official downloads look for a new version when the game starts and get it in the background. It's installed when you press U on the title screen or when you quit. Builds you made yourself never update."),
+        7 => vec![
             Toggle("Deep meta (4.0)", s.deep_meta, |s, v| s.deep_meta = v, "Needs Outside the window. The infected learn about your computer and say it: your username, your computer's name, your Wi-Fi, your battery, the apps and AIs you have. They only read and say things, never change anything, and it never leaves your computer. Offline games only."),
             Text("Clean up Deep meta: removes everything it made (calendar, reminders, notes, Desktop files) and brings back any deleted file (Enter)".into()),
             Toggle("Streamer-safe", s.streamer_safe, |s, v| s.streamer_safe = v, "Deep meta never says names: no username, computer name, Wi-Fi or app names (for recording and streaming)."),
             Browser(if s.browser.is_empty() { "Your default browser".into() } else { s.browser.clone() }),
+        ],
+        2 => {
+          let mut v = vec![
+            Toggle("Auto-update", s.auto_update, |s, v| s.auto_update = v, "Official downloads look for a new version when the game starts and get it in the background. It's installed when you press U on the title screen or when you quit. Builds you made yourself never update."),
             Text(if crate::xr::on() { "VR: on. Stop VR (back to the screen only) (Enter)".into() } else { "VR: play in your headset: SteamVR, Quest Link / Air Link, Windows MR, Monado (Enter)".into() }),
             Text(if crate::xr::sim_on() { "VR emulator: on. Turn it off (F8) (Enter)".into() } else { "VR emulator: see VR mode without a headset, both eyes side by side (F8) (Enter)".into() }),
-            Text(if crate::reborn::on() { "REBORN: bring the black hole back (it comes 20 seconds into your next game) (Enter)".into() } else { "REBORN: something happens after 14 minutes of playing. Keep playing.".into() }),
-        ],
+          ];
+          // Only once you've seen it: before that, the row itself would give it away.
+          if crate::reborn::on() { v.push(Text("REBORN: bring the black hole back (it comes 20 seconds into your next game) (Enter)".into())); }
+          v
+        }
         _ => {
             let mut v: Vec<Row> = ACTIONS.iter().map(|(name, d)| {
                 let k = s.binds.get(*name).and_then(|n| key_from(n)).unwrap_or(*d);
@@ -234,14 +254,15 @@ pub fn screen(g: &mut Game) {
     let big = with(|s| s.big_text);
     let soft = Color::new(0.65, 0.67, 0.75, 1.0);
     ui::backdrop();
-    ui::header("Settings", "");
+    ui::header(if g.settings_ui.meta { "Deep meta" } else { "Settings" }, "");
     ui::text(crate::rewrite::ghost_note().unwrap_or(crate::rewrite::settings_sub()), 290.0, 84.0, 14.0, Color::new(1.0, 0.55, 0.45, 0.9));
     // 5.0 layout: the sections down the left, the chosen one's options on the right.
-    const SUBS: [&str; 7] = ["volume", "mic, AI voices, modes", "updates, deep meta", "your room's lights", "keys, mouse", "HH-Link, worlds", "bigger text, narrator"];
     let (sx, sy, sw) = (ui::LEFT - 14.0, 132.0, 190.0);
-    ui::panel(sx - 6.0, sy - 8.0, sw + 12.0, TABS.len() as f32 * 50.0 + 12.0);
-    for (i, name) in TABS.iter().enumerate() {
-        let y = sy + i as f32 * 50.0;
+    let tabs = shown(&g.settings_ui);
+    ui::panel(sx - 6.0, sy - 8.0, sw + 12.0, tabs.len() as f32 * 50.0 + 12.0);
+    for (k, &i) in tabs.iter().enumerate() {
+        let name = TABS[i];
+        let y = sy + k as f32 * 50.0;
         let on = i == g.settings_ui.tab;
         let (over, click) = ui::hit(sx, y, sw, 44.0);
         if click { g.settings_ui.tab = i; g.settings_ui.row = 0; }
@@ -363,7 +384,12 @@ pub fn screen(g: &mut Game) {
     let n = list.len();
     if pressed(KeyCode::Down) { g.settings_ui.row = (g.settings_ui.row + 1) % n; }
     if pressed(KeyCode::Up) { g.settings_ui.row = (g.settings_ui.row + n - 1) % n; }
-    if pressed(KeyCode::Tab) { g.settings_ui.tab = (g.settings_ui.tab + 1) % TABS.len(); g.settings_ui.row = 0; }
+    if pressed(KeyCode::Tab) {
+        let tabs = shown(&g.settings_ui);
+        let k = tabs.iter().position(|&t| t == g.settings_ui.tab).unwrap_or(0);
+        g.settings_ui.tab = tabs[(k + 1) % tabs.len()];
+        g.settings_ui.row = 0;
+    }
     let row = g.settings_ui.row.min(n - 1);
     let (left, right, enter) = (pressed(KeyCode::Left), pressed(KeyCode::Right), pressed(KeyCode::Enter) || pressed(KeyCode::Space) || clicked);
     match &list[row] {
@@ -428,7 +454,7 @@ pub fn screen(g: &mut Game) {
             g.sfx.start_hum();
             g.status = "The world is back to how it was. The black hole comes 20 seconds into your next game.".into();
         }
-                Row::Text(t) if g.settings_ui.tab == 2 && enter && t.starts_with("Clean up") => {
+                Row::Text(t) if g.settings_ui.tab == 7 && enter && t.starts_with("Clean up") => {
             let r = crate::spread::clean_up(g);
             g.status = r.clone();
             g.log.push(r);
@@ -456,6 +482,6 @@ pub fn screen(g: &mut Game) {
         _ => {}
     }
     if pressed(KeyCode::Escape) {
-        g.screen = if g.settings_ui.back_to_pause { Screen::Paused } else { Screen::Title };
+        g.screen = if g.settings_ui.meta { Screen::Consent } else if g.settings_ui.back_to_pause { Screen::Paused } else { Screen::Title };
     }
 }

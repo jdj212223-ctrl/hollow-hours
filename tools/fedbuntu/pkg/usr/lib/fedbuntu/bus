@@ -1,0 +1,22 @@
+#!/bin/bash
+# Fedora's own system bus (+ polkit), so Fedora's PackageKit (dnf) answers Fedora apps. Runs in the foreground
+# (systemd's fedbuntu-bus.service, or `fedbuntu bus start` without systemd). While it runs, anything installed
+# or removed on the Fedora side (GNOME Software included) is merged into this system within a few seconds.
+. /usr/lib/fedbuntu/common
+fedora_ready || exit 1
+rm -f "$ROOT/run/dbus/system_bus_socket" "$ROOT/run/dbus/pid"; mkdir -p "$ROOT/run/dbus"
+(
+  db="$ROOT/var/lib/rpm/rpmdb.sqlite"; last=$(stat -c %Y "$db" "$db-wal" 2>/dev/null | tr "\n" " ")
+  while sleep 5; do
+    now=$(stat -c %Y "$db" "$db-wal" 2>/dev/null | tr "\n" " ")
+    if [ "$now" != "$last" ]; then sleep 3; last=$(stat -c %Y "$db" "$db-wal" 2>/dev/null | tr "\n" " "); "$LIB/sync" >/dev/null 2>&1; fi
+  done
+) & watcher=$!
+trap 'kill $watcher 2>/dev/null' EXIT
+as_root_in_fedora /bin/bash -c '
+  dbus-daemon --system --nofork --nopidfile & bus=$!
+  for i in $(seq 50); do [ -S /run/dbus/system_bus_socket ] && break; sleep 0.1; done
+  chmod 666 /run/dbus/system_bus_socket
+  /usr/lib/polkit-1/polkitd --no-debug & pk=$!
+  trap "kill $bus $pk 2>/dev/null" TERM INT
+  wait $bus'

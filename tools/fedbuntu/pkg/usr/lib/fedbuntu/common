@@ -1,0 +1,45 @@
+# Fedbuntu shared bits (sourced). The Fedora system lives at $ROOT. It is never mounted onto this system for good:
+# every way in (as root or as you) uses its own private mounts that vanish when the program ends.
+ROOT=/var/lib/fedbuntu/fedora
+STATE=/var/lib/fedbuntu
+LIB=/usr/lib/fedbuntu
+
+fedora_ready() { [ -x "$ROOT/usr/bin/dnf5" ] || [ -x "$ROOT/usr/bin/dnf" ]; }
+
+# As root: run "$@" inside Fedora, in a private mount namespace (nothing stays mounted afterwards).
+as_root_in_fedora() {
+  local p="${HTTPS_PROXY:-${https_proxy:-}}"
+  unshare -m --propagation slave /bin/bash -c '
+    R=$1; P=$2; W=$3; shift 3
+    for d in proc sys dev tmp home media mnt srv run/user run/media; do
+      [ -d "/$d" ] || continue; mkdir -p "$R/$d"; mount --rbind "/$d" "$R/$d" 2>/dev/null
+    done
+    rc=$(readlink -f /etc/resolv.conf); [ -f "$rc" ] && mount --bind "$rc" "$R/etc/resolv.conf"
+    exec chroot "$R" /usr/bin/env -i HOME=/root LANG="${LANG:-C.UTF-8}" TERM="${TERM:-xterm}" \
+      DISPLAY="${DISPLAY:-}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" \
+      XAUTHORITY="${XAUTHORITY:-}" PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin \
+      ${P:+HTTPS_PROXY=$P https_proxy=$P} \
+      /bin/bash -c "cd \"\$1\" 2>/dev/null || cd /root; shift; exec \"\$@\"" _ "$W" "$@"
+  ' _ "$ROOT" "$p" "$PWD" "$@"
+}
+
+# As you (not root): run "$@" inside Fedora with bubblewrap, with your home, screen, sound and session.
+# Fedora's own system bus (fedbuntu-bus) shows up at /run/dbus, so apps talk to Fedora's PackageKit, not this system's.
+as_user_in_fedora() {
+  local u; u=$(id -u)
+  local a=(--bind "$ROOT" / --dev-bind /dev /dev --proc /proc --ro-bind /sys /sys --bind /tmp /tmp)
+  local d f
+  for d in /home /media /mnt /srv /run/media "/run/user/$u"; do [ -d "$d" ] && [ -d "$ROOT$d" ] && a+=(--bind "$d" "$d"); done
+  for f in /etc/resolv.conf /etc/passwd /etc/group /etc/hosts /etc/machine-id; do
+    [ -e "$f" ] && [ -e "$ROOT$f" ] && a+=(--ro-bind "$(readlink -f "$f")" "$f")
+  done
+  if [ -n "${XAUTHORITY:-}" ] && [ -e "$XAUTHORITY" ] && [ -e "$ROOT$XAUTHORITY" ]; then a+=(--ro-bind "$XAUTHORITY" "$XAUTHORITY"); fi
+  local w="$PWD"; [ -d "$ROOT$w" ] || case "$w" in /home/*|/tmp/*|/media/*|/mnt/*|/srv/*) ;; *) w="${HOME:-/}";; esac
+  exec bwrap "${a[@]}" --chdir "$w" --setenv PATH /usr/local/bin:/usr/bin:/usr/sbin --die-with-parent "$@"
+}
+
+# Runs a Fedora program the right way for whoever asked.
+in_fedora() {
+  fedora_ready || { echo "fedbuntu: Fedora isn't set up yet. Run: sudo fedbuntu on" >&2; exit 1; }
+  if [ "$(id -u)" = 0 ]; then as_root_in_fedora "$@"; else as_user_in_fedora "$@"; fi
+}

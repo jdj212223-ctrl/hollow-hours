@@ -1,5 +1,7 @@
 # Fedbuntu: turn a cloud container (Ubuntu) into Fedora
 
+> There is also a real `.deb` app that does this (and undoes it) on any Debian/Ubuntu machine: [tools/fedbuntu](fedbuntu/README.md).
+
 Run this in a fresh Claude Code cloud session and the container becomes **Fedbuntu**:
 
 - A real Fedora system (the official Fedora Container image, checksum-verified) lives at `/fedora`.

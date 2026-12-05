@@ -1,0 +1,13 @@
+Package: fedbuntu
+Version: 1.0.0
+Architecture: all
+Maintainer: Hollow Hours <noreply@users.noreply.github.com>
+Depends: bash, bubblewrap, curl, python3, xz-utils, util-linux, tar, coreutils
+Section: admin
+Priority: optional
+Description: Turn this Debian/Ubuntu system into Fedora (and back)
+ After installing, run "sudo fedbuntu on". It downloads the official Fedora
+ container image (checksum-verified), switches apt, dpkg and .deb off,
+ switches Fedora's dnf and rpm on, merges Fedora's programs and apps into
+ this system, makes GNOME Software Fedora's, and tells every app the system
+ is Fedora Linux. "sudo fedbuntu off" puts everything back.

@@ -1,0 +1,4 @@
+#!/bin/bash
+# rpm here is Fedora's (Fedbuntu). .deb is switched off while Fedbuntu is on.
+. /usr/lib/fedbuntu/common
+in_fedora rpm "$@"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Fedbuntu: Fedora's system bus (so Fedora apps talk to Fedora's PackageKit)
+ConditionPathExists=/var/lib/fedbuntu/on
+
+[Service]
+ExecStart=/usr/lib/fedbuntu/bus
+KillMode=control-group
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

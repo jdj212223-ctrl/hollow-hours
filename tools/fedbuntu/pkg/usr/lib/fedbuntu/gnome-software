@@ -1,0 +1,13 @@
+#!/bin/bash
+# GNOME Software, Fedora's: it talks to Fedora's PackageKit (dnf), so it offers Fedora software.
+. /usr/lib/fedbuntu/common
+fedora_ready || { echo "fedbuntu: Fedora isn't set up yet. Run: sudo fedbuntu on" >&2; exit 1; }
+if [ "$(id -u)" = 0 ]; then
+  # It refuses to run as root: run it as the person who used sudo.
+  [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || { echo "GNOME Software won't run as root. Run it as yourself." >&2; exit 1; }
+  exec runuser -u "$SUDO_USER" -- env DISPLAY="${DISPLAY:-}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-}" \
+    XDG_RUNTIME_DIR="/run/user/$(id -u "$SUDO_USER")" "$0" "$@"
+fi
+[ -S "$ROOT/run/dbus/system_bus_socket" ] || {
+  echo "fedbuntu: Fedora's system bus isn't running. Start it: sudo fedbuntu bus start" >&2; exit 1; }
+as_user_in_fedora dbus-run-session -- gnome-software "$@"

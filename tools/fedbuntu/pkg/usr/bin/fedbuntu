@@ -1,0 +1,248 @@
+#!/bin/bash
+# fedbuntu: turns this Debian/Ubuntu system into Fedora (and back).
+#   sudo fedbuntu on      download Fedora, switch apt and .deb off, dnf + rpm on, tell every app it's Fedora
+#   sudo fedbuntu off     everything back the way it was (Fedora stays on disk; `purge` removes it)
+#   fedbuntu status       what's on
+#   fedbuntu shell        a shell on the Fedora side
+#   fedbuntu run CMD...   one Fedora program
+#   sudo fedbuntu bus start|stop    Fedora's system bus (GNOME Software needs it; systemd starts it for you)
+#   sudo fedbuntu sync    merge Fedora's commands and apps in again (dnf does this itself)
+#   sudo fedbuntu purge   off + delete the Fedora system
+set -euo pipefail
+. /usr/lib/fedbuntu/common
+FB_VERSION=1.0.0
+ON="$STATE/on"; PARK="$STATE/parked"; BACK="$STATE/backup"; MADE="$STATE/made"
+
+need_root() { [ "$(id -u)" = 0 ] || { echo "fedbuntu: this needs root: sudo fedbuntu $*" >&2; exit 1; }; }
+say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+has_systemd() { [ -d /run/systemd/system ]; }
+
+download_fedora() {
+  local arch; arch=$(uname -m)
+  case "$arch" in x86_64|aarch64) ;; *) echo "fedbuntu: Fedora has no container image for $arch" >&2; exit 1;; esac
+  local base=https://dl.fedoraproject.org/pub/fedora/linux/releases ver img="" u="" w
+  say "Finding the newest Fedora"
+  for ver in $(curl -fsS "$base/" | grep -oE 'href="[0-9]+/' | grep -oE '[0-9]+' | sort -rn); do
+    u="$base/$ver/Container/$arch/images"
+    img=$(curl -fsS "$u/" 2>/dev/null | grep -oE "Fedora-Container-Base-Generic-[0-9.-]+\.$arch\.oci\.tar\.xz" | head -1) || true
+    [ -n "$img" ] && break
+  done
+  [ -n "$img" ] || { echo "fedbuntu: couldn't find a Fedora container image" >&2; exit 1; }
+  w=$(mktemp -d)
+  say "Downloading Fedora $ver ($img)"
+  curl -fL --progress-bar -o "$w/$img" "$u/$img"
+  local sums; sums=$(curl -fsS "$u/" | grep -oE 'href="[^"]*CHECKSUM"' | head -1 | cut -d'"' -f2)
+  curl -fsS -o "$w/CHECKSUM" "$u/$sums"
+  local want have
+  want=$(grep -E "SHA256 \($img\)" "$w/CHECKSUM" | awk '{print $NF}')
+  have=$(sha256sum "$w/$img" | awk '{print $1}')
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "fedbuntu: checksum mismatch, not using it" >&2; exit 1; }
+  say "Checksum OK ($have)"
+  mkdir -p "$w/oci" "$ROOT.new"; tar -xJf "$w/$img" -C "$w/oci"
+  local layer
+  for layer in $(python3 -I - "$w/oci" <<'PY'
+import json, sys, os
+d = sys.argv[1]
+blob = lambda h: os.path.join(d, "blobs", *h.split(":"))
+m = json.load(open(os.path.join(d, "index.json")))
+while "manifests" in m:
+    m = json.load(open(blob(m["manifests"][0]["digest"])))
+for l in m["layers"]: print(blob(l["digest"]))
+PY
+  ); do tar -xf "$layer" -C "$ROOT.new"; done
+  mv "$ROOT.new" "$ROOT"
+  rm -rf "$w"
+}
+
+prepare_fedora() {
+  say "Setting up dnf on the Fedora side"
+  rm -f "$ROOT/etc/resolv.conf"; touch "$ROOT/etc/resolv.conf" "$ROOT/etc/machine-id"
+  mkdir -p "$ROOT"/{home,media,mnt,srv,run/user,run/media}
+  # This system's own extra certificates (company or proxy ones), so dnf can get through the same way.
+  local ca
+  for ca in /usr/local/share/ca-certificates/*.crt /root/.ccr/ca-bundle.crt; do
+    [ -f "$ca" ] && cp "$ca" "$ROOT/etc/pki/ca-trust/source/anchors/fedbuntu-$(basename "$ca")"
+  done
+  as_root_in_fedora update-ca-trust
+  # Fedora's codec repo is plain HTTP; behind a proxy that only allows HTTPS it breaks every dnf run.
+  if [ -n "${HTTPS_PROXY:-${https_proxy:-}}" ] && ! curl -fsS -m 10 -o /dev/null http://codecs.fedoraproject.org/ 2>/dev/null; then
+    as_root_in_fedora dnf config-manager setopt fedora-cisco-openh264.enabled=0 >/dev/null 2>&1 || true
+  fi
+  say "Installing Fedora's GNOME Software and the basics"
+  as_root_in_fedora dnf install -y -q --setopt=install_weak_deps=False \
+    gnome-software PackageKit dbus-daemon polkit procps-ng which fastfetch >/dev/null
+}
+
+# People who may install Fedora software without a password: this system's sudo/admin users.
+sync_admins() {
+  local users u
+  users=$(getent group sudo admin wheel 2>/dev/null | cut -d: -f4 | tr ',' '\n' | sort -u | grep -v '^$' || true)
+  for u in $users; do
+    local uid; uid=$(id -u "$u" 2>/dev/null) || continue
+    as_root_in_fedora /bin/bash -c "getent passwd $u >/dev/null || useradd -M -N -u $uid -d /home/$u $u; usermod -aG wheel $u" >/dev/null 2>&1 || true
+  done
+  # By name: polkit sees a process's real groups (this system's), where "wheel" means nothing.
+  local names; names=$(printf '"%s",' $users | sed 's/,$//')
+  mkdir -p "$ROOT/etc/polkit-1/rules.d"
+  cat > "$ROOT/etc/polkit-1/rules.d/49-fedbuntu.rules" <<EOF
+// Fedbuntu: this system's admins install Fedora software from GNOME Software without a password prompt.
+var fedbuntuAdmins = [$names];
+polkit.addRule(function(action, subject) {
+  // PackageKit, and dnf5's own daemon (what Fedora's GNOME Software uses now).
+  if ((action.id.indexOf("org.freedesktop.packagekit.") == 0 || action.id.indexOf("org.rpm.dnf.v0.") == 0) &&
+      (fedbuntuAdmins.indexOf(subject.user) >= 0 || subject.isInGroup("wheel"))) return polkit.Result.YES;
+});
+EOF
+}
+
+# Moves a file out of the way, remembering where it was.
+park() {
+  local f=$1
+  [ -e "$f" ] || [ -L "$f" ] || return 0
+  mkdir -p "$PARK$(dirname "$f")"; mv "$f" "$PARK$f"; echo "$f" >> "$STATE/parked.list"
+}
+
+# Replaces a file with Fedora's version, keeping the original to put back.
+swap_file() {
+  local f=$1 content_from=$2
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    mkdir -p "$BACK$(dirname "$f")"; cp -a "$f" "$BACK$f"; echo "$f" >> "$STATE/backup.list"
+    rm -f "$f"
+  else
+    echo "$f" >> "$MADE"
+  fi
+  cat "$content_from" > "$f"
+}
+
+link_cmd() {  # link_cmd /usr/local/bin/dnf /usr/lib/fedbuntu/dnf
+  if [ -e "$1" ] && ! [ "$(readlink "$1")" = "$2" ]; then echo "  (skipping $1: something else is there)"; return; fi
+  ln -sfn "$2" "$1"; echo "$1" >> "$MADE"
+}
+
+bus_start() {
+  if has_systemd; then systemctl enable --now fedbuntu-bus.service >/dev/null 2>&1 || systemctl start fedbuntu-bus.service
+  else
+    [ -s "$STATE/bus.pgid" ] && kill -0 -- "-$(cat "$STATE/bus.pgid")" 2>/dev/null && return 0
+    setsid "$LIB/bus" >/dev/null 2>&1 < /dev/null & echo $! > "$STATE/bus.pgid"
+  fi
+  local i; for i in $(seq 50); do [ -S "$ROOT/run/dbus/system_bus_socket" ] && return 0; sleep 0.2; done
+  echo "fedbuntu: Fedora's system bus didn't start" >&2
+}
+bus_stop() {
+  if has_systemd; then systemctl disable --now fedbuntu-bus.service >/dev/null 2>&1 || true; fi
+  if [ -s "$STATE/bus.pgid" ]; then kill -- "-$(cat "$STATE/bus.pgid")" 2>/dev/null || true; rm -f "$STATE/bus.pgid"; fi
+  rm -f "$ROOT/run/dbus/system_bus_socket"
+}
+
+cmd_on() {
+  need_root on
+  [ -z "${DPKG_RUNNING_VERSION:-}" ] || { echo "fedbuntu: run 'sudo fedbuntu on' yourself after the install finishes." >&2; exit 1; }
+  [ -e "$ON" ] && { echo "Fedbuntu is already on."; exit 0; }
+  command -v bwrap >/dev/null || { echo "fedbuntu: needs bubblewrap (bwrap)" >&2; exit 1; }
+  if [ "${1:-}" != "-y" ] && [ -t 0 ]; then
+    cat <<'EOF'
+Fedbuntu will:
+  - download Fedora (about 50 MB, checksum-verified) into /var/lib/fedbuntu
+  - switch OFF apt, dpkg and .deb (moved aside, not deleted): no Debian/Ubuntu updates while it's on
+  - switch ON dnf and rpm (Fedora's), and merge Fedora's programs and apps into this system
+  - make GNOME Software Fedora's, and tell every app this system is Fedora Linux
+Everything comes back with: sudo fedbuntu off
+EOF
+    read -r -p "Go? [y/N] " a; case "$a" in y|Y|yes) ;; *) echo "Nothing changed."; exit 0;; esac
+  fi
+  mkdir -p "$STATE"; : > "$STATE/parked.list"; : > "$STATE/backup.list"; : > "$MADE"
+  fedora_ready || download_fedora
+  prepare_fedora
+  sync_admins
+
+  say "Switching apt and .deb off"
+  local f
+  for f in /usr/bin/apt /usr/bin/apt-* /usr/bin/aptitude* /usr/bin/dpkg /usr/bin/dpkg-* /usr/sbin/dpkg-* \
+           /usr/bin/gdebi* /usr/sbin/synaptic* /usr/bin/debconf-apt-progress; do park "$f"; done
+
+  say "Switching dnf and rpm on"
+  link_cmd /usr/local/bin/dnf "$LIB/dnf"; link_cmd /usr/local/bin/dnf5 "$LIB/dnf"; link_cmd /usr/local/bin/yum "$LIB/dnf"
+  link_cmd /usr/local/bin/rpm "$LIB/rpm"; link_cmd /usr/local/bin/gnome-software "$LIB/gnome-software"
+  cat > /etc/profile.d/fedbuntu.sh <<'EOF'
+# Fedbuntu: Fedora's programs (installed with dnf) work as normal commands.
+case ":$PATH:" in *:/usr/lib/fedbuntu/bin:*) ;; *) PATH="$PATH:/usr/lib/fedbuntu/bin";; esac
+EOF
+  echo /etc/profile.d/fedbuntu.sh >> "$MADE"
+
+  say "Telling every app this is Fedora"
+  local t; t=$(mktemp)
+  swap_file "$(readlink -f /etc/os-release)" "$ROOT/usr/lib/os-release"
+  local PRETTY_NAME VERSION_ID VERSION_CODENAME
+  eval "$(grep -E '^(PRETTY_NAME|VERSION_ID|VERSION_CODENAME)=' "$ROOT/usr/lib/os-release")"
+  printf 'DISTRIB_ID=Fedora\nDISTRIB_RELEASE=%s\nDISTRIB_CODENAME=%s\nDISTRIB_DESCRIPTION="%s"\n' \
+    "$VERSION_ID" "${VERSION_CODENAME:-}" "$PRETTY_NAME" > "$t"; swap_file /etc/lsb-release "$t"
+  printf '%s \\n \\l\n\n' "$PRETTY_NAME" > "$t"; swap_file /etc/issue "$t"
+  printf '%s\n' "$PRETTY_NAME" > "$t"; swap_file /etc/issue.net "$t"
+  for f in fedora-release redhat-release system-release; do
+    [ -e "$ROOT/etc/$f" ] && swap_file "/etc/$f" "$(readlink -f "$ROOT/etc/$f")"
+  done
+  rm -f "$t"
+
+  say "Starting Fedora's system bus"
+  bus_start
+  say "Merging Fedora into this system"
+  "$LIB/sync"
+  date > "$ON"
+  echo
+  echo "Fedbuntu is on. Open a new terminal, then try: dnf install cowsay && cowsay hi"
+  echo "Back to normal: sudo fedbuntu off"
+}
+
+cmd_off() {
+  need_root off
+  [ -e "$ON" ] || { echo "Fedbuntu is already off."; exit 0; }
+  bus_stop
+  say "Putting apt and .deb back"
+  local f
+  while read -r f; do
+    if [ -n "$f" ] && { [ -e "$PARK$f" ] || [ -L "$PARK$f" ]; }; then mv "$PARK$f" "$f"; fi
+  done < "$STATE/parked.list"
+  say "Putting this system's own name back"
+  while read -r f; do
+    if [ -n "$f" ]; then rm -f "$f"; cp -a "$BACK$f" "$f"; fi
+  done < "$STATE/backup.list"
+  say "Removing dnf, rpm and Fedora's apps from here"
+  while read -r f; do
+    if [ -n "$f" ]; then rm -f "$f"; fi
+  done < "$MADE"
+  find "$LIB/bin" -mindepth 1 -delete 2>/dev/null || true
+  grep -l '^X-Fedbuntu=1' /usr/local/share/applications/*.desktop 2>/dev/null | xargs -r rm -f
+  rm -rf "$PARK" "$BACK"; rm -f "$ON" "$STATE/parked.list" "$STATE/backup.list" "$MADE"
+  echo "Fedbuntu is off. Fedora is still in $ROOT (sudo fedbuntu on to come back, sudo fedbuntu purge to delete it)."
+}
+
+cmd_purge() {
+  need_root purge
+  [ -e "$ON" ] && cmd_off
+  [ -d "$ROOT" ] || { echo "Nothing to delete."; exit 0; }
+  # Never delete through a mount (a home folder bound in there would be deleted with it).
+  if findmnt -rn -o TARGET | grep -q "^$ROOT"; then echo "fedbuntu: something is still mounted inside $ROOT; not deleting" >&2; exit 1; fi
+  rm -rf --one-file-system "$ROOT" "$ROOT.new"
+  echo "Fedora deleted."
+}
+
+cmd_status() {
+  if [ -e "$ON" ]; then echo "Fedbuntu $FB_VERSION: ON since $(cat "$ON")"; else echo "Fedbuntu $FB_VERSION: off"; fi
+  if fedora_ready; then grep -E '^PRETTY_NAME=' "$ROOT/usr/lib/os-release" | cut -d'"' -f2 | sed 's/^/Fedora side: /'; else echo "Fedora side: not downloaded"; fi
+  [ -S "$ROOT/run/dbus/system_bus_socket" ] && echo "Fedora system bus: running" || echo "Fedora system bus: stopped"
+  echo "apt: $(command -v apt >/dev/null && echo here || echo switched off)   dpkg: $(command -v dpkg >/dev/null && echo here || echo switched off)"
+  echo "This system says it is: $(. /etc/os-release; echo "$PRETTY_NAME")"
+}
+
+case "${1:-}" in
+  on) shift; cmd_on "$@";;
+  off) cmd_off;;
+  purge) cmd_purge;;
+  status|"") cmd_status;;
+  shell) shift; in_fedora /bin/bash "$@";;
+  run) shift; exec "$LIB/run" "$@";;
+  sync) need_root sync; "$LIB/sync";;
+  bus) need_root bus; case "${2:-}" in start) bus_start;; stop) bus_stop;; *) echo "usage: sudo fedbuntu bus start|stop"; exit 2;; esac;;
+  -v|--version|version) echo "fedbuntu $FB_VERSION";;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+esac

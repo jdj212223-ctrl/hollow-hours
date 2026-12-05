@@ -1,0 +1,12 @@
+#!/bin/bash
+# dnf here is Fedora's (Fedbuntu). Changes need root; afterwards the Fedora side is merged into this one again.
+. /usr/lib/fedbuntu/common
+if [ "$(id -u)" != 0 ]; then
+  case " $* " in *" install "*|*" remove "*|*" erase "*|*" upgrade "*|*" update "*|*" group "*|*" reinstall "*|*" swap "*|*" autoremove "*|*" downgrade "*|*" distro-sync "*)
+    exec sudo "$0" "$@";; esac
+fi
+fedora_ready || { echo "fedbuntu: Fedora isn't set up yet. Run: sudo fedbuntu on" >&2; exit 1; }
+if [ "$(id -u)" = 0 ]; then ( as_root_in_fedora dnf "$@" ); rc=$?; else ( as_user_in_fedora dnf "$@" ); rc=$?; fi
+[ "$(id -u)" = 0 ] && case " $* " in *" install "*|*" remove "*|*" erase "*|*" upgrade "*|*" update "*|*" group "*|*" reinstall "*|*" swap "*|*" autoremove "*|*" downgrade "*|*" distro-sync "*)
+  /usr/lib/fedbuntu/sync;; esac
+exit $rc

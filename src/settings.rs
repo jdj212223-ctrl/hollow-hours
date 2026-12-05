@@ -68,6 +68,12 @@ pub struct Settings {
     /// Philips Hue: the room's lights follow the infection (red/green, green, blood red). Off by default.
     #[serde(default)]
     pub hue_lights: bool,
+    /// Low vision: every piece of text bigger (F10 anywhere).
+    #[serde(default)]
+    pub big_text: bool,
+    /// Low vision: the narrator reads the screen aloud (F9 anywhere).
+    #[serde(default)]
+    pub narrator: bool,
     /// Rebound keys: action name -> key name.
     pub binds: std::collections::HashMap<String, String>,
 }
@@ -75,7 +81,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings { master: 1.0, ambience: 0.8, effects: 1.0, voices: 1.0, mic_on: false, hear_voice: true, ai_voices: true,
-            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, container_mode: false, binds: Default::default() }
+            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, binds: Default::default() }
     }
 }
 
@@ -98,6 +104,9 @@ fn change(f: impl FnOnce(&mut Settings)) {
     });
 }
 
+/// Changes a setting and saves it.
+pub fn set(f: impl FnOnce(&mut Settings)) { change(f) }
+
 pub fn set_playing(on: bool) { PLAYING.with(|p| p.set(on)); }
 
 /// The key really pressed for a game key (a rebound one, while playing).
@@ -110,12 +119,12 @@ pub fn bound(k: KeyCode) -> KeyCode {
 }
 
 /// 5.0: what used to be accessibility and flashing settings, now fixed: the full experience, always.
-pub struct Full { pub flashing: bool, pub jumpscares: bool, pub reduce_motion: bool, pub big_text: bool, pub high_contrast: bool, pub captions: bool, pub toggle_sprint: bool, pub toggle_sneak: bool, pub game_speed: f32 }
-pub const FULL: Full = Full { flashing: true, jumpscares: true, reduce_motion: false, big_text: false, high_contrast: false, captions: false, toggle_sprint: false, toggle_sneak: false, game_speed: 1.0 };
+pub struct Full { pub flashing: bool, pub jumpscares: bool, pub reduce_motion: bool, pub high_contrast: bool, pub captions: bool, pub toggle_sprint: bool, pub toggle_sneak: bool, pub game_speed: f32 }
+pub const FULL: Full = Full { flashing: true, jumpscares: true, reduce_motion: false, high_contrast: false, captions: false, toggle_sprint: false, toggle_sneak: false, game_speed: 1.0 };
 
 // ---------------- The settings screen ----------------
 
-const TABS: [&str; 6] = ["Sound", "Voice & AI", "Web & meta", "Hue lights", "Controls", "Minecraft"];
+const TABS: [&str; 7] = ["Sound", "Voice & AI", "Web & meta", "Hue lights", "Controls", "Minecraft", "Vision"];
 
 /// What the settings screen is doing: tab, row, waiting for a key to bind, where to go back.
 #[derive(Default)]
@@ -144,6 +153,11 @@ enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static st
 fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
     use Row::*;
     match tab {
+        6 => vec![
+            Toggle("Larger text", s.big_text, |s, v| s.big_text = v, "Every word in the game, a quarter bigger: menus, the HUD, speech bubbles, notes and books. F10 turns it on or off from anywhere."),
+            Toggle("Narrator", s.narrator, |s, v| s.narrator = v, "Reads the screen aloud with your computer's own speech: the menu choice you're on and what it does, settings, messages, notes and books, and what happens while you play. F9 turns it on or off from anywhere, even before you can find this menu. While you play, F7 reads your status: where you are, the time, infection, food, water and who's left."),
+            Text("F9: narrator  ·  F10: larger text  ·  F7: say my status".into()),
+        ],
         5 => {
             let (ins, worlds) = ui.mc.clone().unwrap_or_default();
             let pick = |v: &[String], i: usize| if v.is_empty() { "none found".to_string() } else { format!("‹ {} ›", v[i % v.len()]) };
@@ -217,13 +231,13 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
 /// Draws the settings screen and handles its keys.
 pub fn screen(g: &mut Game) {
     let s = get();
-    let big = FULL.big_text;
+    let big = with(|s| s.big_text);
     let soft = Color::new(0.65, 0.67, 0.75, 1.0);
     ui::backdrop();
     ui::header("Settings", "");
     ui::text(crate::rewrite::ghost_note().unwrap_or(crate::rewrite::settings_sub()), 290.0, 84.0, 14.0, Color::new(1.0, 0.55, 0.45, 0.9));
     // 5.0 layout: the sections down the left, the chosen one's options on the right.
-    const SUBS: [&str; 6] = ["volume", "mic, AI voices, modes", "updates, deep meta", "your room's lights", "keys, mouse", "HH-Link, worlds"];
+    const SUBS: [&str; 7] = ["volume", "mic, AI voices, modes", "updates, deep meta", "your room's lights", "keys, mouse", "HH-Link, worlds", "bigger text, narrator"];
     let (sx, sy, sw) = (ui::LEFT - 14.0, 132.0, 190.0);
     ui::panel(sx - 6.0, sy - 8.0, sw + 12.0, TABS.len() as f32 * 50.0 + 12.0);
     for (i, name) in TABS.iter().enumerate() {
@@ -243,8 +257,8 @@ pub fn screen(g: &mut Game) {
     }
     if g.settings_ui.tab == 5 && g.settings_ui.mc.is_none() { g.settings_ui.mc = Some((crate::mclink::installs(), crate::mclink::worlds())); }
     let list = rows(g.settings_ui.tab, &s, &g.settings_ui, &g.hue);
-    let row_h = if big { 40.0 } else { 36.0 };
-    let size = if big { 22.0 } else { 18.0 };
+    let row_h = if big { 42.0 } else { 36.0 };
+    let size = 18.0; // Larger text scales it (crate::draw_text)
     // The right column.
     let (x0, cw) = (sx + sw + 24.0, VW - ui::LEFT + 14.0 - (sx + sw + 24.0));
     let (lx, value_x) = (x0 + 16.0, x0 + cw - 230.0);
@@ -290,6 +304,18 @@ pub fn screen(g: &mut Game) {
             }
         }
     }
+    // The narrator: the section when it changes, then the row you're on, its value and what it does.
+    crate::narrator::focus("settings-tab", &format!("Settings, {}", TABS[g.settings_ui.tab]));
+    if let Some(r) = list.get(g.settings_ui.row) {
+        let said = match r {
+            Row::Slider(l, v, _) => format!("{l}, {} percent", (v * 100.0).round()),
+            Row::Toggle(l, v, _, d) => format!("{l}, {}. {d}", if *v { "on" } else { "off" }),
+            Row::Browser(b) => format!("Helix pages open in {b}. Left and right to choose."),
+            Row::Info(t, d) => format!("{t}. {d}"),
+            Row::Text(t) => t.clone(),
+        };
+        crate::narrator::focus("settings-row", &said);
+    }
     if list.len() > 9 {
         draw_text(&format!("{} / {}", g.settings_ui.row + 1, list.len()), x0 + cw - 60.0, 146.0, 14.0, ui::dim());
     }
@@ -297,6 +323,7 @@ pub fn screen(g: &mut Game) {
     if g.settings_ui.tab == 3 {
         let text = g.hue.info().1;
         let msg = if text.is_empty() { "Turn Hue lights on, or choose Find my Hue Bridge.".to_string() } else { text };
+        crate::narrator::note("hue", &msg);
         let lines = wrap(&msg, cw - 36.0, 16.0);
         let y0 = 186.0 + list.len() as f32 * row_h - 10.0;
         ui::panel(x0, y0, cw, 14.0 + lines.len() as f32 * 21.0);

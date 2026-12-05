@@ -92,6 +92,10 @@ thread_local! {
 }
 
 pub(crate) fn caption(who: &str, text: &str, t: f32, color: Color) {
+    // The narrator reads the story's words (the characters' own lines too, when AI voices don't).
+    if who.is_empty() || !crate::settings::with(|s| s.ai_voices) {
+        crate::narrator::note("caption", &if who.is_empty() { text.to_string() } else { format!("{who}: {text}") });
+    }
     // Typed out letter by letter.
     let shown: String = text.chars().take((t * 38.0) as usize).collect();
     let lines = wrap(&shown, VW - 160.0, 24.0);
@@ -204,7 +208,9 @@ pub(crate) fn draw_intro(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> b
         let col = if who == "You" { Color::new(0.85, 0.85, 0.95, 1.0) } else { face_color(who.split(' ').next().unwrap_or(who)) };
         if t >= WAKE { caption(who, line, lt, col); }
     }
-    draw_text("Enter = next line   Space = skip   Esc = back", VW - 400.0, 24.0, 18.0, Color::new(0.6, 0.6, 0.65, 0.8));
+    let keys = "Enter = next line   Space = skip   Esc = back";
+    draw_text(keys, VW - measure_text(keys, None, 18, 1.0).width - 20.0, 24.0, 18.0, Color::new(0.6, 0.6, 0.65, 0.8));
+    crate::narrator::note("hints", "Enter, next line. Space, skip. Escape, back.");
     false
 }
 

@@ -38,6 +38,15 @@ The cozy house · the beach at 3 AM · the empty pool (very liminal).
 3. **Many phobias**: turn each one ON (the world uses it) or OFF (it never happens): darkness, water, dolls, being
    chased, crowds, empty places
 
+## Low vision
+For blurry eyes (dilating drops, a bad day, or poor sight): **Settings > Vision**, or the F keys on any screen.
+- **F9: Narrator.** Reads the screen aloud with your computer's own speech (offline): the menu choice you're on and
+  what it does, every settings row and its value, screen titles, the key hints, messages, notes and books, the story,
+  and while you play: where you are, what just happened, and what E does here.
+- **F7: say my status** (while playing): where you are, the time, infection, food, water and who's left.
+- **F10: Larger text.** Every word in the game a quarter bigger: menus, the HUD, speech bubbles, notes and books.
+- Linux needs `espeak-ng` (or `espeak`, or `spd-say`) for the narrator; macOS and Windows have speech built in.
+  Not on phones yet.
 ## Story mode (S on the title screen)
 Five nights (six, if you ask the right question) in Infection mode, each with its own goals (top left), a title card before it and a dawn after it:
 **1 Lights Out** (survive, check the generator, hide once) · **2 Wear Their Face** (disguise, overhear 3 pieces of intel,

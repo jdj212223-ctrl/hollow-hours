@@ -206,6 +206,7 @@ pub fn dim_over_game(k: f32) {
 
 /// Big title, a small "HOLLOW HOURS" with a lamp-dot over it, and a fading line under it.
 pub fn header(title: &str, sub: &str) {
+    crate::narrator::focus("header", &format!("{title}. {sub}"));
     let pulse = 0.6 + 0.4 * (get_time() as f32 * 2.0).sin();
     draw_circle(LEFT + 4.0, 41.0, 4.0, a(warm(), pulse));
     draw_circle(LEFT + 4.0, 41.0, 8.0, a(warm(), 0.15 * pulse));
@@ -219,13 +220,14 @@ pub fn header(title: &str, sub: &str) {
     }
     if !sub.is_empty() {
         for (i, l) in wrap(sub, VW - 2.0 * LEFT, 18.0).iter().take(2).enumerate() {
-            text(l, LEFT, 138.0 + i as f32 * 22.0, 18.0, soft());
+            text(l, LEFT, 138.0 + i as f32 * 22.0 * crate::text_scale(), 18.0, soft());
         }
     }
 }
 
 /// A centered header (pause, game over, consent).
 pub fn header_center(title: &str, sub: &str, y: f32, color: Color) {
+    crate::narrator::focus("header", &format!("{title}. {sub}"));
     let w = measure_text(title, None, 60, 1.0).width.min(VW - 120.0);
     glow(VW / 2.0 - w / 2.0, y - 44.0, w, 54.0, tint(color), 0.6);
     text(title, VW / 2.0 - w / 2.0 + 2.0, y + 2.0, 60.0, a(BLACK, 0.5));
@@ -275,6 +277,7 @@ pub fn hit(x: f32, y: f32, w: f32, h: f32) -> (bool, bool) {
 pub fn choices(items: &[&str], sel: usize, x: f32, y: f32, w: f32) -> (Option<usize>, bool) {
     let mut hover = None;
     let mut click = false;
+    if let Some(l) = items.get(sel) { crate::narrator::focus("choice", l); }
     for (i, label) in items.iter().enumerate() {
         let ry = y + i as f32 * 52.0;
         let (over, c) = hit(x, ry, w, 42.0);
@@ -287,6 +290,7 @@ pub fn choices(items: &[&str], sel: usize, x: f32, y: f32, w: f32) -> (Option<us
 
 /// A text box: its label over it, the text, a blinking cursor when focused. `hidden` shows dots.
 pub fn field(label: &str, value: &str, focused: bool, hidden: bool, x: f32, y: f32, w: f32) {
+    if focused { crate::narrator::focus("field", &format!("{label}, text box")); }
     text(&label.to_uppercase(), x + 4.0, y, 14.0, if focused { warm() } else { dim() });
     let by = y + 8.0;
     if focused { glow(x, by, w, 44.0, warm(), 0.5); }
@@ -335,6 +339,7 @@ pub fn keycap(k: &str, x: f32, y: f32, size: f32) -> f32 {
 
 /// Key hints along the bottom: [Enter] play  [Esc] back ...
 pub fn hints(keys: &[(&str, &str)]) {
+    crate::narrator::note("hints", &format!("Keys: {}", keys.iter().map(|(k, l)| format!("{}, {l}", spoken_key(k))).collect::<Vec<_>>().join(". ")));
     let y = VH - 24.0;
     for i in 0..8 {
         let f = i as f32 / 8.0;
@@ -349,9 +354,20 @@ pub fn hints(keys: &[(&str, &str)]) {
     }
 }
 
+/// A key cap's name, the way you'd say it.
+fn spoken_key(k: &str) -> String {
+    match k {
+        "↑↓" => "up and down".into(),
+        "←→" => "left and right".into(),
+        "Esc" => "escape".into(),
+        k => k.to_string(),
+    }
+}
+
 /// A message toast (errors warm, the rest soft), just above the hints.
 pub fn status(msg: &str) {
     if msg.is_empty() { return; }
+    crate::narrator::note("status", msg);
     let w = measure_text(msg, None, 18, 1.0).width + 32.0;
     let c = tint(Color::new(1.0, 0.72, 0.42, 1.0));
     glow(LEFT, VH - 94.0, w, 34.0, c, 0.5);

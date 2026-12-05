@@ -287,6 +287,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         draw_text("THE REWRITE", 46.0, 106.0, 16.0, Color::new(0.45, 1.0, 0.55, 0.75));
         ui::text(rewrite::tagline(), 160.0, 106.0, 15.0, ui::soft());
     }
+    if !g.status.is_empty() { crate::narrator::note("status", &g.status); }
     if !g.status.is_empty() { ui::text(&g.status, 46.0, 128.0, 16.0, Color::new(1.0, 0.75, 0.4, 1.0)); }
     let m = menu(g);
     for (i, (k, name, _)) in m.iter().enumerate() {
@@ -303,7 +304,8 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         ui::text(name, x + 36.0 + if sel { 4.0 } else { 0.0 }, y + 18.0, if big { 20.0 } else { 18.0 }, c);
     }
     // What the highlighted one is: a tag beside it, out over the room.
-    if let Some((_, _, what)) = m.get(g.title_sel) {
+    if let Some((k, name, what)) = m.get(g.title_sel) {
+        crate::narrator::focus("title", &format!("{name}, key {k}. {what}"));
         let (x, y, w, h) = row(&m, g.title_sel);
         let tw = measure_text(what, None, 15, 1.0).width + 24.0;
         let tx = x + w + 4.0;

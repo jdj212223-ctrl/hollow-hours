@@ -17,6 +17,7 @@ Requires:       mesa-dri-drivers
 Requires:       libX11
 Requires:       libXi
 Requires:       alsa-lib
+Recommends:     espeak-ng
 
 %description
 Hollow Hours: a small horror game where the characters are real AIs.

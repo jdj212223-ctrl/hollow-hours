@@ -23,16 +23,23 @@ pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
     lines
 }
 
+/// A text size that keeps `t` within `w` (Larger text can push a HUD line off the edge).
+fn fit(t: &str, size: f32, w: f32) -> f32 {
+    let m = measure_text(t, None, size as u16, 1.0).width;
+    if m <= w { size } else { (size * w / m).floor() }
+}
+
 pub(crate) fn bubble(text: &str, via: &str, x: f32, y: f32) {
-    let fs = if settings::FULL.big_text { 24.0 } else { 18.0 };
-    let w = fs / 18.0 * 280.0;
+    // Drawn at 18; Larger text makes the letters, and so the bubble, bigger.
+    let (fs, k) = (18.0, crate::text_scale());
+    let w = k * 280.0;
     let lines = wrap(text, w - 20.0, fs);
-    let h = lines.len() as f32 * fs + if via.is_empty() { 10.0 } else { 24.0 };
+    let h = lines.len() as f32 * fs * k + if via.is_empty() { 10.0 } else { 24.0 * k };
     let bx = (x - w / 2.0).clamp(4.0, VW - w - 4.0);
     let by = (y - h - 26.0).max(4.0);
     ui::bubble_box(bx, by, w, h, x);
     for (i, l) in lines.iter().enumerate() {
-        ui::text(l, bx + 10.0, by + fs + 2.0 + i as f32 * fs, fs, ui::ink());
+        ui::text(l, bx + 10.0, by + (fs + i as f32 * fs) * k + 2.0, fs, ui::ink());
     }
     if !via.is_empty() {
         draw_text(via, bx + 10.0, by + h - 7.0, 13.0, ui::soft());
@@ -426,6 +433,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         else if near_tile(g, 'y') { Some(if g.resting { "Resting (move or E to get up)".to_string() } else { "E: rest in your bed".to_string() }) }
         else if lore::near(g).is_some() && g.note.is_none() { Some("E: read".to_string()) } else { None };
     if let (Some(t), Screen::Play) = (prompt, g.screen) {
+        crate::narrator::note("prompt", &t.replacen("E: ", "Press E to ", 1));
         if g.view3d { draw_text(&t, sw / 2.0 - measure_text(&t, None, 20, 1.0).width / 2.0, sh / 2.0 + 70.0, 20.0, YELLOW); }
         else { draw_text(&t, g.pos.x - 40.0, g.pos.y - 22.0, 16.0, YELLOW); }
     }
@@ -436,7 +444,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         draw_text(t, sw - measure_text(t, None, 16, 1.0).width - 16.0, 23.0, 16.0, WHITE);
     }
     // Flashing lights (only if turned on through the four warnings): lightning, and a strobe when a jumpscare starts.
-    let (flashing, jumpscares, high_contrast, big) = { let f = settings::FULL; (f.flashing, f.jumpscares, f.high_contrast, f.big_text) };
+    let (flashing, jumpscares, high_contrast, big) = { let f = settings::FULL; (f.flashing, f.jumpscares, f.high_contrast, crate::text_scale() > 1.0) };
     if flashing && g.flash_t > 0.0 {
         draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(0.9, 0.92, 1.0, (g.flash_t / 0.15).min(1.0) * 0.8));
     }
@@ -459,11 +467,11 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     // Captions (accessibility): what you'd hear, as text.
     let caps = g.sfx.recent_captions();
     for (k, c) in caps.iter().rev().enumerate() {
-        let size = if big { 24.0 } else { 18.0 };
-        let w = measure_text(c, None, size as u16, 1.0).width + 16.0;
+        let size = 18.0 * if big { 1.25 } else { 1.0 }; // the box; draw_text scales the letters itself
+        let w = measure_text(c, None, 18, 1.0).width + 16.0;
         let y = sh - 50.0 - k as f32 * (size + 10.0);
         draw_rectangle(sw / 2.0 - w / 2.0, y - size, w, size + 8.0, Color::new(0.0, 0.0, 0.0, 0.75));
-        draw_text(c, sw / 2.0 - w / 2.0 + 8.0, y, size, WHITE);
+        draw_text(c, sw / 2.0 - w / 2.0 + 8.0, y, 18.0, WHITE);
     }
     // 6.2 Nightmare: the lights went out for no reason.
     let b = nightmare::black();
@@ -557,6 +565,23 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         let p2 = format!("{}  ·  {}", m_name, g.time_text());
         if measure_text(&p2, None, 18, 1.0).width <= max_w { p2 } else { m_name.clone() } };
     ui::text(&place, mid, y0 + 24.0, 18.0, ui::ink());
+    crate::narrator::note("place", &m_name);
+    // F7 reads this out: the HUD in words.
+    {
+        let pc = |v: f32| (v.clamp(0.0, 1.0) * 100.0).round();
+        let mut w = format!("{m_name}, {}. ", g.time_text());
+        if g.infection {
+            w += &format!("{} {} percent. ", if tube::robot() { "Corruption" } else { "Infection" }, pc(g.inf));
+            if !tube::robot() { w += &format!("Food {}, water {}. ", pc(g.food), pc(g.water)); }
+            let infected = g.chars.iter().filter(|c| c.infected).count();
+            let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
+            w += &format!("Alive {} minutes {} seconds. {infected} infected. {} of {total} kind ones left.", (g.survived / 60.0) as i32, g.survived as i32 % 60, total - sick);
+        } else {
+            w += &format!("Fear {} percent.", pc(g.fear));
+        }
+        if g.hidden { w += " You're hidden."; }
+        crate::narrator::set_hud(w);
+    }
     for (i, l) in g.log.iter().rev().take(2).enumerate() {
         let mut t = l.clone();
         let mut cut = false;
@@ -596,11 +621,11 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         let infected = g.chars.iter().filter(|c| c.infected).count();
         let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
         if reborn::on() {
-            draw_text(&format!("{}:{:02} adrift  ·  {} hollow  ·  {}/{} family left", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected, total - sick, total),
-                right, y0 + 58.0, 14.0, reborn::VIOLET);
+            let t = format!("{}:{:02} adrift  ·  {} hollow  ·  {}/{} family left", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected, total - sick, total);
+        draw_text(&t, right, y0 + 58.0, fit(&t, 14.0, sw - right - 8.0), reborn::VIOLET);
         } else {
-        draw_text(&format!("{}:{:02} alive  ·  {} infected  ·  {}/{} kind left", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected, total - sick, total),
-            right, y0 + 58.0, 14.0, Color::new(0.5, 0.95, 0.4, 1.0));
+        let t = format!("{}:{:02} alive  ·  {} infected  ·  {}/{} kind left", (g.survived / 60.0) as i32, g.survived as i32 % 60, infected, total - sick, total);
+        draw_text(&t, right, y0 + 58.0, fit(&t, 14.0, sw - right - 8.0), Color::new(0.5, 0.95, 0.4, 1.0));
         }
         if g.hidden { draw_text("HIDDEN (H to come out)", mid + 260.0, y0 + 24.0, 15.0, Color::new(0.8, 0.85, 1.0, 1.0)); }
         if let Some(n) = &g.net {
@@ -617,7 +642,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         else if g.survived > 60.0 || !g.infection && g.clock > 60.0 { "P = panic  ·  Esc = menu" }
         else if g.infection { if g.net.is_some() { "Space run · Shift sneak · H hide · V voice · R radio" } else { "Space run · Shift sneak · H hide · F hit · Q drone" } }
         else { "WASD move · E talk · P PANIC · Esc menu" };
-    draw_text(keys, right, y0 + 76.0, 12.0, Color::new(0.5, 0.52, 0.6, 1.0));
+    draw_text(keys, right, y0 + 76.0, fit(keys, 12.0, sw - right - 8.0), Color::new(0.5, 0.52, 0.6, 1.0));
     if g.vest.enabled { draw_text("vest ON", sw - 70.0, y0 + 24.0, 16.0, Color::new(0.4, 0.9, 0.5, 1.0)); }
     story::draw(g, sw, sh);
 }

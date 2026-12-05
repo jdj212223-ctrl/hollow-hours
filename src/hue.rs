@@ -149,17 +149,27 @@ fn agent(secs: f32) -> ureq::Agent {
 /// The internet lookup uses the normal, checked TLS.
 fn web_agent() -> ureq::Agent { ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build() }
 
-/// Is there a Hue Bridge at this address? Returns (http or https, its name, its id).
-fn verify(a: &ureq::Agent, ip: &str) -> Option<(String, String, String)> {
-    for scheme in ["http", "https"] {
+/// Is there a Hue Bridge at this address? Returns (http or https, its real address, its name, its id).
+/// HTTPS first (every bridge since 2015 has it). Newer bridges answer plain http with a redirect: a GET follows
+/// it, but linking (POST) and the lights (PUT) don't, so we keep where the answer really came from.
+fn verify(a: &ureq::Agent, ip: &str) -> Option<(String, String, String, String)> {
+    for scheme in ["https", "http"] {
         let Ok(r) = a.get(&format!("{scheme}://{ip}/api/config")).call() else { continue };
+        let (scheme, addr) = final_place(r.get_url()).unwrap_or((scheme.to_string(), ip.to_string()));
         let Ok(v) = r.into_json::<Value>() else { continue };
         if let Some(id) = v["bridgeid"].as_str() {
             let name = v["name"].as_str().unwrap_or("Hue Bridge").to_string();
-            return Some((scheme.to_string(), name, id.to_lowercase()));
+            return Some((scheme, addr, name, id.to_lowercase()));
         }
     }
     None
+}
+
+/// "https://192.168.1.5/api/config" -> ("https", "192.168.1.5").
+fn final_place(url: &str) -> Option<(String, String)> {
+    let (scheme, rest) = url.split_once("://")?;
+    let addr = rest.split('/').next()?;
+    (!addr.is_empty() && (scheme == "http" || scheme == "https")).then(|| (scheme.to_string(), addr.to_string()))
 }
 
 /// SSDP (UPnP): ask everyone on the network "who's there?"; bridges answer with "IpBridge" / "hue-bridgeid".
@@ -288,7 +298,7 @@ fn search(a: &ureq::Agent, set: &dyn Fn(Phase, &str)) -> Option<(String, String,
         for ip in ips {
             if tried.contains(&ip) { continue; }
             tried.push(ip.clone());
-            if let Some((scheme, name, id)) = verify(a, &ip) { return Some((ip, scheme, name, id)); }
+            if let Some((scheme, addr, name, id)) = verify(a, &ip) { return Some((addr, scheme, name, id)); }
         }
         None
     };
@@ -314,7 +324,17 @@ fn search(a: &ureq::Agent, set: &dyn Fn(Phase, &str)) -> Option<(String, String,
 fn run(rx: std::sync::mpsc::Receiver<Msg>, shared: Arc<Mutex<Shared>>) {
     let a = agent(2.0);
     let set = |p: Phase, t: &str| { if let Ok(mut s) = shared.lock() { s.phase = p; s.text = t.to_string(); } };
-    if let Some((_, ip, name)) = linked() { set(Phase::Paired(ip.clone(), name.clone()), &format!("Linked to {name} ({ip}). Your lights follow the infection.")); }
+    if let Some((_, ip, name)) = linked() {
+        // Linked before 6.2.1: the saved http address may only be a redirect now. Check where the bridge really answers.
+        let s = saved();
+        if let Some((scheme, addr, _, id)) = verify(&a, &ip) {
+            if s["id"].as_str() == Some(&id) && (s["scheme"].as_str() != Some(&scheme) || addr != ip) {
+                save(&json!({"ip": addr, "user": s["user"], "scheme": scheme, "name": s["name"], "id": id}));
+            }
+        }
+        let ip = saved()["ip"].as_str().unwrap_or(&ip).to_string();
+        set(Phase::Paired(ip.clone(), name.clone()), &format!("Linked to {name} ({ip}). Your lights follow the infection."));
+    }
     // The bridge found last (waiting for the button + Enter): (address, http/https, name, id).
     let mut found: Option<(String, String, String, String)> = None;
     let mut look = Look::Normal;
@@ -527,14 +547,64 @@ mod tests {
         });
         let a = agent(2.0);
         let ip = format!("127.0.0.1:{port}");
-        let (scheme, name, id) = verify(&a, &ip).expect("the fake bridge is a bridge");
-        assert_eq!((scheme.as_str(), name.as_str(), id.as_str()), ("http", "Test Bridge", "abc123"));
+        let (scheme, addr, name, id) = verify(&a, &ip).expect("the fake bridge is a bridge");
+        assert_eq!((scheme.as_str(), addr.as_str(), name.as_str(), id.as_str()), ("http", ip.as_str(), "Test Bridge", "abc123"));
         assert!(verify(&agent(0.5), "127.0.0.1:1").is_none(), "nothing there: not a bridge");
         let ask = || a.post(&format!("http://{ip}/api")).send_json(json!({"devicetype": "hollow_hours#game"})).unwrap().into_json::<Value>().unwrap();
         assert_eq!(ask()[0]["error"]["type"].as_i64(), Some(101), "button not pressed yet");
         std::thread::sleep(Duration::from_millis(50));
         pressed.store(true, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(ask()[0]["success"]["username"].as_str(), Some("key42"));
+    }
+
+    /// Newer bridges answer plain http with a redirect to their real address. Finding it (a GET) follows the
+    /// redirect, so the game must save where it ended up: linking (POST) and the lights (PUT) don't follow redirects.
+    #[test]
+    fn a_bridge_that_redirects_still_links_and_lights() {
+        use std::io::{Read, Write};
+        let real = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let real_port = real.local_addr().unwrap().port();
+        let got_put = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let g2 = got_put.clone();
+        std::thread::spawn(move || {
+            for s in real.incoming() {
+                let Ok(mut s) = s else { continue };
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let body = if req.starts_with("GET /api/config") { r#"{"name":"New Bridge","bridgeid":"DEF456"}"#.to_string() }
+                    else if req.starts_with("POST /api") { r#"[{"success":{"username":"key77"}}]"#.into() }
+                    else if req.starts_with("GET /api/key77/lights") { r#"{"1":{"state":{"on":true,"bri":100,"reachable":true}}}"#.into() }
+                    else if req.starts_with("PUT /api/key77/lights/1/state") { g2.store(true, std::sync::atomic::Ordering::SeqCst); "[]".into() }
+                    else { "{}".into() };
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+            }
+        });
+        let front = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let front_port = front.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for s in front.incoming() {
+                let Ok(mut s) = s else { continue };
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let _ = write!(s, "HTTP/1.1 308 Permanent Redirect\r\nLocation: http://127.0.0.1:{real_port}{path}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let a = agent(2.0);
+        let old_way = a.post(&format!("http://127.0.0.1:{front_port}/api")).send_json(json!({"devicetype": "hollow_hours#game"}))
+            .ok().and_then(|r| r.into_json::<Value>().ok());
+        assert!(old_way.map_or(true, |v| v[0]["success"].is_null()), "the bug: linking through the redirect fails");
+        let (scheme, addr, name, id) = verify(&a, &format!("127.0.0.1:{front_port}")).expect("found through the redirect");
+        assert_eq!((name.as_str(), id.as_str()), ("New Bridge", "def456"));
+        assert_eq!(addr, format!("127.0.0.1:{real_port}"), "saves where the bridge really is");
+        let v: Value = a.post(&format!("{scheme}://{addr}/api")).send_json(json!({"devicetype": "hollow_hours#game"})).unwrap().into_json().unwrap();
+        assert_eq!(v[0]["success"]["username"].as_str(), Some("key77"), "linking works");
+        let base = format!("{scheme}://{addr}/api/key77");
+        let ids = lights(&a, &base).expect("the lights answer");
+        paint(&a, &base, &ids, 0.7, 0.29, 254, 1);
+        assert!(got_put.load(std::sync::atomic::Ordering::SeqCst), "the light really changed");
     }
 }
 

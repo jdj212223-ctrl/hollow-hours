@@ -6,3 +6,4 @@ Exec=hollow-hours
 Icon=io.github.jdj212223_ctrl.HollowHours
 Terminal=false
 Categories=Game;
+StartupWMClass=io.github.jdj212223_ctrl.HollowHours

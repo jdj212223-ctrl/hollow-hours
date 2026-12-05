@@ -168,3 +168,48 @@ pub fn cpu_name() -> String {
 pub fn os_name() -> &'static str {
     if cfg!(target_os = "macos") { "Mac" } else if cfg!(windows) { "Windows PC" } else { "Linux" }
 }
+
+/// The game's id on Linux: the window's class (X11) / app id (Wayland), the Flatpak's id and the launcher's name.
+/// GNOME looks it up to show "Hollow Hours" and the icon (instead of "miniquad-application").
+pub const APP_ID: &str = "io.github.jdj212223_ctrl.HollowHours";
+
+/// Linux outside Flatpak (the tar.gz, a container, a self-built copy): put a launcher and the icon in the user's
+/// own folders, so GNOME and other desktops know the window. Runs before the window opens. Only rewrites the
+/// launcher when the game moved. The Flatpak brings its own.
+pub fn linux_launcher() {
+    if !cfg!(target_os = "linux") || std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists() { return; }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let share = std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| home().join(".local/share"));
+    let _ = write_launcher(&share, &exe);
+}
+
+fn write_launcher(share: &std::path::Path, exe: &std::path::Path) -> std::io::Result<()> {
+    let icon = share.join("icons/hicolor/256x256/apps").join(format!("{APP_ID}.png"));
+    if !icon.exists() {
+        std::fs::create_dir_all(icon.parent().unwrap())?;
+        std::fs::write(&icon, include_bytes!("../linux/hollow-hours.png"))?;
+    }
+    let apps = share.join("applications");
+    std::fs::create_dir_all(&apps)?;
+    let file = apps.join(format!("{APP_ID}.desktop"));
+    let exe = exe.display().to_string().replace('\\', "\\\\").replace('"', "\\\"");
+    let text = format!("[Desktop Entry]\nType=Application\nName=Hollow Hours\nComment=A small horror game where the characters are real AIs\n\
+        Exec=\"{exe}\"\nPath={dir}\nIcon={APP_ID}\nStartupWMClass={APP_ID}\nTerminal=false\nCategories=Game;\n",
+        dir = std::path::Path::new(&exe).parent().map(|p| p.display().to_string()).unwrap_or_default());
+    if std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) { std::fs::write(&file, text)?; }
+    Ok(())
+}
+
+#[cfg(test)]
+mod launcher_tests {
+    #[test]
+    fn linux_launcher_names_the_window() {
+        let share = std::env::temp_dir().join(format!("hh-launcher-{}", std::process::id()));
+        super::write_launcher(&share, std::path::Path::new("/opt/Hollow Hours/hollow-hours")).unwrap();
+        let d = std::fs::read_to_string(share.join("applications/io.github.jdj212223_ctrl.HollowHours.desktop")).unwrap();
+        assert!(d.contains("Name=Hollow Hours\n") && d.contains("StartupWMClass=io.github.jdj212223_ctrl.HollowHours\n"));
+        assert!(d.contains("Exec=\"/opt/Hollow Hours/hollow-hours\"\n") && d.contains("Path=/opt/Hollow Hours\n"));
+        assert!(share.join("icons/hicolor/256x256/apps/io.github.jdj212223_ctrl.HollowHours.png").exists());
+        let _ = std::fs::remove_dir_all(&share);
+    }
+}

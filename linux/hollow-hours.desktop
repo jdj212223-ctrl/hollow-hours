@@ -6,3 +6,4 @@ Exec=sh -c 'cd "$(dirname "%k")" && ./hollow-hours'
 Icon=hollow-hours
 Terminal=false
 Categories=Game;
+StartupWMClass=io.github.jdj212223_ctrl.HollowHours

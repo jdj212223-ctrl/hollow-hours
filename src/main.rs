@@ -1971,7 +1971,10 @@ const VW: f32 = MW as f32 * T;
 const VH: f32 = MH as f32 * T + HUD;
 
 fn window_conf() -> Conf {
-    Conf { window_title: "Hollow Hours".into(), window_width: VW as i32, window_height: VH as i32, window_resizable: true, high_dpi: true, ..Default::default() }
+    platform::linux_launcher();
+    let mut wm = miniquad::conf::Platform::default();
+    wm.linux_wm_class = platform::APP_ID; // GNOME shows "Hollow Hours" and the icon, not "miniquad-application"
+    Conf { window_title: "Hollow Hours".into(), window_width: VW as i32, window_height: VH as i32, window_resizable: true, high_dpi: true, platform: wm, ..Default::default() }
 }
 
 /// How wide the canvas is right now: at least VW, wider on wide windows (so full screen is filled, not black

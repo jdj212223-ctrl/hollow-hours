@@ -1,5 +1,5 @@
 //! VR (6.1): Hollow Hours in a headset, through OpenXR. Meta Quest (the Quest .apk starts straight in VR) and PC
-//! headsets (SteamVR, Quest Link / Air Link, Windows Mixed Reality, Monado on Linux: Settings → Web & meta → VR, or
+//! headsets (SteamVR, Quest Link / Air Link, Windows Mixed Reality, Monado on Linux: Settings → Game → VR, or
 //! start the game with `--vr` / HOLLOW_VR=1).
 //!
 //! How it works: the game keeps drawing exactly as it does on a screen (the 2D canvas, the 3D view). In the headset:
@@ -149,9 +149,9 @@ fn hand(at: Vec3, rot: Mat3, flashlight: bool, lit: bool) {
         // the flashlight: a long body, a wider head, and the lens (lit while the world is on)
         obox(at + fwd * 0.07, rot, vec3(0.014, 0.014, 0.06), Color::new(0.3, 0.29, 0.27, 1.0));
         obox(at + fwd * 0.135, rot, vec3(0.022, 0.022, 0.014), Color::new(0.4, 0.38, 0.35, 1.0));
-        draw_sphere(at + fwd * 0.15, 0.017, None, if lit { Color::new(1.0, 0.93, 0.72, 1.0) } else { Color::new(0.35, 0.35, 0.35, 1.0) });
+        crate::view3d::sphere(at + fwd * 0.15, 0.017, None, if lit { Color::new(1.0, 0.93, 0.72, 1.0) } else { Color::new(0.35, 0.35, 0.35, 1.0) });
     } else {
-        draw_sphere(at + fwd * 0.06 + rot * vec3(0.0, 0.03, 0.0), 0.01, None, Color::new(0.55, 0.45, 0.9, 1.0));
+        crate::view3d::sphere(at + fwd * 0.06 + rot * vec3(0.0, 0.03, 0.0), 0.01, None, Color::new(0.55, 0.45, 0.9, 1.0));
     }
 }
 
@@ -193,7 +193,7 @@ fn theater(g: &Game, eye: Vec3, dir: Vec3, t: f32) {
             let a = (h % 6283) as f32 / 1000.0;
             let e = -0.9 + ((h / 6283) % 1000) as f32 / 1000.0 * 1.8;
             let p = eye + vec3(a.cos() * e.cos(), e.sin(), a.sin() * e.cos()) * 25.0;
-            draw_sphere(p, 0.06, None, Color::new(0.85, 0.8, 1.0, 0.4 + 0.4 * (t * 0.7 + i as f32).sin().abs()));
+            crate::view3d::sphere(p, 0.06, None, Color::new(0.85, 0.8, 1.0, 0.4 + 0.4 * (t * 0.7 + i as f32).sin().abs()));
         }
     } else {
         // The cozy house's living room: wooden floor, a rug, walls, a lamp, a window with the night outside.
@@ -214,7 +214,7 @@ fn theater(g: &Game, eye: Vec3, dir: Vec3, t: f32) {
         let fl = 0.9 + 0.1 * (t * 11.0).sin() * (t * 2.3).sin();
         draw_cylinder(lamp, 0.04, 0.05, 1.6, None, Color::new(0.15, 0.15, 0.15, 1.0));
         draw_cylinder(lamp + vec3(0.0, 1.55, 0.0), 0.16, 0.26, 0.3, None, Color::new(0.95 * fl, 0.8 * fl, 0.55 * fl, 1.0));
-        draw_sphere(lamp + vec3(0.0, 1.6, 0.0), 1.3, None, Color::new(1.0, 0.85, 0.5, 0.05 * fl));
+        crate::view3d::sphere(lamp + vec3(0.0, 1.6, 0.0), 1.3, None, Color::new(1.0, 0.85, 0.5, 0.05 * fl));
     }
     // The family, around you on both sides of the screen, turned to you.
     let fam = super::kind_characters();
@@ -234,13 +234,13 @@ fn theater(g: &Game, eye: Vec3, dir: Vec3, t: f32) {
             draw_cube(base + side * s * scale + vec3(0.0, 0.17 * scale, 0.0), vec3(0.09, 0.34, 0.09) * scale, None, Color::new(col.r * 0.7, col.g * 0.7, col.b * 0.7, 1.0));
         }
         let head = base + vec3(0.0, 1.05 * scale + breathe, 0.0);
-        draw_sphere(head, 0.22 * scale, None, col);
+        crate::view3d::sphere(head, 0.22 * scale, None, col);
         // Eyes on the side of the head that faces you.
         let to = (eye - head).normalize_or_zero();
         let across = vec3(-to.z, 0.0, to.x).normalize_or_zero();
         let eye_col = if reb { super::reborn::EYES } else { BLACK };
         for sg in [-1.0, 1.0] {
-            draw_sphere(head + to * 0.2 * scale + across * 0.08 * sg * scale + vec3(0.0, 0.03, 0.0), 0.045 * scale, None, eye_col);
+            crate::view3d::sphere(head + to * 0.2 * scale + across * 0.08 * sg * scale + vec3(0.0, 0.03, 0.0), 0.045 * scale, None, eye_col);
         }
     }
     let _ = g;
@@ -308,7 +308,7 @@ fn lens_texture() -> Texture2D {
 
 // ---------------- the VR emulator ----------------
 //
-// No headset? F8 (or Settings → Web & meta → VR emulator, or HOLLOW_VR_SIM=1) shows what VR mode looks like in the
+// No headset? F8 (or Settings → Game → VR emulator, or HOLLOW_VR_SIM=1) shows what VR mode looks like in the
 // game's own window: one picture per eye, side by side, exactly as a headset would get them (the same drawing code).
 // The mouse is your head, the keys are the controllers, your "hands" hold still in front of you. Works on any
 // computer, Macs too.

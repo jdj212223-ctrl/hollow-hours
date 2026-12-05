@@ -61,6 +61,7 @@ mod mclink;
 mod pymod;
 mod intro;
 mod render;
+mod narrator;
 use intro::*;
 use render::*;
 use world::*;
@@ -68,6 +69,19 @@ use world::*;
 use serde_json::json;
 
 use macroquad::prelude::*;
+
+/// Larger text (Settings > Vision, F10): how much bigger the words are drawn.
+pub(crate) fn text_scale() -> f32 { if settings::with(|s| s.big_text) { 1.25 } else { 1.0 } }
+/// A text size with Larger text on: a quarter bigger, but never past 40 (titles are big enough already).
+fn scaled(size: f32) -> f32 { if size >= 40.0 { size } else { (size * text_scale()).min(40.0) } }
+/// Every draw_text in the game goes through here (it shadows macroquad's), so Larger text reaches all of it.
+pub(crate) fn draw_text(text: &str, x: f32, y: f32, font_size: f32, color: Color) -> TextDimensions {
+    macroquad::text::draw_text(text, x, y, scaled(font_size), color)
+}
+/// Measures text as draw_text will draw it (so wrapping and centring follow Larger text).
+pub(crate) fn measure_text(text: &str, font: Option<&Font>, font_size: u16, font_scale: f32) -> TextDimensions {
+    macroquad::text::measure_text(text, font, scaled(font_size as f32).round() as u16, font_scale)
+}
 
 const T: f32 = 32.0; // tile size
 const MW: usize = 30;
@@ -1970,11 +1984,14 @@ fn shopping(g: &mut Game, dt: f32) {
 const VW: f32 = MW as f32 * T;
 const VH: f32 = MH as f32 * T + HUD;
 
-fn window_conf() -> Conf {
+fn window_conf() -> macroquad::conf::Conf {
     platform::linux_launcher();
     let mut wm = miniquad::conf::Platform::default();
     wm.linux_wm_class = platform::APP_ID; // GNOME shows "Hollow Hours" and the icon, not "miniquad-application"
-    Conf { window_title: "Hollow Hours".into(), window_width: VW as i32, window_height: VH as i32, window_resizable: true, high_dpi: true, platform: wm, ..Default::default() }
+    let window = Conf { window_title: "Hollow Hours".into(), window_width: VW as i32, window_height: VH as i32, window_resizable: true, high_dpi: true, platform: wm, ..Default::default() };
+    // Room for ~30 full spheres per draw call (the default 5000 indices filled after 3, and every draw call keeps
+    // its own buffer for good: that was most of the memory jump in busy 3D scenes).
+    macroquad::conf::Conf { miniquad_conf: window, update_on: None, default_filter_mode: FilterMode::Linear, draw_call_vertex_capacity: 10000, draw_call_index_capacity: 30000 }
 }
 
 /// How wide the canvas is right now: at least VW, wider on wide windows (so full screen is filled, not black
@@ -2341,6 +2358,7 @@ async fn main() {
             Err(e) => g.log.push(format!("VR: {e}")),
         }
     }
+    let mut frame_start = std::time::Instant::now();
     loop {
         let w = wanted_vw();
         if (w - cur_w).abs() >= 1.0 {
@@ -2353,6 +2371,29 @@ async fn main() {
         if pressed(KeyCode::F11) || (ctrl_cmd && pressed(KeyCode::F)) {
             g.fullscreen = !g.fullscreen;
             set_fullscreen(g.fullscreen);
+        }
+        // Low vision (Settings > Vision): F9 = the narrator, F10 = larger text, from any screen.
+        narrator::tick();
+        if pressed(KeyCode::F9) {
+            let on = !narrator::on();
+            settings::set(|s| s.narrator = on);
+            if on { narrator::announce("Narrator on. It reads the screen aloud. Press F9 to turn it off, F10 for larger text."); }
+            else { narrator::announce("Narrator off."); }
+            g.status = if on { "Narrator on (F9 turns it off).".into() } else { "Narrator off (F9 turns it back on).".into() };
+            narrator::seen("status", &g.status);
+        }
+        if pressed(KeyCode::F10) {
+            let on = !settings::with(|s| s.big_text);
+            settings::set(|s| s.big_text = on);
+            g.status = if on { "Larger text on (F10 turns it off).".into() } else { "Larger text off (F10 turns it back on).".into() };
+            if narrator::on() { narrator::announce(&g.status); narrator::seen("status", &g.status); }
+        }
+        // F7: your status out loud (where, when, infection, food, water, who's left), narrator on or off.
+        if pressed(KeyCode::F7) && matches!(g.screen, Screen::Play) { narrator::announce(&narrator::hud()); }
+        if matches!(g.screen, Screen::Play) {
+            let voiced = settings::with(|s| s.ai_voices);
+            let names: Vec<String> = g.chars.iter().map(|c| c.name.to_string()).collect();
+            narrator::log(&g.log, |l| voiced && names.iter().any(|n| l.starts_with(&format!("{n}:")) || l.starts_with(&format!("{n} ("))));
         }
         // Spoken lines that are ready (AI voices).
         for (who, samples, rate, gain) in tts::ready() { g.voice.play(&who, samples, rate, gain); }
@@ -2699,8 +2740,7 @@ async fn main() {
             Screen::Consent => {
                 ui::backdrop();
                 ui::header("Outside the window", "Hollow Hours wants to reach outside its window. You choose: you can change it later on the title (M).");
-                ui::panel(ui::LEFT, 180.0, VW - 2.0 * ui::LEFT, 380.0);
-                for (i, l) in [
+                let lines = [
                     "This update can scare you OUTSIDE the game:",
                     "  - create files in a \"Hollow Hours\" folder on your Desktop. They STAY, even after you quit.",
                     "  - open a terminal window to show you a message (it only prints text)",
@@ -2713,13 +2753,28 @@ async fn main() {
                     "  Camera frames stay in memory: never saved, uploaded or sent to any AI. Your city is never sent anywhere.",
                     "",
                     "It only ever creates its OWN new files. It never changes, moves or deletes yours.",
-                    "P (panic) stops all of this at once.",
-                ].iter().enumerate() {
-                    draw_text(l, ui::LEFT + 24.0, 210.0 + i as f32 * 26.0, 18.0, if i == 0 { ui::ink() } else { ui::soft() });
+                    "P (panic) stops all of this at once.   D: Deep meta and Minecraft (HH-Link) settings.",
+                ];
+                narrator::note("body", &narrator::sentences(&lines));
+                // Wrapped, so Larger text stays inside the card; when it can't fit, the usual size (the narrator reads it).
+                let layout = |size: f32| {
+                    let mut rows: Vec<(String, bool)> = Vec::new();
+                    for (i, l) in lines.iter().enumerate() {
+                        if l.is_empty() { rows.push((String::new(), false)); continue; }
+                        for w in wrap(l, VW - 2.0 * ui::LEFT - 48.0, size) { rows.push((w, i == 0)); }
+                    }
+                    rows
+                };
+                let (mut size, mut step, mut rows) = (18.0, 26.0 * text_scale(), layout(18.0));
+                if rows.len() as f32 * step > 380.0 { (size, step, rows) = (18.0 / text_scale(), 26.0, layout(18.0 / text_scale())); }
+                ui::panel(ui::LEFT, 180.0, VW - 2.0 * ui::LEFT, 380.0);
+                for (i, (l, first)) in rows.iter().enumerate() {
+                    draw_text(l, ui::LEFT + 24.0, 210.0 + i as f32 * step, size, if *first { ui::ink() } else { ui::soft() });
                 }
-                ui::hints(&[("Y", "allow"), ("N", "keep everything inside the game"), ("C", "camera"), ("G", "location")]);
+                ui::hints(&[("Y", "allow"), ("N", "keep everything inside the game"), ("C", "camera"), ("G", "location"), ("D", "deep meta, Minecraft")]);
                 if pressed(KeyCode::C) { g.meta.camera = !g.meta.camera; g.meta.save(); if !g.meta.camera { senses::stop(); } }
                 if pressed(KeyCode::G) { g.meta.location = !g.meta.location; g.meta.save(); }
+                if pressed(KeyCode::D) { settings::open_meta(&mut g); }
                 if pressed(KeyCode::Y) { g.meta.allowed = Some(true); g.meta.save(); g.screen = Screen::Title; }
                 if pressed(KeyCode::N) { g.meta.allowed = Some(false); g.meta.save(); g.screen = Screen::Title; }
             }
@@ -2915,7 +2970,17 @@ async fn main() {
             let l = reborn::hue(playing).or(rewrite::hue_override()).or(tube::hue()).or(hunt::hue()).unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }
+        // Container mode: no screen refresh to wait for (Xvfb, VNC), so the game drew as fast as the CPU allowed,
+        // with all its cores (software 3D has no graphics card). 30 a second, about what a VNC shows, leaves CPU to the desktop.
+        if container_mode() {
+            let next = frame_start + std::time::Duration::from_secs_f64(1.0 / 30.0);
+            let now = std::time::Instant::now();
+            if next > now { std::thread::sleep(next - now); }
+        }
         next_frame().await;
+        // HOLLOW_FPS=1: print the frame rate every 5 seconds (for checking containers and slow machines).
+        if std::env::var_os("HOLLOW_FPS").is_some() && (get_time() % 5.0) < get_frame_time() as f64 { eprintln!("fps {}", get_fps()); }
+        frame_start = std::time::Instant::now();
     }
     g.vest.play(haptics::Effect::StopAll);
     g.hue.shutdown();

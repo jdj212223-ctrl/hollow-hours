@@ -38,6 +38,15 @@ The cozy house · the beach at 3 AM · the empty pool (very liminal).
 3. **Many phobias**: turn each one ON (the world uses it) or OFF (it never happens): darkness, water, dolls, being
    chased, crowds, empty places
 
+## Low vision
+For blurry eyes (dilating drops, a bad day, or poor sight): **Settings > Vision**, or the F keys on any screen.
+- **F9: Narrator.** Reads the screen aloud with your computer's own speech (offline): the menu choice you're on and
+  what it does, every settings row and its value, screen titles, the key hints, messages, notes and books, the story,
+  and while you play: where you are, what just happened, and what E does here.
+- **F7: say my status** (while playing): where you are, the time, infection, food, water and who's left.
+- **F10: Larger text.** Every word in the game a quarter bigger: menus, the HUD, speech bubbles, notes and books.
+- Linux needs `espeak-ng` (or `espeak`, or `spd-say`) for the narrator; macOS and Windows have speech built in.
+  Not on phones yet.
 ## Story mode (S on the title screen)
 Five nights (six, if you ask the right question) in Infection mode, each with its own goals (top left), a title card before it and a dawn after it:
 **1 Lights Out** (survive, check the generator, hide once) · **2 Wear Their Face** (disguise, overhear 3 pieces of intel,
@@ -57,7 +66,7 @@ Every non-Claude AI is infected (green eyes). You're the last human.
 ## Minecraft: HH-Link (4.0)
 **HH-Link** (in every release: `HH-Link-NeoForge-1.21.1.jar`) links Minecraft to the running game: your infection as a boss bar,
 the infected near you as green-eyed mobs, their whispers, storms and breaches; eat or sleep in Minecraft and it counts here.
-Settings > **Minecraft**: install it into an instance you pick, or infect a world you pick with the **hh_infection** datapack
+Outside the window (M on the title), then **D** > **Minecraft**: install it into an instance you pick, or infect a world you pick with the **hh_infection** datapack
 (backed up first): moss spreads where you walk, the infected come at night, and a Helix Tower rises nearby.
 
 ## Python mods (4.0)
@@ -134,7 +143,7 @@ Hollow Hours in a headset, through OpenXR.
 
 - **Meta Quest** (Quest 2, 3, 3S, Pro): sideload `Hollow-Hours-Quest.apk` (SideQuest, or `adb install`). It's under
   Unknown Sources and starts straight in VR.
-- **PC VR** (SteamVR, Quest Link / Air Link, Windows Mixed Reality, Monado on Linux): Settings → Web & meta → VR, or
+- **PC VR** (SteamVR, Quest Link / Air Link, Windows Mixed Reality, Monado on Linux): Settings → Game → VR, or
   start the game with `--vr` (or `HOLLOW_VR=1`). The window keeps showing the game for whoever's watching.
 
 In 3D the world is drawn for each eye from where your head really is, at your real height. Your right hand holds the
@@ -155,7 +164,7 @@ flashlight, and the beam follows it. The HUD floats in front of you and follows 
 The controllers rumble with the scares. Walking around your room doesn't move you through walls: leaning does, up to
 40 cm.
 
-**No headset? The VR emulator.** Press **F8** (or Settings → Web & meta → VR emulator, or start with `--vr-sim`) on any
+**No headset? The VR emulator.** Press **F8** (or Settings → Game → VR emulator, or start with `--vr-sim`) on any
 computer, Macs too. The window shows what a headset would get, one picture per eye side by side, drawn by the same code
 as real VR: the floating HUD, the flashlight in your right hand, the cinema-screen menus. The mouse is your head and the
 keys are the controllers. F8 again turns it off.
@@ -185,7 +194,7 @@ games and saved, so quitting doesn't reset it) and then:
    - **12 memory shards** of the old world, one in every place: pick them up to remember it (Ember has something to
      say when you've found them all).
    - The AIs know: they remember the BANG and the old world and miss it a little.
-   - Settings > Web & meta: **bring the black hole back** (it comes 20 seconds into your next game).
+   - Settings > Game: **bring the black hole back** (it comes 20 seconds into your next game).
    - For testing: `HOLLOW_REBORN_AT=10` makes it come after 10 seconds instead of 14 minutes.
 
 ## 5.0: The Rewrite

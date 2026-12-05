@@ -287,6 +287,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         draw_text("THE REWRITE", 46.0, 106.0, 16.0, Color::new(0.45, 1.0, 0.55, 0.75));
         ui::text(rewrite::tagline(), 160.0, 106.0, 15.0, ui::soft());
     }
+    if !g.status.is_empty() { crate::narrator::note("status", &g.status); }
     if !g.status.is_empty() { ui::text(&g.status, 46.0, 128.0, 16.0, Color::new(1.0, 0.75, 0.4, 1.0)); }
     let m = menu(g);
     for (i, (k, name, _)) in m.iter().enumerate() {
@@ -303,7 +304,8 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         ui::text(name, x + 36.0 + if sel { 4.0 } else { 0.0 }, y + 18.0, if big { 20.0 } else { 18.0 }, c);
     }
     // What the highlighted one is: a tag beside it, out over the room.
-    if let Some((_, _, what)) = m.get(g.title_sel) {
+    if let Some((k, name, what)) = m.get(g.title_sel) {
+        crate::narrator::focus("title", &format!("{name}, key {k}. {what}"));
         let (x, y, w, h) = row(&m, g.title_sel);
         let tw = measure_text(what, None, 15, 1.0).width + 24.0;
         let tx = x + w + 4.0;
@@ -315,9 +317,9 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         let (cw, ch) = (250.0, 74.0);
         let (cx, cy) = (vw() - margin() - cw - 20.0, 20.0);
         let (head, l1, l2, edge) = if reb {
-            ("6.1: REBORN IN VR", "Meta Quest, SteamVR, Quest Link.", "Settings > Web & meta > VR.", Color::new(0.7, 0.55, 1.0, 1.0))
+            ("6.1: REBORN IN VR", "Meta Quest, SteamVR, Quest Link.", "Settings > Game > VR.", Color::new(0.7, 0.55, 1.0, 1.0))
         } else {
-            ("NEW: VR", "Meta Quest, SteamVR, Quest Link.", "Settings > Web & meta > VR.", Color::new(0.45, 1.0, 0.8, 1.0))
+            ("NEW: VR", "Meta Quest, SteamVR, Quest Link.", "Settings > Game > VR.", Color::new(0.45, 1.0, 0.8, 1.0))
         };
         ui::rrect(cx, cy, cw, ch, 12.0, if reb { Color::new(0.06, 0.04, 0.12, 0.8) } else { Color::new(0.05, 0.08, 0.07, 0.8) });
         ui::rrect_lines(cx, cy, cw, ch, 12.0, 1.0, Color::new(edge.r, edge.g, edge.b, 0.5));

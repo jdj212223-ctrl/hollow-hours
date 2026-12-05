@@ -1,0 +1,37 @@
+{
+  "name": "Hollow Hours",
+  "identifier": "io.github.jdj212223-ctrl.hollowhours.source",
+  "subtitle": "A small horror game where the characters are real AIs.",
+  "description": "A small horror game where the characters are real AIs. A family of AIs lives in a cozy house, and something is spreading through it. Talk to them, keep them safe, and survive the night.",
+  "iconURL": "https://raw.githubusercontent.com/jdj212223-ctrl/hollow-hours/main/ios/AppIcon76x76@2x.png",
+  "website": "https://github.com/jdj212223-ctrl/hollow-hours",
+  "tintColor": "#E0604A",
+  "apps": [
+    {
+      "name": "Hollow Hours",
+      "bundleIdentifier": "io.github.jdj212223-ctrl.hollowhours",
+      "developerName": "jdj212223-ctrl",
+      "subtitle": "The characters are real AIs.",
+      "localizedDescription": "A small horror game where the characters are real AIs. A family of AIs lives in a cozy house, and something is spreading through it. Talk to them, keep them safe, and survive the night.\n\nTouch controls, controllers work too.",
+      "iconURL": "https://raw.githubusercontent.com/jdj212223-ctrl/hollow-hours/main/ios/AppIcon76x76@2x.png",
+      "tintColor": "#E0604A",
+      "category": "games",
+      "versions": [
+        {
+          "version": "6.1",
+          "buildVersion": "61",
+          "date": "2026-12-05T06:28:47Z",
+          "localizedDescription": "Hollow Hours 6.1. Full notes on the GitHub release page.",
+          "downloadURL": "https://github.com/jdj212223-ctrl/hollow-hours/releases/download/v6.1.102/Hollow-Hours-iOS.ipa",
+          "size": 2853868,
+          "minOSVersion": "14.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

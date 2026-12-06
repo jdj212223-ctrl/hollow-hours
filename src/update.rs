@@ -7,8 +7,24 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-const API: &str = "https://api.github.com/repos/jdj212223-ctrl/hollow-hours/releases/latest";
-const DL: &str = "https://github.com/jdj212223-ctrl/hollow-hours/releases/latest/download";
+const API: &str = "https://api.github.com/repos/jdj212223-ctrl/hollow-hours/releases?per_page=40";
+const DL: &str = "https://github.com/jdj212223-ctrl/hollow-hours/releases/download";
+
+/// The release channels, steadiest first (Settings > Updates). A push to main is a Release; a push to the branch
+/// of the same name (beta, pre-beta, alpha, pre-alpha) is a pre-release tagged like v6.1.120-beta.
+pub const CHANNELS: [&str; 5] = ["release", "beta", "pre-beta", "alpha", "pre-alpha"];
+
+/// How steady a release tag is: 0 for v6.1.120 (Release), 1 for v6.1.120-beta, ... None for an unknown kind.
+pub fn channel_of(tag: &str) -> Option<usize> {
+    match tag.split_once('-') { None => Some(0), Some((_, c)) => CHANNELS.iter().position(|x| *x == c) }
+}
+
+/// Which release a game on `channel` should have: the newest one at least as steady as that channel
+/// (Beta takes Release and Beta builds, Alpha everything down to Alpha). Tags, as GitHub lists them.
+pub fn pick<'a>(tags: impl IntoIterator<Item = &'a str>, channel: usize) -> Option<&'a str> {
+    tags.into_iter().filter(|t| channel_of(t).is_some_and(|c| c <= channel)).filter(|t| parse(t).is_some())
+        .max_by_key(|t| parse(t))
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum State {
@@ -31,10 +47,14 @@ impl Default for Updater { fn default() -> Self { Updater { state: Arc::new(Mute
 /// This build's release number (None for a build made by hand).
 pub fn build() -> Option<u32> { option_env!("HH_BUILD")?.parse().ok() }
 
-/// "3.0.45" for a release, "3.0.0-dev" for a build made by hand.
+/// The channel this build came from (CI bakes in HH_CHANNEL; "release" when it doesn't say).
+pub fn built_channel() -> &'static str { option_env!("HH_CHANNEL").filter(|c| CHANNELS.contains(c)).unwrap_or("release") }
+
+/// "3.0.45" for a release, "3.0.45-beta" for a pre-release, "3.0.0-dev" for a build made by hand.
 pub fn version() -> String {
     let (ma, mi) = major_minor(env!("CARGO_PKG_VERSION"));
-    match build() { Some(b) => format!("{ma}.{mi}.{b}"), None => format!("{}-dev", env!("CARGO_PKG_VERSION")) }
+    let ch = match built_channel() { "release" => String::new(), c => format!("-{c}") };
+    match build() { Some(b) => format!("{ma}.{mi}.{b}{ch}"), None => format!("{}-dev", env!("CARGO_PKG_VERSION")) }
 }
 
 fn major_minor(v: &str) -> (u32, u32) {
@@ -42,8 +62,9 @@ fn major_minor(v: &str) -> (u32, u32) {
     (p.next().unwrap_or(0), p.next().unwrap_or(0))
 }
 
-/// "v3.0.47" → (3, 0, 47)
+/// "v3.0.47" (or "v3.0.47-beta") → (3, 0, 47)
 pub fn parse(tag: &str) -> Option<(u32, u32, u32)> {
+    let tag = tag.split('-').next().unwrap_or("");
     let p: Vec<u32> = tag.trim().trim_start_matches('v').split('.').map(|x| x.parse().ok()).collect::<Option<_>>()?;
     (p.len() == 3).then(|| (p[0], p[1], p[2]))
 }
@@ -83,7 +104,11 @@ impl Updater {
             let r = (|| -> Result<State, String> {
                 let v: serde_json::Value = crate::tls::get(API).set("User-Agent", "HollowHours-updater").set("Accept", "application/vnd.github+json")
                     .timeout(std::time::Duration::from_secs(10)).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?;
-                let tag = v["tag_name"].as_str().unwrap_or("").to_string();
+                // The newest release your channel takes (Settings > Updates). Drafts never count.
+                let channel = crate::settings::with(|s| s.channel as usize).min(CHANNELS.len() - 1);
+                let list = v.as_array().cloned().unwrap_or_default();
+                let tags = list.iter().filter(|r| r["draft"] != true).filter_map(|r| r["tag_name"].as_str());
+                let tag = pick(tags, channel).unwrap_or("").to_string();
                 if !newer(&tag, (ma, mi, b)) { return Ok(State::UpToDate); }
                 let ver = tag.trim_start_matches('v').to_string();
                 let Some(file) = asset() else { return Ok(State::Manual(ver)) };
@@ -91,7 +116,7 @@ impl Updater {
                 let _ = std::fs::remove_dir_all(dir());
                 std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
                 let zip = dir().join(file);
-                let resp = crate::tls::get(&format!("{DL}/{file}")).set("User-Agent", "HollowHours-updater")
+                let resp = crate::tls::get(&format!("{DL}/{tag}/{file}")).set("User-Agent", "HollowHours-updater")
                     .timeout(std::time::Duration::from_secs(600)).call().map_err(|e| e.to_string())?;
                 let mut out = std::fs::File::create(&zip).map_err(|e| e.to_string())?;
                 std::io::copy(&mut resp.into_reader(), &mut out).map_err(|e| e.to_string())?;
@@ -194,5 +219,20 @@ mod tests {
         assert!(newer("v3.1.2", (3, 0, 99)));
         assert!(!newer("v2.4.38", (3, 0, 1)));
         assert!(!newer("garbage", (3, 0, 1)));
+        assert_eq!(parse("v6.1.120-beta"), Some((6, 1, 120)));
+    }
+
+    #[test]
+    fn channels_take_their_own_builds_and_steadier_ones() {
+        let tags = ["v6.1.130-pre-alpha", "v6.1.128-alpha", "v6.1.125-beta", "v6.1.121-pre-beta", "v6.1.120", "v6.1.119-nightly"];
+        assert_eq!(channel_of("v6.1.120"), Some(0));
+        assert_eq!(channel_of("v6.1.121-pre-beta"), Some(2));
+        assert_eq!(channel_of("v6.1.119-nightly"), None);
+        assert_eq!(pick(tags, 0), Some("v6.1.120"));
+        assert_eq!(pick(tags, 1), Some("v6.1.125-beta"));
+        assert_eq!(pick(tags, 2), Some("v6.1.125-beta"), "pre-beta takes a newer beta over an older pre-beta");
+        assert_eq!(pick(tags, 3), Some("v6.1.128-alpha"));
+        assert_eq!(pick(tags, 4), Some("v6.1.130-pre-alpha"));
+        assert_eq!(pick(["v6.1.130-alpha"], 0), None, "Release never gets a pre-release");
     }
 }

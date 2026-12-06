@@ -77,11 +77,16 @@ pub(crate) fn text_scale() -> f32 { if settings::with(|s| s.big_text) { 1.25 } e
 fn scaled(size: f32) -> f32 { if size >= 40.0 { size } else { (size * text_scale()).min(40.0) } }
 /// Every draw_text in the game goes through here (it shadows macroquad's), so Larger text reaches all of it.
 pub(crate) fn draw_text(text: &str, x: f32, y: f32, font_size: f32, color: Color) -> TextDimensions {
-    macroquad::text::draw_text(text, x, y, scaled(font_size), color)
+    macroquad::text::draw_text(&plain(text), x, y, scaled(font_size), color)
+}
+/// The game's font has no dashes or ellipsis (they came out as empty boxes, like "▯ Forge"): draw them as ASCII.
+fn plain(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(['—', '–', '…']) { return text.into(); }
+    text.replace(['—', '–'], "-").replace('…', "...").into()
 }
 /// Measures text as draw_text will draw it (so wrapping and centring follow Larger text).
 pub(crate) fn measure_text(text: &str, font: Option<&Font>, font_size: u16, font_scale: f32) -> TextDimensions {
-    macroquad::text::measure_text(text, font, scaled(font_size as f32).round() as u16, font_scale)
+    macroquad::text::measure_text(&plain(text), font, scaled(font_size as f32).round() as u16, font_scale)
 }
 
 const T: f32 = 32.0; // tile size
@@ -3663,6 +3668,13 @@ fn nearest(g: &Game, within: f32) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dashes_and_ellipsis_are_drawn_as_ascii() {
+        assert_eq!(super::plain("thinking…"), "thinking...");
+        assert_eq!(super::plain("'… — Forge' 1–2"), "'... - Forge' 1-2");
+        assert!(matches!(super::plain("plain text"), std::borrow::Cow::Borrowed(_)));
+    }
+
     use super::*;
 
     /// Tests that point HOME at a temp folder take turns, so they never read each other's mods.

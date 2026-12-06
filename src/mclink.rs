@@ -123,7 +123,7 @@ pub fn install(i: &Install) -> Result<String, String> {
     let cache = platform::data_dir().join(JAR);
     if !cache.exists() {
         let url = format!("https://github.com/jdj212223-ctrl/hollow-hours/releases/latest/download/{JAR}");
-        let r = ureq::get(&url).set("User-Agent", "HollowHours").timeout(std::time::Duration::from_secs(60)).call().map_err(|e| format!("couldn't download HH-Link ({e})"))?;
+        let r = crate::tls::get(&url).set("User-Agent", "HollowHours").timeout(std::time::Duration::from_secs(60)).call().map_err(|e| format!("couldn't download HH-Link ({e})"))?;
         let mut f = std::fs::File::create(&cache).map_err(|e| e.to_string())?;
         std::io::copy(&mut r.into_reader(), &mut f).map_err(|e| e.to_string())?;
     }

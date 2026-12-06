@@ -44,7 +44,7 @@ pub fn start(base_wss: &str, token: &str) -> PcLink {
             use tungstenite::client::IntoClientRequest;
             let Ok(mut req) = url.as_str().into_client_request() else { return };
             if let Ok(v) = auth.parse() { req.headers_mut().insert("Authorization", v); }
-            match tungstenite::connect(req) {
+            match crate::tls::ws_connect(req) {
                 Ok((mut ws, _)) => {
                     set("on: your phone can use this computer's Claude");
                     wait = 2;

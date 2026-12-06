@@ -33,7 +33,7 @@ pub struct Brains {
 impl Brains {
     pub fn new() -> Self {
         let (tx, rx) = channel();
-        let ollama_models = ureq::get(&format!("{OLLAMA}/api/tags"))
+        let ollama_models = crate::tls::get(&format!("{OLLAMA}/api/tags"))
             .timeout(Duration::from_millis(800))
             .call()
             .ok()
@@ -246,7 +246,7 @@ pub fn set_phone_link(site: &str, token: Option<String>) {
 fn via_your_computer(name: &str, cloud: &str, system: &str, history: &[Msg]) -> Option<(String, String)> {
     let (site, token) = phone_link().lock().ok()?.clone()?;
     let hist: Vec<Value> = history.iter().rev().take(12).rev().map(|m| json!({"user": m.user, "text": m.text})).collect();
-    let v: Value = ureq::post(&format!("{site}/api/pc/ask"))
+    let v: Value = crate::tls::post(&format!("{site}/api/pc/ask"))
         .timeout(Duration::from_secs(95))
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(json!({"name": name, "cloud": cloud, "system": system, "history": hist}))
@@ -400,7 +400,7 @@ fn talk(name: &str, backend: &str, cloud: &str, model: &str, system: &str, histo
     match backend {
         "anthropic" if key("ANTHROPIC_API_KEY").is_some() => {
             let model = if cloud.is_empty() { std::env::var("HOLLOW_CLAUDE_MODEL").unwrap_or_else(|_| "claude-haiku-5-5".into()) } else { cloud.to_string() };
-            let v: Value = ureq::post("https://api.anthropic.com/v1/messages")
+            let v: Value = crate::tls::post("https://api.anthropic.com/v1/messages")
                 .timeout(t)
                 .set("x-api-key", &key("ANTHROPIC_API_KEY")?)
                 .set("anthropic-version", "2023-06-01")
@@ -417,7 +417,7 @@ fn talk(name: &str, backend: &str, cloud: &str, model: &str, system: &str, histo
             let model = std::env::var("HOLLOW_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into());
             let mut all = vec![json!({"role": "system", "content": system})];
             all.extend(msgs);
-            let v: Value = ureq::post("https://api.openai.com/v1/chat/completions")
+            let v: Value = crate::tls::post("https://api.openai.com/v1/chat/completions")
                 .timeout(t)
                 .set("Authorization", &format!("Bearer {}", key("OPENAI_API_KEY")?))
                 .send_json(json!({"model": model, "max_tokens": 160, "messages": all}))
@@ -430,7 +430,7 @@ fn talk(name: &str, backend: &str, cloud: &str, model: &str, system: &str, histo
         "gemini" if key("GEMINI_API_KEY").is_some() => {
             let model = std::env::var("HOLLOW_GEMINI_MODEL").unwrap_or_else(|_| if cloud.is_empty() { "gemini-2.5-flash".into() } else { cloud.into() });
             let contents: Vec<Value> = history.iter().map(|m| json!({"role": if m.user { "user" } else { "model" }, "parts": [{"text": m.text}]})).collect();
-            let v: Value = ureq::post(&format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"))
+            let v: Value = crate::tls::post(&format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"))
                 .timeout(t)
                 .set("x-goog-api-key", &key("GEMINI_API_KEY")?)
                 .send_json(json!({"systemInstruction": {"parts": [{"text": system}]}, "contents": contents}))
@@ -444,7 +444,7 @@ fn talk(name: &str, backend: &str, cloud: &str, model: &str, system: &str, histo
             // Local: Ollama.
             let mut all = vec![json!({"role": "system", "content": system})];
             all.extend(msgs);
-            let v: Value = ureq::post(&format!("{OLLAMA}/api/chat"))
+            let v: Value = crate::tls::post(&format!("{OLLAMA}/api/chat"))
                 .timeout(Duration::from_secs(90))
                 .send_json(json!({"model": model, "messages": all, "stream": false, "options": {"num_predict": 140, "temperature": 0.8}}))
                 .ok()?

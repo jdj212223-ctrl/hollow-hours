@@ -147,7 +147,7 @@ fn agent(secs: f32) -> ureq::Agent {
 }
 
 /// The internet lookup uses the normal, checked TLS.
-fn web_agent() -> ureq::Agent { ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build() }
+fn web_agent() -> ureq::Agent { crate::tls::builder().timeout(Duration::from_secs(4)).build() }
 
 /// Is there a Hue Bridge at this address? Returns (http or https, its real address, its name, its id).
 /// HTTPS first (every bridge since 2015 has it). Newer bridges answer plain http with a redirect: a GET follows

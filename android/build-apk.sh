@@ -29,7 +29,7 @@ if [ -n "$QUEST" ]; then
   cargo ndk -t arm64-v8a -P 29 build --release --example hollowhours_android
   cp target/aarch64-linux-android/release/examples/libhollowhours_android.so "$OUT/lib/arm64-v8a/libhollowhours.so"
   # The Khronos OpenXR loader for Android (it finds the Quest's own runtime).
-  curl -sSfL -o "$OUT/loader.aar" "https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/$OPENXR_LOADER/openxr_loader_for_android-$OPENXR_LOADER.aar"
+  curl -sSfL --retry 6 --retry-delay 10 --retry-all-errors -o "$OUT/loader.aar" "https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/$OPENXR_LOADER/openxr_loader_for_android-$OPENXR_LOADER.aar"
   unzip -p "$OUT/loader.aar" jni/arm64-v8a/libopenxr_loader.so > "$OUT/lib/arm64-v8a/libopenxr_loader.so"
   MANIFEST=android/AndroidManifest.quest.xml
   APK=Hollow-Hours-Quest.apk

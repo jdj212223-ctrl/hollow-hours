@@ -7,6 +7,7 @@
 //! Characters are our own, only *inspired by* real AIs: no logos, no real names on screen.
 
 mod ai;
+mod tls;
 mod haptics;
 mod hue;
 mod rewrite;
@@ -76,11 +77,16 @@ pub(crate) fn text_scale() -> f32 { if settings::with(|s| s.big_text) { 1.25 } e
 fn scaled(size: f32) -> f32 { if size >= 40.0 { size } else { (size * text_scale()).min(40.0) } }
 /// Every draw_text in the game goes through here (it shadows macroquad's), so Larger text reaches all of it.
 pub(crate) fn draw_text(text: &str, x: f32, y: f32, font_size: f32, color: Color) -> TextDimensions {
-    macroquad::text::draw_text(text, x, y, scaled(font_size), color)
+    macroquad::text::draw_text(&plain(text), x, y, scaled(font_size), color)
+}
+/// The game's font has no dashes or ellipsis (they came out as empty boxes, like "▯ Forge"): draw them as ASCII.
+fn plain(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(['—', '–', '…']) { return text.into(); }
+    text.replace(['—', '–'], "-").replace('…', "...").into()
 }
 /// Measures text as draw_text will draw it (so wrapping and centring follow Larger text).
 pub(crate) fn measure_text(text: &str, font: Option<&Font>, font_size: u16, font_scale: f32) -> TextDimensions {
-    macroquad::text::measure_text(text, font, scaled(font_size as f32).round() as u16, font_scale)
+    macroquad::text::measure_text(&plain(text), font, scaled(font_size as f32).round() as u16, font_scale)
 }
 
 const T: f32 = 32.0; // tile size
@@ -257,7 +263,7 @@ enum Screen {
     Consent,
     /// Typing a multiplayer room code.
     JoinRoom,
-    /// Logging in (email + password) to the Hollow Hours website.
+    /// Logging in (email or username + password) to the Hollow Hours website.
     Login,
     /// The server list from the website.
     Servers,
@@ -732,7 +738,7 @@ fn start_browser_login() -> std::sync::mpsc::Receiver<Result<Account, String>> {
             let result = if param("state") != state {
                 Err("that login didn't come from this game".to_string())
             } else {
-                ureq::post(&format!("{}/api/link/exchange", site())).timeout(std::time::Duration::from_secs(10))
+                crate::tls::post(&format!("{}/api/link/exchange", site())).timeout(std::time::Duration::from_secs(10))
                     .send_json(json!({"code": param("code"), "verifier": verifier}))
                     .map_err(|e| match e { ureq::Error::Status(_, r) => r.into_json::<serde_json::Value>().ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or("refused".into()), _ => "the website can't be reached".into() })
                     .and_then(|r| r.into_json::<serde_json::Value>().map_err(|e| e.to_string()))
@@ -769,7 +775,7 @@ fn take_pending_login() -> Option<std::sync::mpsc::Receiver<Result<Account, Stri
     if code.len() != 48 || !code.chars().all(|c| c.is_ascii_hexdigit()) { return None; }
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let r = ureq::post(&format!("{}/api/link/redeem", site())).timeout(std::time::Duration::from_secs(10)).send_json(json!({"code": code}))
+        let r = crate::tls::post(&format!("{}/api/link/redeem", site())).timeout(std::time::Duration::from_secs(10)).send_json(json!({"code": code}))
             .map_err(|_| "that login link expired: open it again from the website".to_string())
             .and_then(|r| r.into_json::<serde_json::Value>().map_err(|e| e.to_string()))
             .and_then(|v| match (v["token"].as_str(), v["name"].as_str()) {
@@ -797,7 +803,7 @@ fn load_mod(id: &str) -> Option<serde_json::Value> {
     let _ = std::fs::create_dir_all(&dir);
     let cached = dir.join(format!("{id}.json"));
     if let Some(v) = std::fs::read_to_string(&cached).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) { return Some(v); }
-    let v: serde_json::Value = ureq::get(&format!("{}/api/mods/{id}", site())).timeout(std::time::Duration::from_secs(8)).call().ok()?.into_json().ok()?;
+    let v: serde_json::Value = crate::tls::get(&format!("{}/api/mods/{id}", site())).timeout(std::time::Duration::from_secs(8)).call().ok()?.into_json().ok()?;
     let _ = std::fs::write(&cached, v.to_string());
     Some(v)
 }
@@ -1152,7 +1158,7 @@ impl Game {
 
 /// The public server list from the website.
 fn refresh_servers_quiet(g: &mut Game) -> Vec<serde_json::Value> {
-    let list: Vec<serde_json::Value> = ureq::get(&format!("{}/api/servers", site())).timeout(std::time::Duration::from_secs(8)).call().ok()
+    let list: Vec<serde_json::Value> = crate::tls::get(&format!("{}/api/servers", site())).timeout(std::time::Duration::from_secs(8)).call().ok()
         .and_then(|r| r.into_json().ok()).unwrap_or_default();
     g.server_list = list.clone();
     list
@@ -2600,7 +2606,7 @@ async fn main() {
                 ui::header("Log in", &format!("Your Hollow Hours account (online play, servers, your phone link). No account? Make one at {}/register", site()));
                 let fw = 460.0;
                 ui::panel(ui::LEFT, 190.0, fw + 48.0, 210.0);
-                ui::field("Email", &g.login_email, g.login_field == 0, false, ui::LEFT + 24.0, 222.0, fw);
+                ui::field("Email or username", &g.login_email, g.login_field == 0, false, ui::LEFT + 24.0, 222.0, fw);
                 ui::field("Password", &g.login_pw, g.login_field == 1, !g.show_pw, ui::LEFT + 24.0, 304.0, fw - 84.0);
                 if ui::hit(ui::LEFT + 24.0, 222.0, fw, 52.0).1 { g.login_field = 0; }
                 if ui::hit(ui::LEFT + 24.0, 304.0, fw - 84.0, 52.0).1 { g.login_field = 1; }
@@ -2644,7 +2650,7 @@ async fn main() {
                 if pressed(KeyCode::Escape) { g.login_pw.clear(); g.screen = Screen::Title; }
                 if pressed(KeyCode::Enter) {
                     let body = json!({"email": g.login_email.trim(), "password": g.login_pw});
-                    let res = ureq::post(&format!("{}/api/login", site())).timeout(std::time::Duration::from_secs(10)).send_json(body);
+                    let res = crate::tls::post(&format!("{}/api/login", site())).timeout(std::time::Duration::from_secs(10)).send_json(body);
                     g.login_pw.clear(); // never kept
                     g.show_pw = false;
                     match res.ok().and_then(|r| r.into_json::<serde_json::Value>().ok()) {
@@ -2655,7 +2661,7 @@ async fn main() {
                             g.account = Some(a);
                             g.screen = Screen::Title;
                         }
-                        _ => g.status = "Wrong email or password (or the website can't be reached).".into(),
+                        _ => g.status = "Wrong email/username or password (or the website can't be reached).".into(),
                     }
                 }
             }
@@ -2681,7 +2687,7 @@ async fn main() {
                 if pressed(KeyCode::Escape) { g.screen = Screen::Servers; }
                 if pressed(KeyCode::Enter) {
                     let token = g.account.as_ref().map(|a| a.token.clone()).unwrap_or_default();
-                    let res = ureq::post(&format!("{}/api/servers", site())).set("Authorization", &format!("Bearer {token}"))
+                    let res = crate::tls::post(&format!("{}/api/servers", site())).set("Authorization", &format!("Bearer {token}"))
                         .timeout(std::time::Duration::from_secs(10)).send_json(json!({"name": g.room_input.trim(), "max": g.server_max, "public": true}));
                     match res {
                         Ok(r) => {
@@ -3662,6 +3668,13 @@ fn nearest(g: &Game, within: f32) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dashes_and_ellipsis_are_drawn_as_ascii() {
+        assert_eq!(super::plain("thinking…"), "thinking...");
+        assert_eq!(super::plain("'… — Forge' 1–2"), "'... - Forge' 1-2");
+        assert!(matches!(super::plain("plain text"), std::borrow::Cow::Borrowed(_)));
+    }
+
     use super::*;
 
     /// Tests that point HOME at a temp folder take turns, so they never read each other's mods.

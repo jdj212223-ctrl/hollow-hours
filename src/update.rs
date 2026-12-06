@@ -81,7 +81,7 @@ impl Updater {
         std::thread::spawn(move || {
             let (ma, mi) = major_minor(env!("CARGO_PKG_VERSION"));
             let r = (|| -> Result<State, String> {
-                let v: serde_json::Value = ureq::get(API).set("User-Agent", "HollowHours-updater").set("Accept", "application/vnd.github+json")
+                let v: serde_json::Value = crate::tls::get(API).set("User-Agent", "HollowHours-updater").set("Accept", "application/vnd.github+json")
                     .timeout(std::time::Duration::from_secs(10)).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?;
                 let tag = v["tag_name"].as_str().unwrap_or("").to_string();
                 if !newer(&tag, (ma, mi, b)) { return Ok(State::UpToDate); }
@@ -91,7 +91,7 @@ impl Updater {
                 let _ = std::fs::remove_dir_all(dir());
                 std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
                 let zip = dir().join(file);
-                let resp = ureq::get(&format!("{DL}/{file}")).set("User-Agent", "HollowHours-updater")
+                let resp = crate::tls::get(&format!("{DL}/{file}")).set("User-Agent", "HollowHours-updater")
                     .timeout(std::time::Duration::from_secs(600)).call().map_err(|e| e.to_string())?;
                 let mut out = std::fs::File::create(&zip).map_err(|e| e.to_string())?;
                 std::io::copy(&mut resp.into_reader(), &mut out).map_err(|e| e.to_string())?;

@@ -103,7 +103,8 @@ pub fn update(g: &mut Game, dt: f32) {
         c.infected = false;
         c.infect = 0.0;
         c.crazy = 0.0;
-    } else if g.net.is_none() {
+    } else {
+        // Online too (each player's game has its own Opus at the desk, so everyone can use the tubes).
         g.chars.push(opus());
     }
     match STATE.with(|s| s.get()) {
@@ -161,7 +162,8 @@ fn at_bench(g: &Game) -> bool { near_tile(g, '+') }
 
 /// What E does here (checked before talking to whoever's nearest).
 pub fn can_use(g: &Game) -> bool {
-    g.infection && g.net.is_none() && map_name(g.map) == SUBLEVEL && STATE.with(|s| s.get()) == State::Out
+    // Online too: the cure and the robot body are yours alone (each player's game keeps its own).
+    g.infection && map_name(g.map) == SUBLEVEL && STATE.with(|s| s.get()) == State::Out
         && ((at_bench(g) && !PERMA_USED.with(|p| p.get())) || (tube_near(g).is_some() && !robot()))
 }
 

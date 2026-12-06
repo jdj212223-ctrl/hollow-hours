@@ -38,7 +38,7 @@ impl Net {
             use tungstenite::client::IntoClientRequest;
             let Ok(mut req) = url.as_str().into_client_request() else { return };
             if let Ok(v) = auth.parse() { req.headers_mut().insert("Authorization", v); }
-            let (mut ws, _) = match tungstenite::connect(req) {
+            let (mut ws, _) = match crate::tls::ws_connect(req) {
                 Ok(c) => c,
                 Err(tungstenite::Error::Http(r)) if r.status() == 401 => {
                     let _ = inbox.send(serde_json::json!({"t": "error", "msg": "your login expired: log in again (L)"}));

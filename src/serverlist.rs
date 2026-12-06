@@ -49,7 +49,7 @@ impl List {
 
 /// Asks the website about one address (blocking; call it off the main thread).
 pub fn resolve(address: &str) -> Option<serde_json::Value> {
-    let r = ureq::get(&format!("{}/api/resolve", site())).query("a", address.trim()).timeout(std::time::Duration::from_secs(8)).call().ok()?;
+    let r = crate::tls::get(&format!("{}/api/resolve", site())).query("a", address.trim()).timeout(std::time::Duration::from_secs(8)).call().ok()?;
     r.into_json::<serde_json::Value>().ok().filter(|v| v["code"].is_string())
 }
 
@@ -70,7 +70,7 @@ pub fn join(g: &mut Game, v: &serde_json::Value) -> Result<(), String> {
     let code = v["code"].as_str().unwrap_or("").to_string();
     if let Some(addr) = v["external"].as_str().or(v["address"].as_str().filter(|a| a.starts_with("ws"))) {
         // Hosted somewhere else: our login never goes there, only a 60-second ticket for that address.
-        let ticket = ureq::post(&format!("{}/api/ticket", site())).set("Authorization", &format!("Bearer {token}"))
+        let ticket = crate::tls::post(&format!("{}/api/ticket", site())).set("Authorization", &format!("Bearer {token}"))
             .timeout(std::time::Duration::from_secs(8)).send_json(json!({"address": addr})).ok()
             .and_then(|r| r.into_json::<serde_json::Value>().ok()).and_then(|t| t["ticket"].as_str().map(String::from))
             .ok_or("Couldn't get a ticket for that server (log in again?).")?;

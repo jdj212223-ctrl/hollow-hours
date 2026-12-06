@@ -98,24 +98,99 @@ fn tidy(t: &str) -> String {
     }
 }
 
-/// The Claude desktop app is installed and its `claude` command works: Claude characters can talk through it (your
-/// own Claude account, no API key needed).
+/// The `claude` command (Claude Code, on its own or from the Claude app): Claude characters talk through it (your own
+/// Claude account, no API key needed). Looks everywhere it's usually installed, then on PATH, then (Mac/Linux) asks
+/// your login shell, because apps opened from the Dock or a menu don't get your terminal's PATH (nvm installs etc.).
+/// HOLLOW_CLAUDE_CLI=/path/to/claude points at it directly.
 pub fn claude_cli() -> Option<String> {
-    // On a Mac: only when the Claude app is installed (as before). On Windows and Linux: whenever Claude Code is.
-    if cfg!(target_os = "macos") && !std::path::Path::new("/Applications/Claude.app").exists() && std::env::var("HOLLOW_CLAUDE_CLI").is_err() {
-        return None;
+    if let Ok(p) = std::env::var("HOLLOW_CLAUDE_CLI") {
+        if std::path::Path::new(&p).is_file() { return Some(p); }
     }
-    let home = crate::platform::home().to_string_lossy().to_string();
-    let appdata = std::env::var("APPDATA").unwrap_or_default();
-    let mut paths = vec![std::env::var("HOLLOW_CLAUDE_CLI").unwrap_or_default(), format!("{home}/.local/bin/claude"),
-        "/opt/homebrew/bin/claude".into(), "/usr/local/bin/claude".into(), format!("{home}/.claude/local/claude"),
-        format!("{home}/.local/bin/claude.exe"), format!("{appdata}/npm/claude.cmd")];
-    paths.retain(|p| !p.is_empty());
-    paths.into_iter().find(|p| std::path::Path::new(p).is_file())
+    let env = |k: &str| std::env::var(k).unwrap_or_default();
+    find_claude(&crate::platform::home(), &env("PATH"), &env("APPDATA"), &env("LOCALAPPDATA"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .or_else(claude_from_login_shell)
+}
+
+/// The places `claude` gets installed, in order: PATH, the official installer, npm / Homebrew, node version managers,
+/// and the copy the Claude desktop app downloads for itself. The newest version wins where there are several.
+fn find_claude(home: &std::path::Path, path_var: &str, appdata: &str, localappdata: &str) -> Option<std::path::PathBuf> {
+    use std::path::{Path, PathBuf};
+    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
+    let h = |p: &str| home.join(p);
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path_var).collect();
+    dirs.extend([h(".local/bin"), h(".claude/local"), h(".claude/bin"), PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"), PathBuf::from("/usr/bin"), h(".npm-global/bin"), h(".npm/bin"), h(".bun/bin"),
+        h(".volta/bin"), h(".yarn/bin"), h(".local/share/pnpm"), h("Library/pnpm"), h(".asdf/shims"),
+        h(".local/share/mise/shims"), h(".nix-profile/bin")]);
+    for base in [appdata, localappdata].iter().filter(|b| !b.is_empty()) {
+        let b = Path::new(base);
+        dirs.extend([b.join("npm"), b.join("pnpm"), b.join("Programs").join("claude"), b.join("Volta").join("bin")]);
+    }
+    // Version folders: the newest first.
+    let versions = |dir: PathBuf, inner: &str| -> Vec<PathBuf> {
+        let mut v: Vec<PathBuf> = std::fs::read_dir(&dir).map(|r| r.flatten().map(|e| e.path().join(inner)).collect()).unwrap_or_default();
+        v.sort(); v.reverse(); v
+    };
+    dirs.extend(versions(h(".nvm/versions/node"), "bin"));
+    dirs.extend(versions(h(".local/share/fnm/node-versions"), "installation/bin"));
+    dirs.extend(versions(h("Library/Application Support/fnm/node-versions"), "installation/bin"));
+    if !appdata.is_empty() { dirs.extend(versions(Path::new(appdata).join("nvm"), "")); }
+    // The Claude desktop app's own Claude Code.
+    dirs.extend(versions(h("Library/Application Support/Claude/claude-code"), ""));
+    dirs.extend(versions(h(".config/Claude/claude-code"), ""));
+    if !appdata.is_empty() { dirs.extend(versions(Path::new(appdata).join("Claude").join("claude-code"), "")); }
+    dirs.into_iter().filter(|d| !d.as_os_str().is_empty())
+        .flat_map(|d| names.iter().map(move |n| d.join(n)).collect::<Vec<_>>())
+        .find(|p| p.is_file())
+}
+
+/// Last resort on Mac and Linux: ask your login shell where `claude` is (it knows your nvm/PATH setup). Asked once,
+/// in the background (a slow shell never holds up the game); until it answers, this says "not found".
+fn claude_from_login_shell() -> Option<String> {
+    use std::sync::{Arc, Mutex, OnceLock};
+    if cfg!(windows) { return None; }
+    // None: still asking. Some(answer): asked.
+    static FOUND: OnceLock<Arc<Mutex<Option<Option<String>>>>> = OnceLock::new();
+    let cell = FOUND.get_or_init(|| {
+        let cell = Arc::new(Mutex::new(None));
+        let out = cell.clone();
+        std::thread::spawn(move || {
+            let found = ask_login_shell();
+            if let Ok(mut g) = out.lock() { *g = Some(found); }
+        });
+        cell
+    });
+    cell.lock().ok().and_then(|g| g.clone().flatten())
+}
+
+fn ask_login_shell() -> Option<String> {
+    use std::io::Read;
+    use std::time::{Duration, Instant};
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| if cfg!(target_os = "macos") { "/bin/zsh".into() } else { "/bin/bash".into() });
+    let mut c = std::process::Command::new(&shell)
+        .args(["-ilc", "command -v claude"])
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
+        .spawn().ok()?;
+    // Give up on a shell that hangs.
+    let start = Instant::now();
+    loop {
+        match c.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if start.elapsed() < Duration::from_secs(6) => std::thread::sleep(Duration::from_millis(50)),
+            _ => { let _ = c.kill(); let _ = c.wait(); return None; }
+        }
+    }
+    let mut out = String::new();
+    c.stdout.take()?.read_to_string(&mut out).ok()?;
+    out.lines().rev().map(str::trim).find(|l| l.starts_with('/') && std::path::Path::new(l).is_file()).map(String::from)
 }
 
 /// Where Hollow Hours keeps its own things (and where the Claude sessions run, so they can always be resumed).
 fn home_dir() -> std::path::PathBuf {
+    // Tests: a folder of their own that doesn't move when other tests change HOME (Claude finds a session by the
+    // folder it was started in).
+    if let Ok(d) = std::env::var("HOLLOW_CLAUDE_DIR") { let _ = std::fs::create_dir_all(&d); return d.into(); }
     crate::platform::data_dir()
 }
 
@@ -393,10 +468,77 @@ mod tests {
         assert_eq!(cli_alias("claude-fable-5-2"), "fable");
     }
 
+    /// Claude Code is found wherever it's installed, not just in the few places the game used to look.
+    #[cfg(unix)]
+    #[test]
+    fn claude_is_found_wherever_it_is_installed() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("hh-find-claude-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let put = |rel: &str| {
+            let p = home.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p
+        };
+        let none = |home: &std::path::Path| find_claude(home, "", "", "");
+        // Nowhere (and /usr/local/bin etc. don't count here unless this machine really has claude there).
+        std::fs::create_dir_all(&home).unwrap();
+        let system = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"].iter().any(|p| std::path::Path::new(p).is_file());
+        if !system { assert_eq!(none(&home), None); }
+        // A folder called "claude" isn't the command.
+        std::fs::create_dir_all(home.join(".local/bin/claude")).unwrap();
+        if !system { assert_eq!(none(&home), None); }
+        // nvm: the newest Node's copy.
+        put(".nvm/versions/node/v18.0.0/bin/claude");
+        let newest = put(".nvm/versions/node/v22.11.0/bin/claude");
+        if !system { assert_eq!(none(&home), Some(newest)); }
+        // The Claude desktop app's own Claude Code (Mac).
+        let _ = std::fs::remove_dir_all(home.join(".nvm"));
+        let app = put("Library/Application Support/Claude/claude-code/2.1.0/claude");
+        if !system { assert_eq!(none(&home), Some(app)); }
+        // PATH comes first.
+        let on_path = put("somewhere/bin/claude");
+        assert_eq!(find_claude(&home, &home.join("somewhere/bin").to_string_lossy(), "", ""), Some(on_path));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Only your shell knows (nvm set up in .bashrc), and the game was opened from a menu with a bare PATH.
+    /// Changes HOME and PATH, so it runs on its own: cargo test -- --ignored login_shell
+    #[cfg(unix)]
+    #[test]
+    #[ignore]
+    fn login_shell_finds_claude_the_menu_cant() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = std::env::temp_dir().join(format!("hh-shell-claude-{}", std::process::id()));
+        let bin = home.join("odd place/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("claude"), "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(bin.join("claude"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(home.join(".bashrc"), format!("export PATH=\"{}:$PATH\"\n", bin.display())).unwrap();
+        std::fs::write(home.join(".bash_profile"), ". ~/.bashrc\n").unwrap();
+        std::env::set_var("HOME", &home);
+        std::env::set_var("SHELL", "/bin/bash");
+        std::env::set_var("PATH", "/usr/bin:/bin");
+        assert_eq!(find_claude(&home, "/usr/bin:/bin", "", ""), None, "not findable without the shell");
+        assert_eq!(ask_login_shell(), Some(bin.join("claude").to_string_lossy().into_owned()));
+        // And through claude_cli: the first call starts asking, a moment later it's found.
+        let _ = claude_cli();
+        let t = std::time::Instant::now();
+        while claude_cli().is_none() && t.elapsed().as_secs() < 8 { std::thread::sleep(std::time::Duration::from_millis(50)); }
+        assert_eq!(claude_cli(), Some(bin.join("claude").to_string_lossy().into_owned()));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// Tests keep their sessions in their own file, never the player's.
     fn test_sessions_file() {
         let f = std::env::temp_dir().join("hh-test-claude-sessions.json");
-        unsafe { std::env::set_var("HOLLOW_SESSIONS_FILE", &f); }
+        unsafe {
+            std::env::set_var("HOLLOW_SESSIONS_FILE", &f);
+            std::env::set_var("HOLLOW_CLAUDE_DIR", std::env::temp_dir().join("hh-test-claude"));
+        }
     }
 
     /// The whole phone -> website -> your computer -> claude -> back trip. Needs a running website and a login:

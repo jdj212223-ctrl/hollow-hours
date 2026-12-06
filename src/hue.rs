@@ -545,7 +545,7 @@ mod tests {
                 let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
             }
         });
-        let a = agent(2.0);
+        let a = agent(10.0); // roomy: other tests (real Claude calls) can load the machine
         let ip = format!("127.0.0.1:{port}");
         let (scheme, addr, name, id) = verify(&a, &ip).expect("the fake bridge is a bridge");
         assert_eq!((scheme.as_str(), addr.as_str(), name.as_str(), id.as_str()), ("http", ip.as_str(), "Test Bridge", "abc123"));

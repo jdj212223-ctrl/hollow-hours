@@ -16,6 +16,7 @@ Requires:       mesa-libGL
 Requires:       mesa-dri-drivers
 Requires:       libX11
 Requires:       libXi
+Requires:       libxkbcommon
 Requires:       alsa-lib
 Recommends:     espeak-ng
 

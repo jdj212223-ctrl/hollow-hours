@@ -180,6 +180,16 @@ jobs:
           test -x /opt/hollow-hours/hollow-hours && test -x /usr/bin/hollow-hours
           ldd /opt/hollow-hours/hollow-hours | tee ldd.txt
           ! grep -q "not found" ldd.txt
+      - name: Launch it on Fedora (catches libraries it loads at run time, which ldd can't see)
+        run: |
+          dnf install -y -q xorg-x11-server-Xvfb
+          Xvfb :99 -screen 0 1280x800x24 &
+          sleep 3
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 HOLLOW_SKIP_CHANGELOG=1 XDG_DATA_HOME=/tmp/hh \
+            timeout 15 hollow-hours > run.log 2>&1 || code=$?
+          cat run.log
+          test "${code:-0}" = 124   # still running when time ran out = it started fine
+          ! grep -qE "LibraryNotFound|panicked" run.log
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.out }}

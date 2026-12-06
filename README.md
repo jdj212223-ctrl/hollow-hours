@@ -240,7 +240,7 @@ kind AIs run their experiments:
 - **The perma-cure**: a syringe on the bench. E injects it: infection to 0%, and it can't come back for the rest of the
   game. One per game, and it sets off an alarm that brings every infected on that floor.
 - **The conversion tubes**: the tall glass tubes that fit a person. Step into one (E) and **Opus**, the AI who runs them
-  (on **Claude Opus 5.5** through the Claude app or `ANTHROPIC_API_KEY`), talks it through with you: chat with E. When
+  (on **Claude Opus 5.5** through the Claude app or Claude Code, or `ANTHROPIC_API_KEY`), talks it through with you: chat with E. When
   you're ready, **type YES** or **hold V and say it** (needs Settings > Voice & AI > My microphone). The screen goes
   black for 10 seconds... and you wake up as an AI in a robot body you control: no food or water, the infection creeps
   in at a third of the speed, a visor, and no heartbeat on the monitor. (The mic only hears *that* you spoke, not the

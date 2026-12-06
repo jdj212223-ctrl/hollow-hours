@@ -538,7 +538,12 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     }
     if reborn::on() { reborn::hud_rings(g, y0); } else {
     if !g.infection { meter(14.0, y0 + 24.0, "Fear", g.fear, Color::new(0.9, 0.2, 0.2, 1.0), 0.0); }
-    if g.infection {
+    if g.infection && g.peaceful {
+        // A Peaceful world: no infection, food or water to watch.
+        draw_text("PEACEFUL WORLD", 14.0, y0 + 30.0, 16.0, Color::new(0.55, 0.9, 0.6, 1.0));
+        draw_text("no infection", 14.0, y0 + 52.0, 14.0, Color::new(0.55, 0.9, 0.6, 0.75));
+        draw_text("no hunger, no thirst", 14.0, y0 + 70.0, 14.0, Color::new(0.55, 0.9, 0.6, 0.75));
+    } else if g.infection {
         meter(14.0, y0 + 24.0, if tube::robot() { "Corruption" } else { "Infection" }, g.inf, Color::new(0.35, 0.95, 0.3, 1.0), if g.inf > 0.5 { g.inf * 2.0 } else { 0.0 });
         if tube::robot() {
             // An AI body: nothing to eat or drink.
@@ -571,8 +576,10 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         let pc = |v: f32| (v.clamp(0.0, 1.0) * 100.0).round();
         let mut w = format!("{m_name}, {}. ", g.time_text());
         if g.infection {
-            w += &format!("{} {} percent. ", if tube::robot() { "Corruption" } else { "Infection" }, pc(g.inf));
-            if !tube::robot() { w += &format!("Food {}, water {}. ", pc(g.food), pc(g.water)); }
+            if g.peaceful { w += "Peaceful world: no infection, no hunger, no thirst. "; } else {
+                w += &format!("{} {} percent. ", if tube::robot() { "Corruption" } else { "Infection" }, pc(g.inf));
+                if !tube::robot() { w += &format!("Food {}, water {}. ", pc(g.food), pc(g.water)); }
+            }
             let infected = g.chars.iter().filter(|c| c.infected).count();
             let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
             w += &format!("Alive {} minutes {} seconds. {infected} infected. {} of {total} kind ones left.", (g.survived / 60.0) as i32, g.survived as i32 % 60, total - sick);

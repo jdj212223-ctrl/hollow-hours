@@ -54,6 +54,9 @@ pub struct Settings {
     pub browser: String,
     /// Official builds download new releases by themselves (installed with U on the title, or when you quit).
     pub auto_update: bool,
+    /// Which builds you get: 0 Release, 1 Beta, 2 Pre-beta, 3 Alpha, 4 Pre-alpha (update::CHANNELS).
+    #[serde(default)]
+    pub channel: u8,
     /// Deep meta (4.0): the infected know your computer (username, Wi-Fi, apps...). Off by default.
     pub deep_meta: bool,
     /// Streamer-safe: Deep meta never says names (username, computer, Wi-Fi, apps).
@@ -81,7 +84,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings { master: 1.0, ambience: 0.8, effects: 1.0, voices: 1.0, mic_on: false, hear_voice: true, ai_voices: true,
-            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, binds: Default::default() }
+            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, channel: 0, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, binds: Default::default() }
     }
 }
 
@@ -124,11 +127,11 @@ pub const FULL: Full = Full { flashing: true, jumpscares: true, reduce_motion: f
 
 // ---------------- The settings screen ----------------
 
-const TABS: [&str; 8] = ["Sound", "Voice & AI", "Game", "Hue lights", "Controls", "Minecraft", "Vision", "Deep meta"];
-const SUBS: [&str; 8] = ["volume", "mic, AI voices, modes", "updates, VR", "your room's lights", "keys, mouse", "HH-Link, worlds", "bigger text, narrator", "it knows your computer"];
+const TABS: [&str; 9] = ["Sound", "Voice & AI", "Game", "Hue lights", "Controls", "Minecraft", "Vision", "Deep meta", "Updates"];
+const SUBS: [&str; 9] = ["volume", "mic, AI voices, modes", "VR", "your room's lights", "keys, mouse", "HH-Link, worlds", "bigger text, narrator", "it knows your computer", "release, beta, alpha"];
 /// The sections Settings lists. Deep meta and Minecraft aren't among them: anyone browsing Settings would find out
 /// what the game can do outside its window. They open from the Outside the window screen (M on the title, then D).
-const NORMAL: [usize; 6] = [0, 1, 2, 3, 4, 6];
+const NORMAL: [usize; 7] = [0, 1, 2, 8, 3, 4, 6];
 const META: [usize; 2] = [7, 5];
 fn shown(ui: &Ui) -> &'static [usize] { if ui.meta { &META } else { &NORMAL } }
 
@@ -162,7 +165,17 @@ pub fn open_meta(g: &mut Game) {
     g.screen = Screen::Settings;
 }
 
-enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String), Info(String, &'static str) }
+enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String), Info(String, &'static str), Channel(usize) }
+
+/// The release channels as Settings shows them, and what each one means.
+const CHANNEL_NAMES: [&str; 5] = ["Release", "Beta", "Pre-beta", "Alpha", "Pre-alpha"];
+const CHANNEL_HELP: [&str; 5] = [
+    "Release: the finished updates everyone gets. The steadiest choice.",
+    "Beta: new features a little before everyone else, once they've been tried. Mostly steady; something may still be off.",
+    "Pre-beta: features that are nearly ready to be tried by everyone. Expect a bug now and then.",
+    "WARNING - Alpha: features still being built. Things can break or change from one update to the next.",
+    "WARNING - Pre-alpha: the newest experiments. Expect crashes and half-made features. Only for testing.",
+];
 
 fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
     use Row::*;
@@ -225,9 +238,17 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
             Toggle("Streamer-safe", s.streamer_safe, |s, v| s.streamer_safe = v, "Deep meta never says names: no username, computer name, Wi-Fi or app names (for recording and streaming)."),
             Browser(if s.browser.is_empty() { "Your default browser".into() } else { s.browser.clone() }),
         ],
+        8 => {
+            let mut v = vec![
+                Toggle("Auto-update", s.auto_update, |s, v| s.auto_update = v, "Official downloads look for a new version when the game starts and get it in the background. It's installed when you press U on the title screen or when you quit. Builds you made yourself never update."),
+                Channel((s.channel as usize).min(CHANNEL_NAMES.len() - 1)),
+                Text(format!("This game: v{}", crate::update::version())),
+            ];
+            if s.channel >= 3 { v.push(Text(format!("WARNING: {} builds can be broken. Switch back to Release any time.", CHANNEL_NAMES[s.channel as usize % 5]))); }
+            v
+        }
         2 => {
           let mut v = vec![
-            Toggle("Auto-update", s.auto_update, |s, v| s.auto_update = v, "Official downloads look for a new version when the game starts and get it in the background. It's installed when you press U on the title screen or when you quit. Builds you made yourself never update."),
             Text(if crate::xr::on() { "VR: on. Stop VR (back to the screen only) (Enter)".into() } else { "VR: play in your headset: SteamVR, Quest Link / Air Link, Windows MR, Monado (Enter)".into() }),
             Text(if crate::xr::sim_on() { "VR emulator: on. Turn it off (F8) (Enter)".into() } else { "VR emulator: see VR mode without a headset, both eyes side by side (F8) (Enter)".into() }),
           ];
@@ -313,6 +334,13 @@ pub fn screen(g: &mut Game) {
                     desc = format!("When the game opens a page (the Helix Dynamics site, only with Outside the window allowed): your default browser, or one of the {n} browsers found on this computer. Left/Right to choose.");
                 }
             }
+            Row::Channel(c) => {
+                draw_text("Release channel", lx, y, size, col);
+                let warn = *c >= 3;
+                draw_text(&format!("< {} >", CHANNEL_NAMES[*c]), value_x - 10.0, y, size,
+                    if warn { Color::new(1.0, 0.45, 0.35, 1.0) } else { Color::new(0.85, 0.47, 0.32, 1.0) });
+                if on { desc = CHANNEL_HELP[*c].to_string(); }
+            }
             Row::Info(t, d) => {
                 let hot = t.contains(">>");
                 let c = if hot { Color::new(1.0, 0.85, 0.3, 1.0) } else if t.contains("LINKED") { Color::new(0.5, 1.0, 0.6, 1.0) } else { col };
@@ -332,6 +360,7 @@ pub fn screen(g: &mut Game) {
             Row::Slider(l, v, _) => format!("{l}, {} percent", (v * 100.0).round()),
             Row::Toggle(l, v, _, d) => format!("{l}, {}. {d}", if *v { "on" } else { "off" }),
             Row::Browser(b) => format!("Helix pages open in {b}. Left and right to choose."),
+            Row::Channel(c) => format!("Release channel, {}. {}", CHANNEL_NAMES[*c], CHANNEL_HELP[*c]),
             Row::Info(t, d) => format!("{t}. {d}"),
             Row::Text(t) => t.clone(),
         };
@@ -417,6 +446,15 @@ pub fn screen(g: &mut Game) {
                 let j = if left { (i + all.len() - 1) % all.len() } else { (i + 1) % all.len() };
                 let pick = all[j].clone();
                 change(|s| s.browser = pick);
+            }
+        }
+        Row::Channel(c) => {
+            if left || right || enter {
+                let n = CHANNEL_NAMES.len();
+                let j = if left { (c + n - 1) % n } else { (c + 1) % n };
+                change(|s| s.channel = j as u8);
+                g.status = format!("{}: checking for updates.", CHANNEL_NAMES[j]);
+                g.updater.start(with(|s| s.auto_update));
             }
         }
         Row::Info(t, _) if g.settings_ui.tab == 3 && enter => {

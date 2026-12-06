@@ -1,10 +1,12 @@
 # Builds Hollow Hours for macOS (Apple Silicon), Windows and Linux (SteamOS too) on every push.
 # A tag like v2.2 also attaches the three downloads to that GitHub release.
+# Release channels (Settings > Updates in the game): a push to main is a Release; a push to the beta, pre-beta,
+# alpha or pre-alpha branch is a GitHub pre-release tagged like v6.1.120-beta, for players on that channel.
 name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta, pre-beta, alpha, pre-alpha]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -21,6 +23,8 @@ concurrency:
 # The release number goes into the game itself, so official builds know when a newer release is out (auto-update).
 env:
   HH_BUILD: ${{ github.run_number }}
+  # Which channel the build belongs to (shown as v6.1.120-beta; main and everything else is "release").
+  HH_CHANNEL: ${{ contains(fromJSON('["beta","pre-beta","alpha","pre-alpha"]'), github.ref_name) && github.ref_name || 'release' }}
 
 jobs:
   build:
@@ -285,7 +289,7 @@ jobs:
           path: hh-link/build/libs/HH-Link-NeoForge-1.21.1.jar
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || contains(fromJSON('["beta","pre-beta","alpha","pre-alpha"]'), github.ref_name))
     needs: [build, flatpak, rpm, android, ios, hh-link]
     runs-on: ubuntu-latest
     steps:
@@ -302,9 +306,17 @@ jobs:
         run: |
           base=$(grep -m1 '^version' Cargo.toml | sed -E 's/version = "([0-9]+)\.([0-9]+).*/\1.\2/')
           tag="v${base}.${{ github.run_number }}"
-          last=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          channel="$HH_CHANNEL"
+          # A pre-release for its channel (never "latest", so Release players and the download links stay on Releases).
+          if [ "$channel" != "release" ]; then tag="${tag}-${channel}"; flags="--prerelease --latest=false"; else flags="--latest"; fi
+          # The changes since the last Release (pre-release tags have a dash and are skipped).
+          last=$(git describe --tags --abbrev=0 --exclude '*-*' 2>/dev/null || true)
           {
-            echo "**Hollow Hours ${tag#v}**: built and released automatically from the latest update."
+            if [ "$channel" != "release" ]; then
+              echo "**Hollow Hours ${tag#v}**: a **${channel}** build for players on the ${channel} channel (Settings > Updates). It can have bugs a Release wouldn't."
+            else
+              echo "**Hollow Hours ${tag#v}**: built and released automatically from the latest update."
+            fi
             echo
             echo "**What's new**"
             if [ -n "$last" ]; then git log --pretty='- %s' "$last"..HEAD; else git log -20 --pretty='- %s'; fi
@@ -317,6 +329,9 @@ jobs:
           ls -la dist
           # The AltStore source for this release (AltStore: Sources -> + -> .../releases/latest/download/altstore.json).
           ipa=dist/Hollow-Hours-iOS.ipa
-          python3 ios/altstore-source.py "${tag#v}" "${{ github.run_number }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(stat -c %s $ipa)" \
-            "https://github.com/${{ github.repository }}/releases/download/$tag/Hollow-Hours-iOS.ipa" > dist/altstore.json
-          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Hollow Hours ${tag#v}" --notes-file notes.md --latest
+          # (Releases only: AltStore follows the latest Release, never a pre-release.)
+          if [ "$channel" = "release" ]; then
+            python3 ios/altstore-source.py "${tag#v}" "${{ github.run_number }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(stat -c %s $ipa)" \
+              "https://github.com/${{ github.repository }}/releases/download/$tag/Hollow-Hours-iOS.ipa" > dist/altstore.json
+          fi
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Hollow Hours ${tag#v}" --notes-file notes.md $flags

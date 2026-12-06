@@ -81,8 +81,19 @@ pub(crate) fn draw_text(text: &str, x: f32, y: f32, font_size: f32, color: Color
 }
 /// The game's font has no dashes or ellipsis (they came out as empty boxes, like "▯ Forge"): draw them as ASCII.
 fn plain(text: &str) -> std::borrow::Cow<'_, str> {
-    if !text.contains(['—', '–', '…']) { return text.into(); }
-    text.replace(['—', '–'], "-").replace('…', "...").into()
+    // It has Latin-1 (á, é, í...), but not the háčeks of Czech words like guláš and svíčková: those lose the háček.
+    const HACEK: [(char, char); 18] = [('š', 's'), ('č', 'c'), ('ř', 'r'), ('ž', 'z'), ('ě', 'e'), ('ů', 'u'), ('ň', 'n'),
+        ('ť', 't'), ('ď', 'd'), ('Š', 'S'), ('Č', 'C'), ('Ř', 'R'), ('Ž', 'Z'), ('Ě', 'E'), ('Ů', 'U'), ('Ň', 'N'), ('Ť', 'T'), ('Ď', 'D')];
+    if !text.chars().any(|c| matches!(c, '—' | '–' | '…') || HACEK.iter().any(|h| h.0 == c)) { return text.into(); }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '—' | '–' => out.push('-'),
+            '…' => out.push_str("..."),
+            _ => out.push(HACEK.iter().find(|h| h.0 == c).map_or(c, |h| h.1)),
+        }
+    }
+    out.into()
 }
 /// Measures text as draw_text will draw it (so wrapping and centring follow Larger text).
 pub(crate) fn measure_text(text: &str, font: Option<&Font>, font_size: u16, font_scale: f32) -> TextDimensions {
@@ -302,6 +313,8 @@ struct Game {
     hue: hue::Hue,
     input: String,
     scare_t: f32,
+    /// Seconds until an infected's touch can jumpscare you again (one scare per touch, not one per frame).
+    touch_scare_cd: f32,
     scare_face: Color,
     next_crazy: f32,
     next_chatter: f32,
@@ -1760,16 +1773,27 @@ fn update_infection(g: &mut Game, dt: f32) {
         for c in g.chars.iter_mut().filter(|c| c.infected) { c.stun = c.stun.max(1.0); c.crazy = 0.0; }
     }
     let spread = nightmare::spread(g);
+    g.touch_scare_cd = (g.touch_scare_cd - dt).max(0.0);
+    let mut touched = false;
     for c in g.chars.iter().filter(|c| c.infected && c.map == g.map && c.stun <= 0.0) {
         if g.lost_control || disguised { break; }
         let d = c.pos.distance(g.pos);
         if d < 0.8 * T && (!g.hidden || d < 0.5 * T) {
-            if g.inf < 0.02 { g.scare_t = 0.5; g.scare_face = c.color; g.vest.play(haptics::Effect::Chill); }
+            // The first touch scares you. Not every frame after it: with the perma-cure (or as a robot) your
+            // infection stays near 0, and the face used to come back over and over while they stood on you.
+            if g.inf < 0.02 && g.touch_scare_cd <= 0.0 {
+                g.scare_t = 0.5;
+                g.scare_face = c.color;
+                g.vest.play(haptics::Effect::Chill);
+            }
+            touched = true;
             g.inf += dt * g.rules.infect_touch * spread;
         } else if d < 2.0 * T && !g.hidden {
             g.inf += dt * g.rules.infect_near * spread;
         }
     }
+    // Still touching keeps the scare away; step clear for a few seconds and the next touch scares you again.
+    if touched { g.touch_scare_cd = 4.0; }
     // The infection spreads to the kind family too: any infected (you included, once you've turned) near them.
     let spreaders: Vec<(usize, Vec2)> = g.chars.iter().filter(|c| c.infected && c.stun <= 0.0).map(|c| (c.map, c.pos))
         .chain(g.lost_control.then_some((g.map, g.pos)))
@@ -2054,6 +2078,7 @@ async fn main() {
         hue: hue::Hue::new(),
         input: String::new(),
         scare_t: 0.0,
+        touch_scare_cd: 0.0,
         scare_face: RED,
         next_crazy: 45.0,
         next_chatter: 25.0,
@@ -3672,6 +3697,7 @@ mod tests {
     fn dashes_and_ellipsis_are_drawn_as_ascii() {
         assert_eq!(super::plain("thinking…"), "thinking...");
         assert_eq!(super::plain("'… — Forge' 1–2"), "'... - Forge' 1-2");
+        assert_eq!(super::plain("guláš, svíčková, Řízek"), "gulás, svícková, Rízek");
         assert!(matches!(super::plain("plain text"), std::borrow::Cow::Borrowed(_)));
     }
 

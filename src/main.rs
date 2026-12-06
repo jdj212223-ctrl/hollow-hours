@@ -327,6 +327,8 @@ struct Game {
     lost: Vec<(&'static str, f32)>,
     // ---- Infection mode ----
     infection: bool,
+    /// Online Chill: the same world with nobody infected (no mimic, nobody turns). The host's choice wins.
+    chill: bool,
     food: f32,
     water: f32,
     hidden: bool,
@@ -1401,12 +1403,20 @@ fn network(g: &mut Game, dt: f32) {
             "inf": c.infected, "c": c.crazy, "k": c.kind, "i": c.infect, "s": c.stun})).collect();
         let items: Vec<_> = g.items.iter().map(|(m, p, w)| json!([m, p.x / T, p.y / T, w])).collect();
         let tornado = g.tornado.as_ref().map(|t| json!({"x": t.pos.x / T, "y": t.pos.y / T, "w": t.warn, "m": g.map}));
-        n.send(json!({"t": "world", "npcs": npcs, "items": items, "tornado": tornado}));
+        n.send(json!({"t": "world", "npcs": npcs, "items": items, "tornado": tornado, "chill": g.chill}));
     }
 }
 
 /// A guest takes the host's world as it is: the AIs, the supplies and the tornado.
 fn apply_world(g: &mut Game, m: &serde_json::Value) {
+    // The host picked the room's mode (older hosts don't say: that's Infection).
+    let chill = m["chill"].as_bool().unwrap_or(false);
+    if chill != g.chill {
+        g.chill = chill;
+        g.log.push(if chill { "This room is CHILL: nobody is infected here.".into() } else { "This room is INFECTION: watch for green eyes.".into() });
+    }
+    // Your own mimic lives only in your game: a Chill room has none.
+    if chill { g.chars.retain(|c| !c.mimic); }
     if let Some(list) = m["npcs"].as_array() {
         for v in list {
             let Some(name) = v["n"].as_str() else { continue };
@@ -1502,6 +1512,12 @@ fn start_infection(g: &mut Game) {
         }
     }
     g.chars.extend(kind_characters());
+    // Chill: nobody is infected tonight. The Helix robots are just robots, and the family is just the family.
+    // Only online (picked on the Play online screen): a solo Infection game is always Infection.
+    g.chill = g.chill && g.net.is_some();
+    if g.chill {
+        for c in &mut g.chars { c.infected = false; c.crazy = 0.0; }
+    }
     // Gemini mode: the Claude family steps aside and Gemini's family takes their places.
     if settings::with(|s| s.gemini_mode) { ai::gemini_family(&mut g.chars); }
     // Mods can leave built-in characters out.
@@ -1559,9 +1575,14 @@ fn start_infection(g: &mut Game) {
     g.mimic_asked = false;
     g.trust_t = 0.0;
     let me = g.my_name.clone();
-    g.chars.push(mimic::spawn(&me));
-    g.log = vec!["You are the last human. Hide (H), find food and water, and stay away from green eyes.".into(),
-        "The Marketplace (south from the beach, through the Town) has lots of food... and corrupted Helix robots.".into()];
+    if g.chill {
+        g.log = vec!["CHILL: nobody is infected tonight. Explore, cook, shop, talk to the family.".into(),
+            "Food and water still run out, and the tornado still comes. Everything else is calm.".into()];
+    } else {
+        g.chars.push(mimic::spawn(&me));
+        g.log = vec!["You are the last human. Hide (H), find food and water, and stay away from green eyes.".into(),
+            "The Marketplace (south from the beach, through the Town) has lots of food... and corrupted Helix robots.".into()];
+    }
     g.shop_t = 30.0;
     g.screen = Screen::Play;
     senses::reset();
@@ -1800,9 +1821,10 @@ fn update_infection(g: &mut Game, dt: f32) {
         .chain(g.remotes.iter().filter(|r| r.lc).map(|r| (r.map, r.pos))).collect();
     let mut turned = vec![];
     let is_guest = guest(g);
+    let chill = g.chill;
     let claude_rate = g.rules.claude_infect * nightmare::spread(g);
     for (i, c) in g.chars.iter_mut().enumerate() {
-        if !c.claude || c.infected || is_guest || c.disguise_t > 0.0 { continue; }
+        if !c.claude || c.infected || is_guest || chill || c.disguise_t > 0.0 { continue; }
         let near = spreaders.iter().filter(|(m, p)| *m == c.map && p.distance(c.pos) < 0.9 * T).count();
         if near > 0 {
             c.infect += dt * claude_rate * near as f32;
@@ -1964,7 +1986,7 @@ fn shopping(g: &mut Game, dt: f32) {
         if g.chars[i].infected {
             // The staff got them while you weren't watching. They stay in the Marketplace now.
             g.log.push(format!("{name} never came back from the Marketplace..."));
-        } else if !g.after && rand::gen_range(0.0, 1.0) < 0.15 {
+        } else if !g.after && !g.chill && rand::gen_range(0.0, 1.0) < 0.15 {
             // Looked fine on the way out. Isn't fine now.
             let mut at = None;
             for _ in 0..100 {
@@ -2088,6 +2110,7 @@ async fn main() {
         heard: vec![],
         lost: vec![],
         infection: false,
+        chill: false,
         food: 1.0,
         water: 1.0,
         hidden: false,
@@ -2227,7 +2250,8 @@ async fn main() {
     if let Some(a) = &g.account { g.my_name = a.name.clone(); }
     if std::env::var("HOLLOW_MUTE").is_ok() { g.sfx.on = false; }
     g.sfx.start_hum();
-    // HOLLOW_ROOM=CODE: join a multiplayer room straight away (Infection mode).
+    // HOLLOW_ROOM=CODE: join a multiplayer room straight away (Infection mode, or Chill with HOLLOW_CHILL=1).
+    g.chill = std::env::var("HOLLOW_CHILL").is_ok();
     if let Ok(code) = std::env::var("HOLLOW_ROOM") {
         if let Some(a) = g.account.clone() {
             g.net = Some(net::Net::join(&code, &a.token));
@@ -2736,11 +2760,17 @@ async fn main() {
             }
             Screen::JoinRoom => {
                 ui::backdrop();
-                ui::header("Play online", "Infection with friends. Type a server's address (like officialsmp, or hh.example.com), or any room code of 4-8 letters: everyone who types the same one plays together.");
+                ui::header("Play online", if g.chill {
+                    "CHILL with friends: nobody is infected. Type a server's address (like officialsmp), or any room code of 4-8 letters: everyone who types the same one plays together."
+                } else {
+                    "Infection with friends. Type a server's address (like officialsmp, or hh.example.com), or any room code of 4-8 letters: everyone who types the same one plays together."
+                });
                 ui::panel(ui::LEFT, 200.0, VW - 2.0 * ui::LEFT, 110.0);
                 ui::field("Address or room code", &g.room_input, true, false, ui::LEFT + 24.0, 232.0, VW - 2.0 * ui::LEFT - 48.0);
                 ui::status(&g.status.clone());
-                ui::hints(&[("Enter", "join"), ("Cmd+V", "paste"), ("Esc", "back"), ("B", "(on the title) your saved servers")]);
+                ui::hints(&[("Enter", "join"), ("Tab", if g.chill { "mode: CHILL (no infected)" } else { "mode: INFECTION" }), ("Cmd+V", "paste"), ("Esc", "back")]);
+                // Whoever opens the room (the host) picks the mode; everyone who joins gets the host's.
+                if pressed(KeyCode::Tab) { g.chill = !g.chill; }
                 let mut chars = typed();
                 if let Some(t) = pasted() { chars.extend(t.chars()); }
                 for ch in chars {

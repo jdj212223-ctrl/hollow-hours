@@ -571,7 +571,7 @@ function authForm(kind, user, error = "", email = "", name = "", search = "") {
   const reg = kind === "register";
   return page(reg ? "Register" : "Log in", user, `<div class="card" style="max-width:440px;margin:0 auto"><h2 style="margin-top:0">${reg ? "Make an account" : "Log in"}</h2>
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
-<form method="post" action="/${kind}${esc(search)}"><label>Email</label><input name="email" type="email" required autocomplete="email" value="${esc(email)}">
+<form method="post" action="/${kind}${esc(search)}"><label>${reg ? "Email" : "Email or username"}</label><input name="email" type="${reg ? "email" : "text"}" required autocomplete="${reg ? "email" : "username"}" value="${esc(email)}">
 ${reg ? `<label>Display name <span class="dim small">(shown in game)</span></label><input name="name" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_-]{3,16}" value="${esc(name)}">` : ""}
 <label>Password${reg ? ' <span class="dim small">(at least 8 characters)</span>' : ""}</label><input id="pw" name="password" type="password" required minlength="${reg ? 8 : 1}" autocomplete="${reg ? "new-password" : "current-password"}">
 <label class="small" style="font-weight:400"><input type="checkbox" style="width:auto" onchange="document.getElementById('pw').type=this.checked?'text':'password'"> Show password</label>

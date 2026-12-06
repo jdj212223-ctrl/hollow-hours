@@ -1,4 +1,4 @@
-// Accounts: email + password + display name.
+// Accounts: email + password + display name. Log in with the email or the display name.
 //  - Passwords: PBKDF2-SHA256 (100,000 rounds) with a random salt per user. The password itself is never stored.
 //  - Sessions: a random 32-byte token, given to the browser (HttpOnly cookie) or the game (Bearer). Only its SHA-256
 //    is stored, so a database leak doesn't give working logins. 30 days.
@@ -48,11 +48,14 @@ export async function register(env, email, password, name) {
   return { token: await newSession(env, r.meta.last_row_id), name };
 }
 
-export async function login(env, email, password) {
-  email = String(email || "").trim().toLowerCase();
-  const u = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
-  // Same answer whether the email exists or not.
-  const nope = { error: "Wrong email or password." };
+/** Logs in with an email address or a display name (username). */
+export async function login(env, who, password) {
+  who = String(who || "").trim();
+  const u = who.includes("@")
+    ? await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(who.toLowerCase()).first()
+    : await env.DB.prepare("SELECT * FROM users WHERE lower(name) = lower(?)").bind(who).first();
+  // Same answer whether the account exists or not.
+  const nope = { error: "Wrong email/username or password." };
   if (!u) { await pbkdf2(String(password || "x"), "00112233445566778899aabbccddeeff"); return nope; }
   if (u.locked_until > now()) return { error: "Too many wrong passwords. Try again in 15 minutes." };
   if (!same(await pbkdf2(String(password || ""), u.salt), u.hash)) {

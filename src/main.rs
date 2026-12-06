@@ -257,7 +257,7 @@ enum Screen {
     Consent,
     /// Typing a multiplayer room code.
     JoinRoom,
-    /// Logging in (email + password) to the Hollow Hours website.
+    /// Logging in (email or username + password) to the Hollow Hours website.
     Login,
     /// The server list from the website.
     Servers,
@@ -2600,7 +2600,7 @@ async fn main() {
                 ui::header("Log in", &format!("Your Hollow Hours account (online play, servers, your phone link). No account? Make one at {}/register", site()));
                 let fw = 460.0;
                 ui::panel(ui::LEFT, 190.0, fw + 48.0, 210.0);
-                ui::field("Email", &g.login_email, g.login_field == 0, false, ui::LEFT + 24.0, 222.0, fw);
+                ui::field("Email or username", &g.login_email, g.login_field == 0, false, ui::LEFT + 24.0, 222.0, fw);
                 ui::field("Password", &g.login_pw, g.login_field == 1, !g.show_pw, ui::LEFT + 24.0, 304.0, fw - 84.0);
                 if ui::hit(ui::LEFT + 24.0, 222.0, fw, 52.0).1 { g.login_field = 0; }
                 if ui::hit(ui::LEFT + 24.0, 304.0, fw - 84.0, 52.0).1 { g.login_field = 1; }
@@ -2655,7 +2655,7 @@ async fn main() {
                             g.account = Some(a);
                             g.screen = Screen::Title;
                         }
-                        _ => g.status = "Wrong email or password (or the website can't be reached).".into(),
+                        _ => g.status = "Wrong email/username or password (or the website can't be reached).".into(),
                     }
                 }
             }

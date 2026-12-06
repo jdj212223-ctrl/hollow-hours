@@ -62,8 +62,15 @@ pub fn refresh(g: &mut Game) {
     g.servers.rx = Some(rx);
 }
 
+/// A server named or addressed "peaceful" (like officialsmppeaceful) is always a Peaceful world; every other
+/// saved server is always Infection. (Only plain room codes follow the Tab toggle.)
+pub fn is_peaceful(v: &serde_json::Value) -> bool {
+    ["slug", "name"].iter().any(|k| v[*k].as_str().is_some_and(|s| s.to_lowercase().contains("peaceful")))
+}
+
 /// Joins a server the website told us about (official room, or hosted somewhere else with a ticket).
 pub fn join(g: &mut Game, v: &serde_json::Value) -> Result<(), String> {
+    g.peaceful = is_peaceful(v);
     let token = g.account.as_ref().map(|a| a.token.clone()).ok_or("Log in first (L on the title screen): servers check who you are.")?;
     if v["online"] == false && v["external"].is_string() { return Err("That server is offline right now.".into()); }
     let mods: Vec<String> = v["mods"].as_array().cloned().unwrap_or_default().iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
@@ -243,5 +250,17 @@ fn edit_screen(g: &mut Game) {
         g.servers.save();
         g.servers.edit = None;
         refresh(g);
+    }
+}
+
+#[cfg(test)]
+mod peaceful_tests {
+    #[test]
+    fn servers_called_peaceful_are_peaceful() {
+        let v = |slug: &str, name: &str| serde_json::json!({"slug": slug, "name": name});
+        assert!(super::is_peaceful(&v("officialsmppeaceful", "The Official Hollow Hours SMP (Peaceful)")));
+        assert!(super::is_peaceful(&v("cozy", "A PEACEFUL night")));
+        assert!(!super::is_peaceful(&v("officialsmp", "The Official Hollow Hours SMP")));
+        assert!(!super::is_peaceful(&serde_json::json!({"code": "ABCD"})));
     }
 }

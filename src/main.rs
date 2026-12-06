@@ -2784,6 +2784,7 @@ async fn main() {
                     match serverlist::resolve(&typed) {
                         // A server on the official site: the story intro, then in (with its mods).
                         Some(v) if !v["external"].is_string() => {
+                            g.peaceful = serverlist::is_peaceful(&v);
                             let mods: Vec<String> = v["mods"].as_array().cloned().unwrap_or_default().iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
                             apply_mods(&mut g, &mods);
                             begin_intro(&mut g, v["code"].as_str().map(String::from));

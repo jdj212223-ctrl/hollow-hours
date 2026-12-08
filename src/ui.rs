@@ -166,14 +166,6 @@ pub fn rrect_lines(x: f32, y: f32, w: f32, h: f32, r: f32, th: f32, c: Color) {
     arc(x + r, y + r, PI); arc(x + w - r, y + r, -PI / 2.0); arc(x + w - r, y + h - r, 0.0); arc(x + r, y + h - r, PI / 2.0);
 }
 
-/// A soft glow behind something (a few stacked, fading rounded boxes).
-fn glow(x: f32, y: f32, w: f32, h: f32, c: Color, k: f32) {
-    for i in 1..5 {
-        let g = i as f32 * 3.0;
-        rrect(x - g, y - g, w + 2.0 * g, h + 2.0 * g, 10.0 + g, a(c, k * 0.05 * (5 - i) as f32));
-    }
-}
-
 /// The menu background: a dark room at night. A faint floor-plan grid, a cold horizon glow, a slow fog band and
 /// drifting motes; as it rots the light turns green, the motes become spores rising, and veins creep from the corners.
 pub fn backdrop() {

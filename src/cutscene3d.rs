@@ -416,8 +416,9 @@ pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String,
     let center = vec3(0.0, 0.95, 0.4);
     let eye = center + vec3(a.sin() * 5.2, 0.75 + if calm { 0.0 } else { 0.08 * (t * 0.11).sin() }, -a.cos() * 5.2);
     let fwd = (center - eye).normalize();
-    let right = fwd.cross(vec3(0.0, 1.0, 0.0)).normalize();
-    let look = center - right * 2.5;
+    let _ = fwd;
+    // 7.0: the family in the middle of the screen (the menu is a dock along the bottom now, not a column on the left).
+    let look = center + vec3(0.0, -0.05, 0.0);
     let n = who.len().max(1);
     // Where each of them stands: an arc in front of the sofa, facing the camera.
     let spot = |i: usize| {

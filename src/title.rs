@@ -171,14 +171,27 @@ pub fn update(g: &mut Game, dt: f32) -> Option<char> {
     }
     let n = m.len();
     let before = g.title_sel;
-    if pressed(KeyCode::Down) { g.title_sel = (g.title_sel + 1) % n; }
-    if pressed(KeyCode::Up) { g.title_sel = (g.title_sel + n - 1) % n; }
-    // The mouse: hover highlights, click picks.
+    // 7.0: Left/Right walk the cards (on into the next section), Up/Down jump between sections.
+    if pressed(KeyCode::Right) { g.title_sel = (g.title_sel + 1) % n; }
+    if pressed(KeyCode::Left) { g.title_sel = (g.title_sel + n - 1) % n; }
+    if pressed(KeyCode::Down) || pressed(KeyCode::Up) {
+        let secs = sections(&m);
+        let cur = secs.iter().position(|(gi, _)| *gi == group(m[g.title_sel.min(n - 1)].0)).unwrap_or(0);
+        let next = if pressed(KeyCode::Down) { (cur + 1) % secs.len() } else { (cur + secs.len() - 1) % secs.len() };
+        g.title_sel = secs[next].1[0];
+    }
+    // The mouse: hover highlights, click picks; clicking a section tab opens it.
     let mouse = title_mouse();
     let mut clicked = None;
+    let inside = |r: (f32, f32, f32, f32)| mouse.x >= r.0 && mouse.x <= r.0 + r.2 && mouse.y >= r.1 && mouse.y <= r.1 + r.3;
+    for (k, (_, items)) in sections(&m).iter().enumerate() {
+        if inside(tab_rect(k, sections(&m).len())) && is_mouse_button_pressed(MouseButton::Left) && !items.contains(&g.title_sel) {
+            g.title_sel = items[0];
+        }
+    }
     for i in 0..n {
-        let (x, y, w, h) = row(&m, i);
-        if mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h {
+        let Some(r) = card_rect(&m, g.title_sel.min(n - 1), i) else { continue };
+        if inside(r) {
             if g.title_hover != Some(i) { g.title_sel = i; }
             g.title_hover = Some(i);
             if is_mouse_button_pressed(MouseButton::Left) { clicked = Some(m[i].0); }
@@ -233,10 +246,32 @@ fn group(k: char) -> usize {
 }
 const GROUPS: [&str; 4] = ["PLAY", "CALMER / THE STORY", "ONLINE", "SYSTEM"];
 
-/// Where menu entry i sits (a heading's worth of space before each new group).
-fn row(m: &[(char, String, String)], i: usize) -> (f32, f32, f32, f32) {
-    let heads = (0..=i.min(m.len().saturating_sub(1))).filter(|&j| j == 0 || group(m[j].0) != group(m[j - 1].0)).count() as f32;
-    (44.0, 140.0 + i as f32 * 24.0 + heads * 17.0, 380.0, 23.0)
+/// 7.0: the menu's sections in order, each with its entries (empty sections left out).
+fn sections(m: &[(char, String, String)]) -> Vec<(usize, Vec<usize>)> {
+    (0..GROUPS.len()).map(|gi| (gi, (0..m.len()).filter(|&i| group(m[i].0) == gi).collect::<Vec<_>>())).filter(|(_, v)| !v.is_empty()).collect()
+}
+
+/// The dock along the bottom: section tabs, then the open section's cards.
+const TAB_Y: f32 = VH - 236.0;
+const CARD_Y: f32 = VH - 194.0;
+const CARD_H: f32 = 108.0;
+
+fn tab_rect(k: usize, count: usize) -> (f32, f32, f32, f32) {
+    let (w, gap) = (176.0, 6.0);
+    let x0 = VW / 2.0 - (count as f32 * w + (count as f32 - 1.0) * gap) / 2.0;
+    (x0 + k as f32 * (w + gap), TAB_Y, w, 30.0)
+}
+
+/// Where entry i's card sits, if it's in the open section (the one `sel` is in).
+fn card_rect(m: &[(char, String, String)], sel: usize, i: usize) -> Option<(f32, f32, f32, f32)> {
+    let g = group(m.get(sel)?.0);
+    let items: Vec<usize> = (0..m.len()).filter(|&j| group(m[j].0) == g).collect();
+    let k = items.iter().position(|&j| j == i)?;
+    let n = items.len() as f32;
+    let gap = 10.0;
+    let w = ((VW - 80.0 - gap * (n - 1.0)) / n).min(214.0);
+    let x0 = VW / 2.0 - (n * w + (n - 1.0) * gap) / 2.0;
+    Some((x0 + k as f32 * (w + gap), CARD_Y, w, CARD_H))
 }
 
 pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
@@ -249,144 +284,25 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     let reb = reborn::on();
     if reb { cutscene3d::reborn_title(view, cam, g.title_t, &who); } else { cutscene3d::title(view, cam, g.title_t, &who, flash); }
     let sh = ui::shade();
-    // The menu side: lamp-lit dark fading into the room.
-    for k in 0..24 {
-        let a = 0.82 * (1.0 - k as f32 / 24.0);
-        draw_rectangle(-margin() + k as f32 * 22.0, 0.0, 22.0, VH, Color::new(sh.r, sh.g, sh.b, a));
-    }
-    draw_rectangle(-margin(), 0.0, 1.0f32.max(margin()), VH, Color::new(sh.r, sh.g, sh.b, 0.82));
-    if reb { draw_rectangle(-margin(), 0.0, 3.0, VH, ui::accent()); }
     let accent = ui::accent();
-    let title = if g.rules.title.is_empty() { "Hollow Hours" } else { &g.rules.title };
-    let big = title.to_uppercase();
-    // The logo: split into a red and a green ghost that drift apart now and then, a glow, a flicker like an old bulb.
-    let flick = if (g.title_t * 7.0).sin() > 0.97 && !settings::FULL.reduce_motion { 0.75 } else { 1.0 };
-    let drift = if (g.title_t % 9.0) < 0.35 { 4.0 } else { 1.2 };
-    if reb {
-        // REBORN: a clean silver logo with starlight around it, and the word under it, letter by letter.
-        for k in 1..6 { draw_text(&big, 44.0, 76.0, 56.0, Color::new(0.6, 0.5, 1.0, 0.04 * k as f32)); }
-        ui::text(&big, 44.0, 76.0, 56.0, Color::new(0.93, 0.94, 1.0, 1.0));
-        let tw = measure_text(&big, None, 56, 1.0).width;
-        ui::rrect(54.0 + tw, 44.0, 58.0, 30.0, 15.0, ui::warm());
-        draw_text("6.1", 66.0 + tw, 66.0, 24.0, Color::new(0.03, 0.03, 0.1, 1.0));
-        let word = "R E B O R N";
-        let mut x = 46.0;
-        for (i, ch) in word.chars().enumerate() {
-            let s = ch.to_string();
-            let a = ((g.title_t - i as f32 * 0.12) * 2.0).clamp(0.0, 1.0);
-            let c = ui::mix(Color::new(0.55, 0.9, 1.0, a), Color::new(0.75, 0.55, 1.0, a), i as f32 / 10.0);
-            draw_text(&s, x, 108.0, 30.0, c);
-            x += measure_text(&s, None, 30, 1.0).width;
-        }
-        ui::text("The world ended at minute fourteen. This is what came back.", 46.0, 128.0, 15.0, ui::soft());
-    } else {
-        // 7.0: bone-white logo with faint red and green ghosts, a bracketed signal-amber version tag.
-        let ink = ui::ink();
-        draw_text(&big, 44.0 - drift, 84.0, 64.0, Color::new(1.0, 0.25, 0.25, 0.22));
-        draw_text(&big, 44.0 + drift, 84.0, 64.0, Color::new(0.25, 1.0, 0.45, 0.18));
-        draw_text(&big, 47.0, 87.0, 64.0, Color::new(0.0, 0.0, 0.0, 0.5));
-        ui::text(&big, 44.0, 84.0, 64.0, Color::new(ink.r, ink.g, ink.b, flick));
-        let tw = measure_text(&big, None, 64, 1.0).width;
-        let badge = rewrite::badge(g.title_t);
-        let bc = if badge != "7.0" { Color::new(0.2, 0.9, 0.3, 1.0) } else { ui::warm() };
-        let bw = measure_text(badge, None, 26, 1.0).width + 24.0;
-        draw_rectangle(58.0 + tw, 46.0, bw, 36.0, Color::new(bc.r, bc.g, bc.b, 0.12));
-        ui::brackets(58.0 + tw, 46.0, bw, 36.0, 9.0, 2.0, bc);
-        draw_text(badge, 70.0 + tw, 72.0, 26.0, bc);
-        let blink = if (g.title_t * 1.2).fract() < 0.7 || settings::FULL.reduce_motion { 1.0 } else { 0.25 };
-        draw_rectangle(46.0, 98.0, 7.0, 7.0, Color::new(accent.r, accent.g, accent.b, blink));
-        draw_text("ON AIR", 60.0, 106.0, 14.0, Color::new(accent.r, accent.g, accent.b, 0.9));
-        ui::text(rewrite::tagline(), 130.0, 106.0, 15.0, ui::soft());
-        draw_rectangle(44.0, 114.0, tw + bw + 14.0, 1.0, Color::new(ink.r, ink.g, ink.b, 0.12));
+    let (ink, soft, warm) = (ui::ink(), ui::soft(), ui::warm());
+    let al = |c: Color, k: f32| Color::new(c.r, c.g, c.b, c.a * k);
+    let (x0, w0) = (-margin(), vw());
+    // 7.0 layout: the room fills the screen; dark falls in from the top (for the logo) and up from the bottom (the dock).
+    for k in 0..16 {
+        let f = k as f32 / 16.0;
+        draw_rectangle(x0, f * 170.0, w0, 170.0 / 16.0 + 1.0, Color::new(sh.r, sh.g, sh.b, 0.85 * (1.0 - f)));
+        draw_rectangle(x0, VH - 300.0 + f * 300.0, w0, 300.0 / 16.0 + 1.0, Color::new(sh.r, sh.g, sh.b, 0.95 * f.powf(0.7)));
     }
-    if !g.status.is_empty() { crate::narrator::note("status", &g.status); }
-    if !g.status.is_empty() { ui::text(&g.status, 46.0, 128.0, 16.0, Color::new(1.0, 0.75, 0.4, 1.0)); }
-    let m = menu(g);
-    if !reb && !m.is_empty() {
-        let (x0, y0, w0, _) = row(&m, 0);
-        let (_, yl, _, hl) = row(&m, m.len() - 1);
-        ui::panel(x0 - 20.0, y0 - 26.0, w0 + 24.0, yl + hl - y0 + 36.0);
-    }
-    for (i, (k, name, _)) in m.iter().enumerate() {
-        let (x, y, w, h) = row(&m, i);
-        if i == 0 || group(m[i - 1].0) != group(*k) {
-            draw_text(GROUPS[group(*k)], x + 2.0, y - 5.0, 12.0, Color::new(accent.r, accent.g, accent.b, 0.7));
-            if !reb {
-                let gw = measure_text(GROUPS[group(*k)], None, 12, 1.0).width;
-                draw_rectangle(x + gw + 10.0, y - 9.0, w - gw - 22.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.08));
-            }
-        }
-        let sel = i == g.title_sel;
-        ui::row(x - 8.0, y, w, h, sel);
-        ui::keycap(&k.to_string(), x + 2.0, y + h - 2.0, 14.0);
-        let big = *k == '4' || *k == '5' || *k == 'U' || *k == 'S';
-        let c = if big { accent } else if sel { ui::ink() } else if reb { Color::new(0.8, 0.82, 0.95, 1.0) } else { Color::new(0.86, 0.82, 0.78, 1.0) };
-        let name = &rewrite::title_name(*k, name, g.title_t);
-        ui::text(name, x + 36.0 + if sel { 4.0 } else { 0.0 }, y + 18.0, if big { 20.0 } else { 18.0 }, c);
-    }
-    // What the highlighted one is: a tag beside it, out over the room.
-    if let Some((k, name, what)) = m.get(g.title_sel) {
-        crate::narrator::focus("title", &format!("{name}, key {k}. {what}"));
-        let (x, y, w, h) = row(&m, g.title_sel);
-        let tw = measure_text(what, None, 15, 1.0).width + 24.0;
-        let tx = x + w + 4.0;
-        if reb {
-            ui::rrect(tx, y + 1.0, tw, h - 2.0, 10.0, Color::new(sh.r, sh.g, sh.b, 0.85));
-        } else {
-            draw_rectangle(tx, y + 1.0, tw, h - 2.0, Color::new(sh.r, sh.g, sh.b, 0.9));
-            draw_rectangle(tx, y + 1.0, 3.0, h - 2.0, ui::warm());
-        }
-        draw_text(what, tx + 12.0, y + 16.0, 15.0, ui::soft());
-    }
-    // What's new: a card over the room's top right.
-    {
-        let (cw, ch) = (if reb { 250.0 } else { 290.0 }, 74.0);
-        let (cx, cy) = (vw() - margin() - cw - 20.0, 20.0);
-        let (head, l1, l2, edge) = if reb {
-            ("6.1: REBORN IN VR", "Meta Quest, SteamVR, Quest Link.", "Settings > Game > VR.", Color::new(0.7, 0.55, 1.0, 1.0))
-        } else {
-            ("NEW IN 7.0", "Every screen rebuilt. Smarter infected.", "New Claude AIs in the house.", ui::warm())
-        };
-        if reb {
-            ui::rrect(cx, cy, cw, ch, 12.0, Color::new(0.06, 0.04, 0.12, 0.8));
-            ui::rrect_lines(cx, cy, cw, ch, 12.0, 1.0, Color::new(edge.r, edge.g, edge.b, 0.5));
-        } else {
-            ui::panel(cx, cy, cw, ch);
-        }
-        draw_text(head, cx + 14.0, cy + 22.0, 14.0, edge);
-        draw_text(l1, cx + 14.0, cy + 42.0, 14.0, ui::soft());
-        draw_text(l2, cx + 14.0, cy + 60.0, 14.0, ui::soft());
-    }
-    // What they're saying, as a caption under the room.
-    if let Some((name, line, t)) = &g.title_say {
-        let color = fam.iter().find(|(n, _)| n == name).map(|(_, c)| *c).unwrap_or(WHITE);
-        let a = (t * 3.0).min(1.0) * ((6.0 - t) * 2.0).clamp(0.0, 1.0);
-        // In the room's part of the screen (right of the menu), wrapped to fit.
-        let (left, right) = (480.0, vw() - margin() - 24.0);
-        let lines = wrap(&format!("{name}: {line}"), right - left - 24.0, 20.0);
-        let w = lines.iter().map(|l| measure_text(l, None, 20, 1.0).width).fold(0.0, f32::max);
-        let x = left + (right - left - w) / 2.0;
-        let y0 = view3d::VIEW_H - 24.0 - lines.len() as f32 * 26.0;
-        let (bh, r) = (lines.len() as f32 * 26.0 + 12.0, if reb { 12.0 } else { 3.0 });
-        ui::rrect(x - 14.0, y0 - 4.0, w + 28.0, bh, r, Color::new(sh.r, sh.g, sh.b, 0.72 * a));
-        ui::rrect_lines(x - 14.0, y0 - 4.0, w + 28.0, bh, r, 1.0, Color::new(color.r, color.g, color.b, 0.4 * a));
-        if !reb { draw_rectangle(x - 14.0, y0 - 4.0, 3.0, bh, Color::new(color.r, color.g, color.b, a)); }
-        for (k, l) in lines.iter().enumerate() {
-            draw_text(l, x, y0 + 18.0 + k as f32 * 26.0, 20.0, Color::new(color.r, color.g, color.b, a));
-        }
-    }
-    // The footer: what this computer has.
-    let soft = if reb { Color::new(0.55, 0.56, 0.72, 1.0) } else { ui::soft() };
-    if !reb {
-        draw_rectangle(-margin(), VH - 72.0, vw(), 72.0, Color::new(0.0, 0.0, 0.0, 0.45));
-        draw_rectangle(-margin(), VH - 72.0, vw(), 1.0, Color::new(1.0, 1.0, 1.0, 0.1));
-        draw_rectangle(46.0, VH - 72.0, 60.0, 2.0, ui::warm());
-    }
-    let brains = if ai::claude_cli().is_some() { "real Claude: found".to_string() } else if !g.brains.ollama_models.is_empty() { format!("local AI: {}", g.brains.ollama_models.join(", ")) } else { "scripted lines (no Claude app or local AI found)".into() };
-    let pad = pad::name().map(|n| format!("controller: {}", n.chars().take(24).collect::<String>())).unwrap_or_else(|| "controllers work too".into());
-    let vest = if !g.vest.found { String::new() } else if g.vest.enabled { format!("   ·   vest ON {}% (V, [ ])", (g.vest.strength * 100.0) as i32) } else { "   ·   vest OFF (V)".into() };
-    draw_text(&format!("{brains}   ·   {pad}{vest}"), 46.0, VH - 50.0, 16.0, soft);
-    draw_text("Up/Down + Enter, the mouse, or the letter keys   ·   P = panic, everything stops   ·   F11 = full screen   ·   Esc = quit", 46.0, VH - 26.0, 16.0, soft);
+    // The top bar: ON AIR, what's new, the version (and the updater).
+    draw_rectangle(x0, 0.0, w0, 26.0, Color::new(0.0, 0.0, 0.0, 0.6));
+    draw_rectangle(x0, 26.0, w0, 1.0, al(ink, 0.12));
+    let blink = if (g.title_t * 1.2).fract() < 0.7 || settings::FULL.reduce_motion { 1.0 } else { 0.25 };
+    draw_rectangle(16.0, 9.0, 8.0, 8.0, al(accent, blink));
+    draw_text("ON AIR", 30.0, 18.0, 14.0, accent);
+    let news = if reb { "6.1: REBORN IN VR  /  Meta Quest, SteamVR, Quest Link  /  Settings > Game > VR" }
+        else { "NEW IN 7.0  /  every screen rebuilt  /  the infected hunt as a pack  /  Lumen and Quill joined the family" };
+    draw_text(news, 96.0, 18.0, 14.0, soft);
     let ver = match g.updater.get() {
         update::State::Checking => format!("v{}  ·  checking for updates…", update::version()),
         update::State::Downloading(v) => format!("v{}  ·  downloading {v}…", update::version()),
@@ -395,5 +311,131 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         update::State::Failed(_) => format!("v{}  ·  update failed (try later)", update::version()),
         _ => format!("v{}", update::version()),
     };
-    draw_text(&ver, VW - measure_text(&ver, None, 16, 1.0).width - 16.0, VH - 50.0, 16.0, soft);
+    draw_text(&ver, VW - measure_text(&ver, None, 14, 1.0).width - 16.0, 18.0, 14.0, soft);
+    let title = if g.rules.title.is_empty() { "Hollow Hours" } else { &g.rules.title };
+    let big = title.to_uppercase();
+    // The logo, centered: red and green ghosts that drift apart now and then, a flicker like an old bulb.
+    let flick = if (g.title_t * 7.0).sin() > 0.97 && !settings::FULL.reduce_motion { 0.75 } else { 1.0 };
+    let drift = if (g.title_t % 9.0) < 0.35 { 4.0 } else { 1.2 };
+    if reb {
+        // REBORN: a clean silver logo with starlight around it, and the word under it, letter by letter.
+        let tw = measure_text(&big, None, 56, 1.0).width;
+        let lx = VW / 2.0 - (tw + 70.0) / 2.0;
+        for k in 1..6 { draw_text(&big, lx, 84.0, 56.0, Color::new(0.6, 0.5, 1.0, 0.04 * k as f32)); }
+        ui::text(&big, lx, 84.0, 56.0, Color::new(0.93, 0.94, 1.0, 1.0));
+        ui::rrect(lx + tw + 12.0, 52.0, 58.0, 30.0, 15.0, warm);
+        draw_text("6.1", lx + tw + 24.0, 74.0, 24.0, Color::new(0.03, 0.03, 0.1, 1.0));
+        let word = "R E B O R N";
+        let mut x = VW / 2.0 - measure_text(word, None, 30, 1.0).width / 2.0;
+        for (i, ch) in word.chars().enumerate() {
+            let s = ch.to_string();
+            let a = ((g.title_t - i as f32 * 0.12) * 2.0).clamp(0.0, 1.0);
+            let c = ui::mix(Color::new(0.55, 0.9, 1.0, a), Color::new(0.75, 0.55, 1.0, a), i as f32 / 10.0);
+            draw_text(&s, x, 116.0, 30.0, c);
+            x += measure_text(&s, None, 30, 1.0).width;
+        }
+        let tag = "The world ended at minute fourteen. This is what came back.";
+        ui::text(tag, VW / 2.0 - measure_text(tag, None, 15, 1.0).width / 2.0, 138.0, 15.0, soft);
+    } else {
+        let tw = measure_text(&big, None, 72, 1.0).width;
+        let badge = rewrite::badge(g.title_t);
+        let bw = measure_text(badge, None, 24, 1.0).width + 22.0;
+        let lx = VW / 2.0 - (tw + bw + 16.0) / 2.0;
+        draw_text(&big, lx - drift, 98.0, 72.0, Color::new(1.0, 0.25, 0.25, 0.22));
+        draw_text(&big, lx + drift, 98.0, 72.0, Color::new(0.25, 1.0, 0.45, 0.18));
+        draw_text(&big, lx + 3.0, 101.0, 72.0, Color::new(0.0, 0.0, 0.0, 0.55));
+        ui::text(&big, lx, 98.0, 72.0, Color::new(ink.r, ink.g, ink.b, flick));
+        let bc = if badge != "7.0" { Color::new(0.2, 0.9, 0.3, 1.0) } else { warm };
+        let bx = lx + tw + 16.0;
+        draw_rectangle(bx, 58.0, bw, 34.0, al(bc, 0.12));
+        ui::brackets(bx, 58.0, bw, 34.0, 9.0, 2.0, bc);
+        draw_text(badge, bx + 11.0, 83.0, 24.0, bc);
+        // A hairline with the tagline in a gap in the middle.
+        let tag = rewrite::tagline();
+        let tgw = measure_text(tag, None, 15, 1.0).width;
+        let ly = 128.0;
+        draw_rectangle(VW / 2.0 - tgw / 2.0 - 160.0, ly - 5.0, 140.0, 1.0, al(ink, 0.18));
+        draw_rectangle(VW / 2.0 + tgw / 2.0 + 20.0, ly - 5.0, 140.0, 1.0, al(ink, 0.18));
+        ui::text(tag, VW / 2.0 - tgw / 2.0, ly, 15.0, soft);
+    }
+    if !g.status.is_empty() {
+        crate::narrator::note("status", &g.status);
+        let sw = measure_text(&g.status, None, 16, 1.0).width;
+        ui::text(&g.status, VW / 2.0 - sw / 2.0, 152.0, 16.0, Color::new(1.0, 0.75, 0.4, 1.0));
+    }
+    // What they're saying, as a caption over the dock.
+    if let Some((name, line, t)) = &g.title_say {
+        let color = fam.iter().find(|(n, _)| n == name).map(|(_, c)| *c).unwrap_or(WHITE);
+        let a = (t * 3.0).min(1.0) * ((6.0 - t) * 2.0).clamp(0.0, 1.0);
+        let lines = wrap(&format!("{name}: {line}"), 600.0, 19.0);
+        let w = lines.iter().map(|l| measure_text(l, None, 19, 1.0).width).fold(0.0, f32::max);
+        let x = VW / 2.0 - w / 2.0;
+        let bh = lines.len() as f32 * 24.0 + 12.0;
+        let y0 = TAB_Y - 18.0 - bh;
+        let r = if reb { 12.0 } else { 3.0 };
+        ui::rrect(x - 16.0, y0, w + 32.0, bh, r, Color::new(sh.r, sh.g, sh.b, 0.8 * a));
+        ui::rrect_lines(x - 16.0, y0, w + 32.0, bh, r, 1.0, Color::new(color.r, color.g, color.b, 0.4 * a));
+        if !reb { draw_rectangle(x - 16.0, y0, 3.0, bh, Color::new(color.r, color.g, color.b, a)); }
+        for (k, l) in lines.iter().enumerate() {
+            draw_text(l, x, y0 + 21.0 + k as f32 * 24.0, 19.0, Color::new(color.r, color.g, color.b, a));
+        }
+    }
+    // The dock: section tabs, then the open section's cards.
+    let m = menu(g);
+    let sel = g.title_sel.min(m.len().saturating_sub(1));
+    let secs = sections(&m);
+    let open = m.get(sel).map(|e| group(e.0)).unwrap_or(0);
+    let (tx0, _, _, _) = tab_rect(0, secs.len());
+    let (lx_, _, lw, _) = tab_rect(secs.len() - 1, secs.len());
+    draw_rectangle(tx0, TAB_Y + 30.0, lx_ + lw - tx0, 1.0, al(ink, 0.16));
+    for (k, (gi, items)) in secs.iter().enumerate() {
+        let (x, y, w, h) = tab_rect(k, secs.len());
+        let on = *gi == open;
+        let label = format!("{:02}  {}", k + 1, GROUPS[*gi]);
+        let label = if measure_text(&label, None, 14, 1.0).width > w - 16.0 { format!("{:02}  {}", k + 1, GROUPS[*gi].split(' ').next().unwrap_or("")) } else { label };
+        if on {
+            draw_rectangle(x, y, w, h, al(warm, 0.14));
+            draw_rectangle(x, y + h - 2.0, w, 3.0, warm);
+        }
+        draw_text(&label, x + 10.0, y + 20.0, 14.0, if on { warm } else { soft });
+        let cnt = format!("{}", items.len());
+        draw_text(&cnt, x + w - measure_text(&cnt, None, 13, 1.0).width - 10.0, y + 20.0, 13.0, ui::dim());
+    }
+    for (i, (k, name, what)) in m.iter().enumerate() {
+        let Some((x, y, w, h)) = card_rect(&m, sel, i) else { continue };
+        let on = i == sel;
+        let pulse = if settings::FULL.reduce_motion { 1.0 } else { 0.85 + 0.15 * (g.title_t * 3.0).sin() };
+        let y = if on { y - 6.0 } else { y };
+        draw_rectangle(x + 3.0, y + 5.0, w, h, Color::new(0.0, 0.0, 0.0, 0.4));
+        if reb { ui::rrect(x, y, w, h, 10.0, Color::new(sh.r, sh.g, sh.b, 0.92)); } else { draw_rectangle(x, y, w, h, Color::new(sh.r, sh.g, sh.b, 0.92)); }
+        if on {
+            draw_rectangle(x, y, w, h, al(warm, 0.13 * pulse));
+            draw_rectangle(x, y, w, 3.0, warm);
+            ui::brackets(x - 2.0, y - 2.0, w + 4.0, h + 4.0, 12.0, 2.0, warm);
+        } else {
+            draw_rectangle_lines(x, y, w, h, 1.0, al(ink, 0.12));
+        }
+        ui::keycap(&k.to_string(), x + 12.0, y + 30.0, 14.0);
+        let big = *k == '4' || *k == '5' || *k == 'U' || *k == 'S';
+        let shown = rewrite::title_name(*k, name, g.title_t);
+        let mut size = 19.0;
+        while size > 12.0 && measure_text(&shown, None, size as u16, 1.0).width > w - 24.0 { size -= 1.0; }
+        let nc = if big { accent } else if on { ink } else { Color::new(ink.r, ink.g, ink.b, 0.8) };
+        ui::text(&shown, x + 12.0, y + 56.0, size, nc);
+        for (l, line) in wrap(what, w - 24.0, 13.0).iter().take(3).enumerate() {
+            draw_text(line, x + 12.0, y + 76.0 + l as f32 * 14.0, 13.0, if on { soft } else { ui::dim() });
+        }
+        if on { crate::narrator::focus("title", &format!("{name}, key {k}. {what}")); }
+    }
+    // The footer: what this computer has, and the keys.
+    let fsoft = if reb { Color::new(0.55, 0.56, 0.72, 1.0) } else { soft };
+    draw_rectangle(x0, VH - 64.0, w0, 64.0, Color::new(0.0, 0.0, 0.0, 0.5));
+    draw_rectangle(x0, VH - 64.0, w0, 1.0, al(ink, 0.1));
+    let brains = if ai::claude_cli().is_some() { "real Claude: found".to_string() } else if !g.brains.ollama_models.is_empty() { format!("local AI: {}", g.brains.ollama_models.join(", ")) } else { "scripted lines (no Claude app or local AI found)".into() };
+    let pad = pad::name().map(|n| format!("controller: {}", n.chars().take(24).collect::<String>())).unwrap_or_else(|| "controllers work too".into());
+    let vest = if !g.vest.found { String::new() } else if g.vest.enabled { format!("   ·   vest ON {}% (V, [ ])", (g.vest.strength * 100.0) as i32) } else { "   ·   vest OFF (V)".into() };
+    let l1 = format!("{brains}   ·   {pad}{vest}");
+    draw_text(&l1, VW / 2.0 - measure_text(&l1, None, 15, 1.0).width / 2.0, VH - 40.0, 15.0, fsoft);
+    let l2 = "Left/Right choose   ·   Up/Down section   ·   Enter, a click or the letter key   ·   P = panic   ·   F11 = full screen   ·   Esc = quit";
+    draw_text(l2, VW / 2.0 - measure_text(l2, None, 14, 1.0).width / 2.0, VH - 18.0, 14.0, fsoft);
 }

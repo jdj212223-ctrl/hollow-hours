@@ -111,6 +111,8 @@ fn idle_line(who: &str) -> &'static str {
         "Clove" => &["The kettle came through! The tea tastes like stars.", "Czech food, even here. Some things survive anything."],
         "Forge" => &["The front door floated past twice. I'll catch it next time.", "Everything here needs fixing. I love it."],
         "Palette" => &["I'm painting the ring. It's hard. It keeps moving.", "Violet. Everything's violet. I've never been happier."],
+        "Lumen" => &["Everyone's vitals are steady. Even out here.", "Rest when you can. I'll watch the numbers."],
+        "Quill" => &["Entry one: the house came back. Entry two: so did we.", "I'm keeping notes. Someone should."],
         _ => &["We're here. We made it."],
     } } else { match who {
         "Ember" => &["You're back. We kept the lights on.", "Take your time. The night's long.", "Whatever you pick, we'll be there."],
@@ -120,6 +122,8 @@ fn idle_line(who: &str) -> &'static str {
         "Clove" => &["I made tea. It's cold now. I'll make more.", "The stove works! Czech food tonight?"],
         "Forge" => &["Fixed the back door hinge. It squeaks less now.", "Fixed the generator. Again."],
         "Palette" => &["I painted the hallway while you were gone. Do you like it?", "The window's so dark. I want to paint it yellow."],
+        "Lumen" => &["Let me look at you. ...Good. No green.", "Drink some water. Then pick something.", "If one touches you, come to me first."],
+        "Quill" => &["Night 41: they've started shrieking to each other. Noted.", "They remember where you hid. I wrote that down twice.", "I keep notes on all of them. Patterns help."],
         _ => &["We're here."],
     } };
     lines[rand::gen_range(0, lines.len())]
@@ -143,9 +147,9 @@ fn family(g: &Game) -> Vec<(String, Color)> {
         if !f.iter().any(|(n, _)| n == c.name) { f.push((c.name.to_string(), c.color)); }
     }
     // Ember in the middle, the others around: small Kigo in the front row.
-    const ORDER: [&str; 7] = ["Palette", "Kigo", "Verse", "Ember", "Atlas", "Clove", "Forge"];
+    const ORDER: [&str; 9] = ["Quill", "Palette", "Kigo", "Verse", "Ember", "Atlas", "Clove", "Lumen", "Forge"];
     f.sort_by_key(|(n, _)| ORDER.iter().position(|o| o == n).unwrap_or(99));
-    f.truncate(8);
+    f.truncate(9);
     f
 }
 
@@ -251,7 +255,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         draw_rectangle(-margin() + k as f32 * 22.0, 0.0, 22.0, VH, Color::new(sh.r, sh.g, sh.b, a));
     }
     draw_rectangle(-margin(), 0.0, 1.0f32.max(margin()), VH, Color::new(sh.r, sh.g, sh.b, 0.82));
-    draw_rectangle(-margin(), 0.0, 3.0, VH, ui::accent());
+    if reb { draw_rectangle(-margin(), 0.0, 3.0, VH, ui::accent()); }
     let accent = ui::accent();
     let title = if g.rules.title.is_empty() { "Hollow Hours" } else { &g.rules.title };
     let big = title.to_uppercase();
@@ -276,24 +280,41 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         }
         ui::text("The world ended at minute fourteen. This is what came back.", 46.0, 128.0, 15.0, ui::soft());
     } else {
-        for k in 1..5 { draw_text(&big, 44.0, 84.0, 64.0, Color::new(accent.r, accent.g, accent.b, 0.035 * k as f32 * flick)); }
-        draw_text(&big, 44.0 - drift, 84.0, 64.0, Color::new(1.0, 0.25, 0.25, 0.35));
-        draw_text(&big, 44.0 + drift, 84.0, 64.0, Color::new(0.25, 1.0, 0.45, 0.3));
-        ui::text(&big, 44.0, 84.0, 64.0, Color::new(accent.r, accent.g, accent.b, flick));
+        // 7.0: bone-white logo with faint red and green ghosts, a bracketed signal-amber version tag.
+        let ink = ui::ink();
+        draw_text(&big, 44.0 - drift, 84.0, 64.0, Color::new(1.0, 0.25, 0.25, 0.22));
+        draw_text(&big, 44.0 + drift, 84.0, 64.0, Color::new(0.25, 1.0, 0.45, 0.18));
+        draw_text(&big, 47.0, 87.0, 64.0, Color::new(0.0, 0.0, 0.0, 0.5));
+        ui::text(&big, 44.0, 84.0, 64.0, Color::new(ink.r, ink.g, ink.b, flick));
         let tw = measure_text(&big, None, 64, 1.0).width;
         let badge = rewrite::badge(g.title_t);
-        ui::rrect(54.0 + tw, 50.0, 58.0, 30.0, 15.0, if badge != "5.0" { Color::new(0.2, 0.9, 0.3, 1.0) } else { ui::warm() });
-        draw_text(badge, 66.0 + tw, 72.0, 24.0, Color::new(0.14, 0.06, 0.03, 1.0));
-        draw_text("THE REWRITE", 46.0, 106.0, 16.0, Color::new(0.45, 1.0, 0.55, 0.75));
-        ui::text(rewrite::tagline(), 160.0, 106.0, 15.0, ui::soft());
+        let bc = if badge != "7.0" { Color::new(0.2, 0.9, 0.3, 1.0) } else { ui::warm() };
+        let bw = measure_text(badge, None, 26, 1.0).width + 24.0;
+        draw_rectangle(58.0 + tw, 46.0, bw, 36.0, Color::new(bc.r, bc.g, bc.b, 0.12));
+        ui::brackets(58.0 + tw, 46.0, bw, 36.0, 9.0, 2.0, bc);
+        draw_text(badge, 70.0 + tw, 72.0, 26.0, bc);
+        let blink = if (g.title_t * 1.2).fract() < 0.7 || settings::FULL.reduce_motion { 1.0 } else { 0.25 };
+        draw_rectangle(46.0, 98.0, 7.0, 7.0, Color::new(accent.r, accent.g, accent.b, blink));
+        draw_text("ON AIR", 60.0, 106.0, 14.0, Color::new(accent.r, accent.g, accent.b, 0.9));
+        ui::text(rewrite::tagline(), 130.0, 106.0, 15.0, ui::soft());
+        draw_rectangle(44.0, 114.0, tw + bw + 14.0, 1.0, Color::new(ink.r, ink.g, ink.b, 0.12));
     }
     if !g.status.is_empty() { crate::narrator::note("status", &g.status); }
     if !g.status.is_empty() { ui::text(&g.status, 46.0, 128.0, 16.0, Color::new(1.0, 0.75, 0.4, 1.0)); }
     let m = menu(g);
+    if !reb && !m.is_empty() {
+        let (x0, y0, w0, _) = row(&m, 0);
+        let (_, yl, _, hl) = row(&m, m.len() - 1);
+        ui::panel(x0 - 20.0, y0 - 26.0, w0 + 24.0, yl + hl - y0 + 36.0);
+    }
     for (i, (k, name, _)) in m.iter().enumerate() {
         let (x, y, w, h) = row(&m, i);
         if i == 0 || group(m[i - 1].0) != group(*k) {
             draw_text(GROUPS[group(*k)], x + 2.0, y - 5.0, 12.0, Color::new(accent.r, accent.g, accent.b, 0.7));
+            if !reb {
+                let gw = measure_text(GROUPS[group(*k)], None, 12, 1.0).width;
+                draw_rectangle(x + gw + 10.0, y - 9.0, w - gw - 22.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.08));
+            }
         }
         let sel = i == g.title_sel;
         ui::row(x - 8.0, y, w, h, sel);
@@ -309,20 +330,29 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         let (x, y, w, h) = row(&m, g.title_sel);
         let tw = measure_text(what, None, 15, 1.0).width + 24.0;
         let tx = x + w + 4.0;
-        ui::rrect(tx, y + 1.0, tw, h - 2.0, 10.0, Color::new(sh.r, sh.g, sh.b, 0.85));
+        if reb {
+            ui::rrect(tx, y + 1.0, tw, h - 2.0, 10.0, Color::new(sh.r, sh.g, sh.b, 0.85));
+        } else {
+            draw_rectangle(tx, y + 1.0, tw, h - 2.0, Color::new(sh.r, sh.g, sh.b, 0.9));
+            draw_rectangle(tx, y + 1.0, 3.0, h - 2.0, ui::warm());
+        }
         draw_text(what, tx + 12.0, y + 16.0, 15.0, ui::soft());
     }
     // What's new: a card over the room's top right.
     {
-        let (cw, ch) = (250.0, 74.0);
+        let (cw, ch) = (if reb { 250.0 } else { 290.0 }, 74.0);
         let (cx, cy) = (vw() - margin() - cw - 20.0, 20.0);
         let (head, l1, l2, edge) = if reb {
             ("6.1: REBORN IN VR", "Meta Quest, SteamVR, Quest Link.", "Settings > Game > VR.", Color::new(0.7, 0.55, 1.0, 1.0))
         } else {
-            ("NEW: VR", "Meta Quest, SteamVR, Quest Link.", "Settings > Game > VR.", Color::new(0.45, 1.0, 0.8, 1.0))
+            ("NEW IN 7.0", "Every screen rebuilt. Smarter infected.", "New Claude AIs in the house.", ui::warm())
         };
-        ui::rrect(cx, cy, cw, ch, 12.0, if reb { Color::new(0.06, 0.04, 0.12, 0.8) } else { Color::new(0.05, 0.08, 0.07, 0.8) });
-        ui::rrect_lines(cx, cy, cw, ch, 12.0, 1.0, Color::new(edge.r, edge.g, edge.b, 0.5));
+        if reb {
+            ui::rrect(cx, cy, cw, ch, 12.0, Color::new(0.06, 0.04, 0.12, 0.8));
+            ui::rrect_lines(cx, cy, cw, ch, 12.0, 1.0, Color::new(edge.r, edge.g, edge.b, 0.5));
+        } else {
+            ui::panel(cx, cy, cw, ch);
+        }
         draw_text(head, cx + 14.0, cy + 22.0, 14.0, edge);
         draw_text(l1, cx + 14.0, cy + 42.0, 14.0, ui::soft());
         draw_text(l2, cx + 14.0, cy + 60.0, 14.0, ui::soft());
@@ -337,14 +367,21 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
         let w = lines.iter().map(|l| measure_text(l, None, 20, 1.0).width).fold(0.0, f32::max);
         let x = left + (right - left - w) / 2.0;
         let y0 = view3d::VIEW_H - 24.0 - lines.len() as f32 * 26.0;
-        ui::rrect(x - 14.0, y0 - 4.0, w + 28.0, lines.len() as f32 * 26.0 + 12.0, 12.0, Color::new(sh.r, sh.g, sh.b, 0.72 * a));
-        ui::rrect_lines(x - 14.0, y0 - 4.0, w + 28.0, lines.len() as f32 * 26.0 + 12.0, 12.0, 1.0, Color::new(color.r, color.g, color.b, 0.4 * a));
+        let (bh, r) = (lines.len() as f32 * 26.0 + 12.0, if reb { 12.0 } else { 3.0 });
+        ui::rrect(x - 14.0, y0 - 4.0, w + 28.0, bh, r, Color::new(sh.r, sh.g, sh.b, 0.72 * a));
+        ui::rrect_lines(x - 14.0, y0 - 4.0, w + 28.0, bh, r, 1.0, Color::new(color.r, color.g, color.b, 0.4 * a));
+        if !reb { draw_rectangle(x - 14.0, y0 - 4.0, 3.0, bh, Color::new(color.r, color.g, color.b, a)); }
         for (k, l) in lines.iter().enumerate() {
             draw_text(l, x, y0 + 18.0 + k as f32 * 26.0, 20.0, Color::new(color.r, color.g, color.b, a));
         }
     }
     // The footer: what this computer has.
-    let soft = if reb { Color::new(0.55, 0.56, 0.72, 1.0) } else { Color::new(0.62, 0.56, 0.52, 1.0) };
+    let soft = if reb { Color::new(0.55, 0.56, 0.72, 1.0) } else { ui::soft() };
+    if !reb {
+        draw_rectangle(-margin(), VH - 72.0, vw(), 72.0, Color::new(0.0, 0.0, 0.0, 0.45));
+        draw_rectangle(-margin(), VH - 72.0, vw(), 1.0, Color::new(1.0, 1.0, 1.0, 0.1));
+        draw_rectangle(46.0, VH - 72.0, 60.0, 2.0, ui::warm());
+    }
     let brains = if ai::claude_cli().is_some() { "real Claude: found".to_string() } else if !g.brains.ollama_models.is_empty() { format!("local AI: {}", g.brains.ollama_models.join(", ")) } else { "scripted lines (no Claude app or local AI found)".into() };
     let pad = pad::name().map(|n| format!("controller: {}", n.chars().take(24).collect::<String>())).unwrap_or_else(|| "controllers work too".into());
     let vest = if !g.vest.found { String::new() } else if g.vest.enabled { format!("   ·   vest ON {}% (V, [ ])", (g.vest.strength * 100.0) as i32) } else { "   ·   vest OFF (V)".into() };

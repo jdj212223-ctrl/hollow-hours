@@ -56,8 +56,8 @@ pub fn game_over(g: &Game) {
     let total_w = cards.len() as f32 * cw + (cards.len() - 1) as f32 * 14.0;
     for (i, (label, value)) in cards.iter().enumerate() {
         let cx = VW / 2.0 - total_w / 2.0 + i as f32 * (cw + 14.0);
-        ui::rrect(cx, 226.0, cw, 84.0, 12.0, Color::new(0.05, 0.12, 0.06, 0.85));
-        ui::rrect_lines(cx, 226.0, cw, 84.0, 12.0, 1.0, Color::new(0.35, 0.95, 0.45, 0.35));
+        ui::rrect(cx, 226.0, cw, 84.0, 3.0, Color::new(0.05, 0.12, 0.06, 0.85));
+        ui::rrect_lines(cx, 226.0, cw, 84.0, 3.0, 1.0, Color::new(0.35, 0.95, 0.45, 0.35));
         draw_text(label, cx + 16.0, 252.0, 14.0, Color::new(0.45, 0.8, 0.5, 0.9));
         draw_text(value, cx + 16.0, 294.0, 36.0, Color::new(0.85, 1.0, 0.85, 1.0));
     }
@@ -81,8 +81,8 @@ pub fn pause_extras(g: &Game) {
         let x = x0 + i as f32 * (chip_w + 8.0);
         let bad = c.infected;
         let col = if bad { Color::new(0.35, 0.95, 0.35, 1.0) } else { c.color };
-        ui::rrect(x, y, chip_w, 30.0, 15.0, Color::new(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.85));
-        ui::rrect_lines(x, y, chip_w, 30.0, 15.0, 1.0, Color::new(col.r, col.g, col.b, 0.6));
+        ui::rrect(x, y, chip_w, 30.0, 3.0, Color::new(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.85));
+        ui::rrect_lines(x, y, chip_w, 30.0, 3.0, 1.0, Color::new(col.r, col.g, col.b, 0.6));
         draw_circle(x + 15.0, y + 15.0, 5.0, col);
         let label = if bad { ui::glitch(&c.name.to_lowercase()) } else { c.name.to_string() };
         draw_text(&label, x + 26.0, y + 21.0, 16.0, if bad { col } else { ui::ink() });

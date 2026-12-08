@@ -29,6 +29,9 @@ thread_local! {
 /// 6.2: the player's input this frame (world direction), and whether a controller stick gave it.
 pub fn intent(dir: Vec2, stick: bool) { INTENT.with(|i| i.set((dir.normalize_or_zero(), stick))); }
 
+/// 7.0: which way you're heading (unit vector, or zero when you stand still), for the pack to predict.
+pub fn heading() -> Vec2 { let v = VEL.with(|s| s.get()); if v.length() > 0.5 * T { v.normalize() } else { Vec2::ZERO } }
+
 const OUT_LEN: f32 = 20.0;
 
 /// Is this one a Watcher?

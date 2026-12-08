@@ -288,11 +288,15 @@ pub fn screen(g: &mut Game) {
         let (over, click) = ui::hit(sx, y, sw, 44.0);
         if click { g.settings_ui.tab = i; g.settings_ui.row = 0; }
         if on {
-            ui::rrect(sx, y, sw, 44.0, 10.0, Color::new(ui::warm().r, ui::warm().g, ui::warm().b, 0.9));
-            ui::text(name, sx + 16.0, y + 22.0, 19.0, Color::new(0.12, 0.06, 0.04, 1.0));
-            draw_text(SUBS[i], sx + 16.0, y + 38.0, 13.0, Color::new(0.2, 0.1, 0.06, 0.8));
+            let w = ui::warm();
+            draw_rectangle(sx, y, sw, 44.0, Color::new(w.r, w.g, w.b, 0.14));
+            draw_rectangle(sx, y, 4.0, 44.0, w);
+            draw_text(&format!("{:02}", k + 1), sx + sw - 28.0, y + 22.0, 13.0, Color::new(w.r, w.g, w.b, 0.8));
+            ui::text(name, sx + 16.0, y + 22.0, 19.0, w);
+            draw_text(SUBS[i], sx + 16.0, y + 38.0, 13.0, ui::soft());
         } else {
-            if over { ui::rrect(sx, y, sw, 44.0, 10.0, Color::new(1.0, 1.0, 1.0, 0.06)); }
+            if over { draw_rectangle(sx, y, sw, 44.0, Color::new(1.0, 1.0, 1.0, 0.05)); }
+            draw_rectangle(sx + 12.0, y + 46.0, sw - 24.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.05));
             ui::text(name, sx + 16.0, y + 22.0, 19.0, ui::ink());
             draw_text(SUBS[i], sx + 16.0, y + 38.0, 13.0, ui::dim());
         }

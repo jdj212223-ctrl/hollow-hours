@@ -71,6 +71,10 @@ fn voice_for(who: &str) -> (&'static str, u32, bool) {
         "Twin" => ("Sandy", 185, true),
         "Deepa" => ("Rishi", 170, false),
         "Volt" => ("Eddy", 215, false),
+        "Lumen" => ("Fiona", 170, true),
+        "Quill" => ("Rocko", 175, false),
+        "Sable" => ("Whisper", 150, false),
+        "Relay" => ("Junior", 210, false),
         "Night Commuter" => ("Grandpa", 150, false),
         w if w.contains('-') || w.contains("Unit") || w == "Conductor" => (if w.len() % 2 == 0 { "Zarvox" } else { "Trinoids" }, 170, false),
         w => {

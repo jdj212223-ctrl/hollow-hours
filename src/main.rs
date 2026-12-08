@@ -19,6 +19,7 @@ mod xr;
 mod hunt;
 mod pack;
 mod aero;
+mod arg;
 mod launcher;
 mod shaders;
 mod screens;
@@ -2327,6 +2328,7 @@ async fn main() {
     // 7.1: the launcher opens first (unless it's switched off, or something wants the title or a room right away).
     if !settings::with(|s| s.skip_launcher) && std::env::var_os("HOLLOW_SKIP_LAUNCHER").is_none() { g.screen = Screen::Launcher; }
     shaders::init();
+    arg::start(site());
     // HOLLOW_ROOM=CODE: join a multiplayer room straight away (Infection mode, or Peaceful with HOLLOW_PEACEFUL=1).
     g.peaceful = std::env::var("HOLLOW_PEACEFUL").is_ok();
     if let Ok(code) = std::env::var("HOLLOW_ROOM") {
@@ -3094,6 +3096,7 @@ async fn main() {
             // 6.0: the black after the black hole is really black (no vignette over it).
             if !reborn::blacked() { ui::overlay(); }
         }
+        arg::draw(&mut g, get_frame_time());
         // Touch buttons and the joystick (phones and tablets).
         pad::draw(pad_mode);
         // Show the canvas, scaled to fit the window (black bars around it).

@@ -3075,9 +3075,14 @@ async fn main() {
             }
         }
         if !g.shots.is_empty() {
-            let path = std::env::temp_dir().join("hollow-hours-shot.png");
-            get_screen_data().export_png(&path.to_string_lossy());
-            for tx in g.shots.drain(..) { let _ = tx.send(json!({"ok": true, "path": path.to_string_lossy()})); }
+            // The game's own folder (always yours to write in). If the file can't be written, say so: never crash
+            // (macroquad's export_png panics on a write error, so check first).
+            let path = platform::data_dir().join("bridge-shot.png");
+            let writable = std::fs::create_dir_all(platform::data_dir()).is_ok() && std::fs::File::create(&path).is_ok();
+            if writable { get_screen_data().export_png(&path.to_string_lossy()); }
+            for tx in g.shots.drain(..) {
+                let _ = tx.send(if writable { json!({"ok": true, "path": path.to_string_lossy()}) } else { json!({"error": format!("can't write {}", path.display())}) });
+            }
         }
         // Philips Hue: the room's lights follow the infection.
         {

@@ -12,7 +12,8 @@
 //   mutes                   who's muted
 //   say <message>           a message from the server to everyone in the game
 //   stop [reason]           disconnect everyone
-//   wipe confirm            disconnect everyone AND clear bans, mutes and the log (a fresh server)
+//   wipe confirm            disconnect everyone AND clear bans, mutes, the log and the saved world (a fresh server)
+//   newworld confirm        forget the saved world only
 
 export const HELP = [
   "help                   this list",
@@ -26,7 +27,8 @@ export const HELP = [
   "mutes                  who's muted",
   "say <message>          a message from the server to everyone",
   "stop [reason]          disconnect everyone",
-  "wipe confirm           a full reset: disconnect everyone, clear bans, mutes and the log",
+  "wipe confirm           a full reset: disconnect everyone, clear bans, mutes, the log and the saved world",
+  "newworld confirm       forget the saved world (the next time the room opens, it starts fresh)",
 ];
 
 /**
@@ -100,6 +102,13 @@ export function runCommand(line, s) {
       if (!arg) return ["say what?"];
       s.say(arg.slice(0, 200));
       return [`[server] ${arg.slice(0, 200)}`];
+    case "newworld": {
+      if (arg.trim().toLowerCase() !== "confirm") {
+        return ["The server keeps its world (the AIs, the infected, broken walls, supplies) between sessions.", "Forget it and start fresh next time? Type: newworld confirm"];
+      }
+      s.newWorld?.();
+      return ["The saved world is gone. The next time the room opens, it starts fresh."];
+    }
     case "wipe": case "reset": {
       if (arg.trim().toLowerCase() !== "confirm") {
         return ["This disconnects everyone and clears every ban, mute and the whole log.", `Sure? Type: ${cmd} confirm`];

@@ -18,6 +18,8 @@ mod duo;
 mod xr;
 mod hunt;
 mod pack;
+mod launcher;
+mod shaders;
 mod screens;
 mod meta;
 mod net;
@@ -276,6 +278,8 @@ const PHOBIAS: [(&str, &str); 6] = [
 
 #[derive(Clone, Copy, PartialEq)]
 enum Screen {
+    /// 7.1: the launcher (Play, Mods, Shaders, Account, Settings): what opens first.
+    Launcher,
     Title,
     PickPhobias,
     Play,
@@ -311,6 +315,7 @@ enum Screen {
 
 struct Game {
     screen: Screen,
+    launcher: launcher::State,
     courage: Courage,
     phobia: [bool; 6],
     map: usize,
@@ -366,6 +371,9 @@ struct Game {
     remotes: Vec<Remote>,
     net_t: f32,
     world_t: f32,
+    /// 7.0: seconds until this room's world is saved again, and whether the saved world was already put back.
+    room_save_t: f32,
+    room_restored: bool,
     room_input: String,
     my_name: String,
     // ---- Account, servers, .hh mods ----
@@ -631,13 +639,20 @@ fn mod_map(v: &serde_json::Value, total: usize) -> Option<MapData> {
 /// Mods made on this computer: folders (hh.json + content.json) or .hh files in
 /// ~/Library/Application Support/Hollow Hours/mods/local. Offline Infection (4) uses them.
 fn local_mods() -> Vec<serde_json::Value> {
+    let off = settings::with(|s| s.mods_off.clone());
+    local_mods_all().into_iter().filter(|(f, _)| !off.contains(f)).map(|(_, m)| m).take(8).collect()
+}
+
+/// Every local mod (switched off or not), with its file or folder name: the launcher's Mods tab.
+fn local_mods_all() -> Vec<(String, serde_json::Value)> {
     let dir = account_file().with_file_name("mods").join("local");
     let _ = std::fs::create_dir_all(&dir);
     let mut out = vec![];
     let Ok(rd) = std::fs::read_dir(&dir) else { return out };
     let mut entries: Vec<_> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
     entries.sort();
-    for p in entries.into_iter().take(8) {
+    for p in entries.into_iter().take(64) {
+        let file = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let read = |name: &str| -> Option<serde_json::Value> {
             if p.is_dir() { return serde_json::from_slice(&std::fs::read(p.join(name)).ok()?).ok(); }
             let mut z = zip::ZipArchive::new(std::fs::File::open(&p).ok()?).ok()?;
@@ -659,7 +674,7 @@ fn local_mods() -> Vec<serde_json::Value> {
             })
         };
         if let (Some(hh), Some(content)) = (read("hh.json"), read("content.json")) {
-            out.push(serde_json::json!({"name": hh["name"], "content": content, "script": script, "local": true}));
+            out.push((file, serde_json::json!({"name": hh["name"], "content": content, "script": script, "local": true, "about": hh["description"], "version": hh["version"]})));
         }
     }
     out
@@ -1217,7 +1232,7 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
                 json!({"door": l.to_string(), "to": map_name(*to), "at": spots})
             }).collect());
             json!({
-                "screen": match g.screen { Screen::Title => "title", Screen::Play => "playing", Screen::Typing(_) => "typing", Screen::Safe => "safe (after panic)",
+                "screen": match g.screen { Screen::Launcher => "launcher (start goes straight past it)", Screen::Title => "title", Screen::Play => "playing", Screen::Typing(_) => "typing", Screen::Safe => "safe (after panic)",
                     Screen::Over => "game over", Screen::Consent => "consent", Screen::JoinRoom | Screen::Servers | Screen::MakeServer => "online menus", Screen::Login => "login", Screen::PickPhobias => "picking phobias", Screen::Intro => "story intro (hh_start skips it)", Screen::Mac => "at the Mac Studio (Esc leaves)", Screen::Paused => "paused (the pause menu)", Screen::Settings => "settings", Screen::Worlds => "the worlds list", Screen::Wrong => "tell us what's wrong (Deep meta)", Screen::Ending => "the ending (Enter goes on, 1 or 2 to choose)" },
                 "mode": if g.infection { "infection" } else { "normal" },
                 "map": map_name(here), "you": {"at": tile(g.pos), "hidden": g.hidden, "can_hide_here": can_hide(g), "sneaking": g.sneaking,
@@ -1240,7 +1255,7 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
         }
         "start" => {
             if g.screen == Screen::Intro { finish_intro(g); return Some(json!({"ok": true, "mode": "infection", "note": "skipped the story intro"})); }
-            if !matches!(g.screen, Screen::Title | Screen::Over | Screen::Safe) { return Some(json!({"error": "only from the title, game-over or safe screen"})); }
+            if !matches!(g.screen, Screen::Launcher | Screen::Title | Screen::Over | Screen::Safe) { return Some(json!({"error": "only from the launcher, title, game-over or safe screen"})); }
             match a["mode"].as_str().unwrap_or("infection") {
                 "brave" => { start_classic(g, Courage::Brave); g.screen = Screen::Play; }
                 "normal" => { start_classic(g, Courage::Normal); g.screen = Screen::Play; }
@@ -1331,6 +1346,7 @@ fn guest(g: &Game) -> bool {
 
 /// Multiplayer: read what others sent, send our own state (10 a second) and, as host, the world (5 a second).
 fn network(g: &mut Game, dt: f32) {
+    if g.net.is_none() { g.room_restored = false; }
     let msgs = g.net.as_mut().map(|n| n.poll()).unwrap_or_default();
     let now = get_time();
     for m in msgs {
@@ -1390,6 +1406,24 @@ fn network(g: &mut Game, dt: f32) {
                 if let Some(i) = g.items.iter().position(|(im, ip, _)| *im == map && ip.distance(p) < 4.0) { g.items.remove(i); }
             }
             Some("world") if guest(g) => apply_world(g, &m),
+            // 7.0: the first one in opens the room: put its world back the way it was left (the server's copy, or
+            // the last one this computer saw there).
+            Some("hello") if !g.room_restored => {
+                g.room_restored = true;
+                let (host, room) = g.net.as_ref().map(|n| (n.is_host(), n.room.clone())).unwrap_or((false, String::new()));
+                if host {
+                    let (saved, from_server) = match m.get("save").filter(|v| v.is_object()) {
+                        Some(v) => (Some(v.clone()), true),
+                        None => (saves::load_room_local(&room), false),
+                    };
+                    if let Some(w) = saved {
+                        if saves::apply_room(g, &w) {
+                            g.log.push(if from_server { "The server remembers: everything is where it was left.".into() }
+                                else { "Back in this room: everything is where you last saw it.".into() });
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1407,6 +1441,14 @@ fn network(g: &mut Game, dt: f32) {
         g.net_t = (0.1 * (players / 8.0).max(1.0)).min(0.25);
         n.send(json!({"t": "state", "name": g.my_name, "map": g.map, "x": g.pos.x / T, "y": g.pos.y / T, "inf": g.inf,
             "lc": g.lost_control, "hid": g.hidden, "noise": g.noise}));
+    }
+    // 7.0: the room's world is saved every 10 seconds: by the host to the server, and by everyone on their computer.
+    g.room_save_t -= dt;
+    if g.room_save_t <= 0.0 && g.infection {
+        g.room_save_t = 10.0;
+        let w = saves::room_snapshot(g);
+        if n.is_host() { n.send(json!({"t": "save", "w": w})); }
+        saves::save_room_local(&n.room, &w);
     }
     if n.is_host() && g.world_t <= 0.0 {
         g.world_t = 0.2;
@@ -2104,6 +2146,7 @@ async fn main() {
     let sounds = sfx::Sfx::load().await;
     let mut g = Game {
         screen: Screen::Title,
+        launcher: Default::default(),
         courage: Courage::Normal,
         phobia: [true; 6],
         map: 0,
@@ -2148,6 +2191,8 @@ async fn main() {
         remotes: vec![],
         net_t: 0.0,
         world_t: 0.0,
+        room_save_t: 10.0,
+        room_restored: false,
         room_input: String::new(),
         // Never the Mac's user name (it can be someone's real name): a random "Human-NN", or HOLLOW_NAME if set.
         account: load_account(),
@@ -2267,6 +2312,9 @@ async fn main() {
     if let Some(a) = &g.account { g.my_name = a.name.clone(); }
     if std::env::var("HOLLOW_MUTE").is_ok() { g.sfx.on = false; }
     g.sfx.start_hum();
+    // 7.1: the launcher opens first (unless it's switched off, or something wants the title or a room right away).
+    if !settings::with(|s| s.skip_launcher) && std::env::var_os("HOLLOW_SKIP_LAUNCHER").is_none() { g.screen = Screen::Launcher; }
+    shaders::init();
     // HOLLOW_ROOM=CODE: join a multiplayer room straight away (Infection mode, or Peaceful with HOLLOW_PEACEFUL=1).
     g.peaceful = std::env::var("HOLLOW_PEACEFUL").is_ok();
     if let Ok(code) = std::env::var("HOLLOW_ROOM") {
@@ -2590,7 +2638,18 @@ async fn main() {
             g.panic();
         }
 
+        // Login, Servers or the full Settings opened from the launcher come back to it, not the title.
+        if g.launcher.back {
+            if g.screen == Screen::Title { g.screen = Screen::Launcher; g.launcher.back = false; }
+            else if g.screen == Screen::Play { g.launcher.back = false; }
+        }
         match g.screen {
+            Screen::Launcher => {
+                let mut play = launcher::update(&mut g, get_frame_time());
+                play |= launcher::draw(&mut g, &view, &cam);
+                if play { g.screen = Screen::Title; }
+                else if pressed(KeyCode::Escape) { memories::save(); g.updater.install(); break; }
+            }
             Screen::Title if rewrite::changelog_up() => rewrite::changelog(get_frame_time()),
             Screen::Title if rewrite::updating() => { title::draw(&g, &view, &cam); rewrite::fake_update(get_frame_time()); }
             Screen::Title => {
@@ -2650,7 +2709,7 @@ async fn main() {
                 if pressed(KeyCode::V) && g.vest.found { g.vest.enabled = !g.vest.enabled; }
                 if pressed(KeyCode::LeftBracket) { g.vest.strength = (g.vest.strength - 0.1).max(0.1); }
                 if pressed(KeyCode::RightBracket) { g.vest.strength = (g.vest.strength + 0.1).min(1.0); }
-                if act == Some('Q') { memories::save(); g.updater.install(); break; }
+                if act == Some('Q') { g.screen = Screen::Launcher; }
             }
             Screen::Worlds => {
                 saves::screen(&mut g);
@@ -2917,7 +2976,14 @@ async fn main() {
                 } else if pressed(KeyCode::Enter) && g.pause_sel == 1 {
                     settings::open(&mut g, true);
                 } else if pressed(KeyCode::Enter) && g.pause_sel == 2 {
+                    // 7.0: leaving a room saves its world one last time.
+                    if let Some(n) = g.net.as_ref().filter(|n| n.connected && g.infection) {
+                        let w = saves::room_snapshot(&g);
+                        if n.is_host() { n.send(json!({"t": "save", "w": w})); }
+                        saves::save_room_local(&n.room, &w);
+                    }
                     g.net = None;
+                    g.room_restored = false;
                     g.voice.stop();
                     g.remotes.clear();
                     g.vest.play(haptics::Effect::StopAll);
@@ -3017,7 +3083,10 @@ async fn main() {
         set_default_camera();
         clear_background(BLACK);
         let (s, ox, oy) = canvas_fit();
+        // 7.1: the shader (launcher > Shaders) goes over the finished frame.
+        let shaded = shaders::begin(vw() * s, VH * s);
         draw_texture_ex(&canvas.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, VH * s)), flip_y: true, ..Default::default() });
+        if shaded { shaders::end(); }
         // The VR emulator (F8): what a headset would see, both eyes side by side in this window.
         if pressed(KeyCode::F8) && !xr::on() {
             xr::sim_toggle();
@@ -3036,9 +3105,14 @@ async fn main() {
             }
         }
         if !g.shots.is_empty() {
-            let path = std::env::temp_dir().join("hollow-hours-shot.png");
-            get_screen_data().export_png(&path.to_string_lossy());
-            for tx in g.shots.drain(..) { let _ = tx.send(json!({"ok": true, "path": path.to_string_lossy()})); }
+            // The game's own folder (always yours to write in). If the file can't be written, say so: never crash
+            // (macroquad's export_png panics on a write error, so check first).
+            let path = platform::data_dir().join("bridge-shot.png");
+            let writable = std::fs::create_dir_all(platform::data_dir()).is_ok() && std::fs::File::create(&path).is_ok();
+            if writable { get_screen_data().export_png(&path.to_string_lossy()); }
+            for tx in g.shots.drain(..) {
+                let _ = tx.send(if writable { json!({"ok": true, "path": path.to_string_lossy()}) } else { json!({"error": format!("can't write {}", path.display())}) });
+            }
         }
         // Philips Hue: the room's lights follow the infection.
         {

@@ -218,7 +218,7 @@ pub fn update(g: &mut Game, dt: f32) -> Option<char> {
     }
     // 5.0: once they know, the first Esc gets a word from them (the second one quits).
     if pick == Some('Q') && rewrite::hold_quit() {
-        talk(g, "Ember", "leaving? ...okay. press it again. we'll wait in the dark. we always do.");
+        talk(g, "Ember", "back to the launcher? ...okay. press it again. we'll wait in the dark. we always do.");
         return None;
     }
     // Leaving the title: they go quiet.
@@ -301,7 +301,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     draw_rectangle(16.0, 9.0, 8.0, 8.0, al(accent, blink));
     draw_text("ON AIR", 30.0, 18.0, 14.0, accent);
     let news = if reb { "6.1: REBORN IN VR  /  Meta Quest, SteamVR, Quest Link  /  Settings > Game > VR" }
-        else { "NEW IN 7.0  /  every screen rebuilt  /  the infected hunt as a pack  /  Lumen and Quill joined the family" };
+        else { "NEW IN 7.1  /  the launcher  /  shaders over the whole game  /  mods on and off  /  move your saves to another drive" };
     draw_text(news, 96.0, 18.0, 14.0, soft);
     let ver = match g.updater.get() {
         update::State::Checking => format!("v{}  ·  checking for updates…", update::version()),
@@ -436,6 +436,6 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     let vest = if !g.vest.found { String::new() } else if g.vest.enabled { format!("   ·   vest ON {}% (V, [ ])", (g.vest.strength * 100.0) as i32) } else { "   ·   vest OFF (V)".into() };
     let l1 = format!("{brains}   ·   {pad}{vest}");
     draw_text(&l1, VW / 2.0 - measure_text(&l1, None, 15, 1.0).width / 2.0, VH - 40.0, 15.0, fsoft);
-    let l2 = "Left/Right choose   ·   Up/Down section   ·   Enter, a click or the letter key   ·   P = panic   ·   F11 = full screen   ·   Esc = quit";
+    let l2 = "Left/Right choose   ·   Up/Down section   ·   Enter, a click or the letter key   ·   P = panic   ·   F11 = full screen   ·   Esc = launcher";
     draw_text(l2, VW / 2.0 - measure_text(l2, None, 14, 1.0).width / 2.0, VH - 18.0, 14.0, fsoft);
 }

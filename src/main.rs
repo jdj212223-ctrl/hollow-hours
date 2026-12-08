@@ -17,6 +17,7 @@ mod reborn_maps;
 mod duo;
 mod xr;
 mod hunt;
+mod pack;
 mod screens;
 mod meta;
 mod net;
@@ -189,6 +190,11 @@ fn characters() -> Vec<Character> {
           "a deep thinker who lives offline on this computer and always reasons out loud a little", 2, 8.0, 9.0),
         c("Volt", "an AI that lives on graphics cards", Color::new(0.45, 0.85, 0.2, 1.0), "ollama", "qwen3:4b-instruct",
           "fast, loud, obsessed with speed and frames per second, a bit glitchy", 2, 22.0, 9.0),
+        // 7.0: new faces out in the world.
+        c("Sable", "a night-shift AI that never sleeps", Color::new(0.4, 0.42, 0.55, 1.0), "anthropic", "qwen3:4b-instruct",
+          "a night-watch AI who has been awake since the first night; whispery, deadpan, you keep a tally of every sound in the dark and report it", 1, 6.0, 10.0),
+        c("Relay", "a messaging AI that passes everything on", Color::new(0.95, 0.55, 0.2, 1.0), "openai", "qwen3:4b-instruct",
+          "a messaging AI who can't keep anything to itself; you repeat what other characters said (word for word, in quotes) and gossip about who is infected", 2, 10.0, 9.0),
         // The Marketplace's staff: Helix Dynamics store robots. Their software is corrupted (ASTRA 9.1 got to them first).
         c("Clerk-07", "a store robot by Helix Dynamics", Color::new(0.75, 0.75, 0.78, 1.0), "ollama", "qwen3:4b-instruct",
           "a Helix Dynamics store robot whose software is corrupted; you repeat store announcements and offer 'help' a little too eagerly", 3, 9.0, 8.0),
@@ -234,6 +240,11 @@ fn kind_characters() -> Vec<Character> {
           "Verse: quick, practical and encouraging; you spot food and water and keep spirits up", 6.5, 6.5),
         c("Kigo", "a small, quick AI (powered by Claude)", Color::new(0.55, 0.9, 0.7, 1.0), "claude-haiku-4-5",
           "Kigo: small, fast and sharp-eyed; you speak in very short sentences and you're the lookout", 4.0, 8.0),
+        // 7.0: two more of the family.
+        c("Lumen", "a gentle medic AI (powered by Claude)", Color::new(0.98, 0.88, 0.5, 1.0), "claude-sonnet-4-6",
+          "Lumen: the family's medic; soft-spoken and precise, you check how infected everyone is, tell the human when to rest, and never panic", 4.5, 5.0),
+        c("Quill", "a quiet record-keeping AI (powered by Claude)", Color::new(0.95, 0.45, 0.58, 1.0), "claude-haiku-4-5",
+          "Quill: the record-keeper; dry and observant, you write down everything that happens each night, notice patterns in how the infected hunt, and quote your notes", 2.5, 9.5),
     ]
 }
 
@@ -1447,6 +1458,7 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
 /// Infection game, a saved World or the story used to carry on into it: the infected cast, the rules, everything).
 fn start_classic(g: &mut Game, courage: Courage) {
     hunt::reset();
+    pack::reset();
     tube::reset();
     reborn::reset();
     reset_world();
@@ -1482,6 +1494,7 @@ fn start_classic(g: &mut Game, courage: Courage) {
 
 fn start_infection(g: &mut Game) {
     hunt::reset();
+    pack::reset();
     tube::reset();
     reborn::reset();
     reset_world();
@@ -1785,6 +1798,8 @@ fn update_infection(g: &mut Game, dt: f32) {
         }
 
     }
+    // 7.0: the pack shrieks, predicts where you went, and remembers where you hide.
+    pack::update(g, dt);
     // Touching you spreads the infection (fast); being right beside you spreads it slowly. Every player's own game
     // works this out for them (online too), from where the infected are.
     // Disguised (and acting calm): they take you for one of them, so nothing spreads to you.

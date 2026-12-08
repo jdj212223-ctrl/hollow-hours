@@ -364,7 +364,7 @@ fn via_gemini_cli(name: &str, system: &str, history: &[Msg]) -> Option<(String, 
 
 /// Gemini mode: the Claude family becomes Gemini's family (our own names), with Gemini brains.
 pub fn gemini_family(chars: &mut [crate::Character]) {
-    const NAMES: [(&str, &str, &str); 7] = [
+    const NAMES: [(&str, &str, &str); 9] = [
         ("Ember", "Nova", "a warm, steady AI (powered by Gemini)"),
         ("Atlas", "Orbit", "a big, careful AI (powered by Gemini)"),
         ("Verse", "Prism", "a quick, bright AI (powered by Gemini)"),
@@ -372,6 +372,8 @@ pub fn gemini_family(chars: &mut [crate::Character]) {
         ("Clove", "Halo", "a thoughtful, honest assistant AI (powered by Gemini)"),
         ("Forge", "Rivet", "a coding agent AI (powered by Gemini)"),
         ("Palette", "Hue", "a design AI (powered by Gemini)"),
+        ("Lumen", "Beacon", "a gentle medic AI (powered by Gemini)"),
+        ("Quill", "Ledger", "a quiet record-keeping AI (powered by Gemini)"),
     ];
     for c in chars.iter_mut() {
         if let Some((old, new, inspired)) = NAMES.iter().find(|(old, _, _)| *old == c.name) {
@@ -384,7 +386,7 @@ pub fn gemini_family(chars: &mut [crate::Character]) {
             // Gemini's colours: each its own shade of blue, violet or teal.
             let k = NAMES.iter().position(|(o, _, _)| o == old).unwrap_or(0);
             let (r, g, b) = [(0.38, 0.52, 0.98), (0.58, 0.45, 0.95), (0.3, 0.75, 0.95), (0.45, 0.85, 0.85),
-                             (0.7, 0.55, 0.98), (0.3, 0.45, 0.8), (0.8, 0.6, 0.95)][k];
+                             (0.7, 0.55, 0.98), (0.3, 0.45, 0.8), (0.8, 0.6, 0.95), (0.55, 0.8, 1.0), (0.5, 0.5, 0.9)][k];
             c.color = macroquad::prelude::Color::new(r, g, b, 1.0);
         }
     }

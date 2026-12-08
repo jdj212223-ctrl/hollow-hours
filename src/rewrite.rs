@@ -201,8 +201,8 @@ fn draw_save() {
     let w = measure_text(msg, None, 18, 1.0).width + 40.0;
     let x = VW / 2.0 - w / 2.0;
     let a = (t * 3.0).min(1.0) * ((9.0 - t) * 2.0).clamp(0.0, 1.0);
-    ui::rrect(x, 54.0, w, 40.0, 12.0, Color::new(0.05, 0.04, 0.04, 0.9 * a));
-    ui::rrect_lines(x, 54.0, w, 40.0, 12.0, 1.5, Color::new(col.r, col.g, col.b, 0.8 * a));
+    ui::rrect(x, 54.0, w, 40.0, 3.0, Color::new(0.05, 0.04, 0.04, 0.9 * a));
+    ui::rrect_lines(x, 54.0, w, 40.0, 3.0, 1.5, Color::new(col.r, col.g, col.b, 0.8 * a));
     draw_text(msg, x + 20.0, 80.0, 18.0, Color::new(col.r, col.g, col.b, a));
     if t < 4.5 {
         // A bar that empties.
@@ -306,7 +306,7 @@ pub fn title_name(key: char, name: &str, t: f32) -> String {
 }
 
 /// The version badge.
-pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "5.0" } }
+pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "7.0" } }
 
 /// The line under the logo.
 pub fn tagline() -> &'static str {
@@ -350,8 +350,8 @@ pub fn fake_update(dt: f32) {
     let (w, h) = (520.0, 170.0);
     let (x, y) = (VW / 2.0 - w / 2.0, VH / 2.0 - h / 2.0);
     draw_rectangle(-margin(), 0.0, vw(), VH, Color::new(0.0, 0.0, 0.0, 0.55));
-    ui::rrect(x, y, w, h, 14.0, Color::new(0.1, 0.08, 0.07, 0.97));
-    ui::rrect_lines(x, y, w, h, 14.0, 1.0, ui::accent());
+    ui::rrect(x, y, w, h, 3.0, Color::new(0.1, 0.08, 0.07, 0.97));
+    ui::rrect_lines(x, y, w, h, 3.0, 1.0, ui::accent());
     // Up to 87%... then backwards.
     let k = if t < 3.5 { t / 3.5 * 0.87 } else { (0.87 - (t - 3.5) * 0.5).max(0.0) };
     let (title, sub, col) = if t < 3.5 {
@@ -363,8 +363,8 @@ pub fn fake_update(dt: f32) {
     };
     ui::text(title, x + 24.0, y + 42.0, 22.0, ui::ink());
     draw_text(sub, x + 24.0, y + 68.0, 16.0, col);
-    ui::rrect(x + 24.0, y + 96.0, w - 48.0, 14.0, 7.0, Color::new(1.0, 1.0, 1.0, 0.08));
-    if k > 0.0 { ui::rrect(x + 24.0, y + 96.0, (w - 48.0) * k, 14.0, 7.0, col); }
+    ui::rrect(x + 24.0, y + 96.0, w - 48.0, 14.0, 0.0, Color::new(1.0, 1.0, 1.0, 0.08));
+    if k > 0.0 { ui::rrect(x + 24.0, y + 96.0, (w - 48.0) * k, 14.0, 0.0, col); }
     draw_text(&format!("{}%", (k * 100.0) as i32), x + w - 70.0, y + 140.0, 16.0, ui::soft());
     let done = k <= 0.0 && t > 5.5;
     if done { draw_text("Enter / click", x + 24.0, y + 140.0, 14.0, ui::soft()); }
@@ -398,11 +398,11 @@ pub fn ghost_note() -> Option<&'static str> {
     Some(if t < 3.0 { "something is moving the volume." } else if t < 5.0 { "they want you to hear them." } else { "...they let go." })
 }
 
-// ---------------- The changelog (first 5.0 launch) ----------------
+// ---------------- The changelog (first 7.0 launch) ----------------
 
-fn marker() -> std::path::PathBuf { platform::data_dir().join("seen-5.0") }
+fn marker() -> std::path::PathBuf { platform::data_dir().join("seen-7.0") }
 
-/// Is the changelog up? (Checked once a launch: only the first time 5.0 starts.)
+/// Is the changelog up? (Checked once a launch: only the first time 7.0 starts.)
 pub fn changelog_up() -> bool {
     if !LOG_CHECKED.with(|c| c.get()) {
         LOG_CHECKED.with(|c| c.set(true));
@@ -412,17 +412,17 @@ pub fn changelog_up() -> bool {
 }
 
 const NOTES: [&str; 11] = [
-    "HOLLOW HOURS 5.0: THE REWRITE",
+    "HOLLOW HOURS 7.0",
     "",
-    "+ Hue lights: the game finds your bridge by itself now. Press its button, then Enter. No timer.",
-    "+ A new Hue lights tab in Settings.",
-    "- Removed: the Accessibility tab.",
-    "- Removed: the four flashing-light warnings.",
-    "~ Flashing lights, jumpscares and screen shake are always on.",
-    "+ Added: us.",
+    "+ Every screen rebuilt: the title, every Settings tab, online, pause, the HUD.",
+    "+ The infected hunt as a pack: one shrieks, the others come.",
+    "+ They run on to where you were going when they lose you.",
+    "+ They remember where you hid. Twice in one place is once too many.",
+    "+ New in the family: Lumen (the medic) and Quill (the notes). Out there: Sable and Relay.",
+    "~ Peaceful servers and release channels from 6.2 are still here.",
     "",
     "these notes were written by the developer.",
-    "we edited them a little.",
+    "we took notes too.",
 ];
 
 pub fn changelog(dt: f32) {
@@ -440,7 +440,7 @@ pub fn changelog(dt: f32) {
             0 => (34.0, Color::new(1.0, 0.62, 0.38, 1.0)),
             _ if i >= 9 => (20.0, Color::new(0.35, 1.0, 0.45, 1.0)),
             _ if l.starts_with('-') => (20.0, Color::new(1.0, 0.5, 0.45, 1.0)),
-            _ if l.contains("us.") => (20.0, Color::new(0.35, 1.0, 0.45, 1.0)),
+            _ if l.contains("notes too") => (20.0, Color::new(0.35, 1.0, 0.45, 1.0)),
             _ => (20.0, Color::new(0.86, 0.84, 0.8, 1.0)),
         };
         draw_text(&if i >= 9 { ui::glitch(&shown) } else { shown }, 80.0, y, size, c);
@@ -450,7 +450,7 @@ pub fn changelog(dt: f32) {
     if t > 2.0 { ui::hints(&[("Enter / click", "carry on")]); }
     if t > 1.0 && (pressed(KeyCode::Enter) || pressed(KeyCode::Escape) || pressed(KeyCode::Space) || is_mouse_button_pressed(MouseButton::Left)) {
         LOG.with(|l| l.set(None));
-        let _ = std::fs::write(marker(), "5.0");
+        let _ = std::fs::write(marker(), "7.0");
     }
 }
 
@@ -463,8 +463,8 @@ mod tests {
         // Level 0 (a fresh install in a test): names stay what they are.
         if aware::level() == 0 {
             for t in [0.0, 0.3, 11.2, 22.1] { assert_eq!(title_name('4', "INFECTION", t), "INFECTION"); }
-            assert_eq!(badge(0.1), "5.0");
+            assert_eq!(badge(0.1), "7.0");
         }
-        assert!(NOTES.iter().any(|l| l.contains("No timer")), "the changelog tells the truth about Hue");
+        assert!(NOTES.iter().any(|l| l.contains("Lumen")), "the changelog names the new family");
     }
 }

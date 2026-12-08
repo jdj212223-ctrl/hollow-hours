@@ -366,6 +366,9 @@ struct Game {
     remotes: Vec<Remote>,
     net_t: f32,
     world_t: f32,
+    /// 7.0: seconds until this room's world is saved again, and whether the saved world was already put back.
+    room_save_t: f32,
+    room_restored: bool,
     room_input: String,
     my_name: String,
     // ---- Account, servers, .hh mods ----
@@ -1331,6 +1334,7 @@ fn guest(g: &Game) -> bool {
 
 /// Multiplayer: read what others sent, send our own state (10 a second) and, as host, the world (5 a second).
 fn network(g: &mut Game, dt: f32) {
+    if g.net.is_none() { g.room_restored = false; }
     let msgs = g.net.as_mut().map(|n| n.poll()).unwrap_or_default();
     let now = get_time();
     for m in msgs {
@@ -1390,6 +1394,24 @@ fn network(g: &mut Game, dt: f32) {
                 if let Some(i) = g.items.iter().position(|(im, ip, _)| *im == map && ip.distance(p) < 4.0) { g.items.remove(i); }
             }
             Some("world") if guest(g) => apply_world(g, &m),
+            // 7.0: the first one in opens the room: put its world back the way it was left (the server's copy, or
+            // the last one this computer saw there).
+            Some("hello") if !g.room_restored => {
+                g.room_restored = true;
+                let (host, room) = g.net.as_ref().map(|n| (n.is_host(), n.room.clone())).unwrap_or((false, String::new()));
+                if host {
+                    let (saved, from_server) = match m.get("save").filter(|v| v.is_object()) {
+                        Some(v) => (Some(v.clone()), true),
+                        None => (saves::load_room_local(&room), false),
+                    };
+                    if let Some(w) = saved {
+                        if saves::apply_room(g, &w) {
+                            g.log.push(if from_server { "The server remembers: everything is where it was left.".into() }
+                                else { "Back in this room: everything is where you last saw it.".into() });
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1407,6 +1429,14 @@ fn network(g: &mut Game, dt: f32) {
         g.net_t = (0.1 * (players / 8.0).max(1.0)).min(0.25);
         n.send(json!({"t": "state", "name": g.my_name, "map": g.map, "x": g.pos.x / T, "y": g.pos.y / T, "inf": g.inf,
             "lc": g.lost_control, "hid": g.hidden, "noise": g.noise}));
+    }
+    // 7.0: the room's world is saved every 10 seconds: by the host to the server, and by everyone on their computer.
+    g.room_save_t -= dt;
+    if g.room_save_t <= 0.0 && g.infection {
+        g.room_save_t = 10.0;
+        let w = saves::room_snapshot(g);
+        if n.is_host() { n.send(json!({"t": "save", "w": w})); }
+        saves::save_room_local(&n.room, &w);
     }
     if n.is_host() && g.world_t <= 0.0 {
         g.world_t = 0.2;
@@ -2148,6 +2178,8 @@ async fn main() {
         remotes: vec![],
         net_t: 0.0,
         world_t: 0.0,
+        room_save_t: 10.0,
+        room_restored: false,
         room_input: String::new(),
         // Never the Mac's user name (it can be someone's real name): a random "Human-NN", or HOLLOW_NAME if set.
         account: load_account(),
@@ -2917,7 +2949,14 @@ async fn main() {
                 } else if pressed(KeyCode::Enter) && g.pause_sel == 1 {
                     settings::open(&mut g, true);
                 } else if pressed(KeyCode::Enter) && g.pause_sel == 2 {
+                    // 7.0: leaving a room saves its world one last time.
+                    if let Some(n) = g.net.as_ref().filter(|n| n.connected && g.infection) {
+                        let w = saves::room_snapshot(&g);
+                        if n.is_host() { n.send(json!({"t": "save", "w": w})); }
+                        saves::save_room_local(&n.room, &w);
+                    }
                     g.net = None;
+                    g.room_restored = false;
                     g.voice.stop();
                     g.remotes.clear();
                     g.vest.play(haptics::Effect::StopAll);

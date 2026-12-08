@@ -102,8 +102,10 @@ export class Room {
     const body = await req.json().catch(() => ({}));
     const line = String(body.command || "");
     let wiped = false;
+    let newWorld = false;
     const out = runCommand(line, {
       wipe: () => { wiped = true; },
+      newWorld: () => { newWorld = true; },
       players, bans: this.bans, mutes: this.mutes,
       kick: (uid, reason) => {
         for (const ws of this.sockets()) if (ws.deserializeAttachment()?.uid === uid) {
@@ -119,7 +121,8 @@ export class Room {
     });
     await this.ctx.storage.put("bans", this.bans);
     await this.ctx.storage.put("mutes", this.mutes);
-    if (wiped) await this.ctx.storage.put("log", []);
+    if (wiped) { await this.ctx.storage.put("log", []); await this.ctx.storage.delete("save"); }
+    if (newWorld) await this.ctx.storage.delete("save");
     else if (line.trim()) await this.logLine(`> ${line.trim().slice(0, 200)}`);
     for (const l of out) await this.logLine(l);
     const code = (await this.ctx.storage.get("code")) || null;
@@ -158,7 +161,9 @@ export class Room {
     ws.serializeAttachment({ id, uid, name: uname, joined: Date.now() + Math.random(), code });
     let mods = [];
     try { mods = JSON.parse(server?.mods || "[]"); } catch {}
-    ws.send(JSON.stringify({ t: "hello", you: id, host: this.host(), players: this.sockets().length, name: server?.name ?? null, mods }));
+    // 7.0: the room remembers its world. Whoever opens it (the host) gets the last save back.
+    const save = this.host() === id ? ((await this.ctx.storage.get("save"))?.w ?? null) : null;
+    ws.send(JSON.stringify({ t: "hello", you: id, host: this.host(), players: this.sockets().length, name: server?.name ?? null, mods, save }));
     this.broadcast({ t: "host", host: this.host(), players: this.sockets().length }, ws);
     if (this.mutes[uid]) ws.send(JSON.stringify({ t: "muted", on: true }));
     await this.logLine(`${uname} joined (${this.sockets().length} online)`);
@@ -166,11 +171,17 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
   async webSocketMessage(ws, data) {
-    if (typeof data !== "string" || data.length > 16384) return;
+    if (typeof data !== "string" || data.length > 65536) return;
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     const me = ws.deserializeAttachment();
     if (!me) return;
+    // 7.0: the host's game saves the room's world here every few seconds (kept, never passed on).
+    if (msg.t === "save") {
+      if (me.id === this.host() && msg.w && typeof msg.w === "object") await this.ctx.storage.put("save", { w: msg.w, at: now() });
+      return;
+    }
+    if (data.length > 16384) return;
     msg.from = me.id;
     // Nobody can pretend to be someone else: the name is always the verified account's.
     if (msg.t === "state") msg.name = me.name;

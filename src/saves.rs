@@ -50,17 +50,7 @@ pub fn save(g: &Game) {
         "name": c.name, "map": c.map, "x": c.pos.x / T, "y": c.pos.y / T, "infected": c.infected, "kind": c.kind,
         "disguised": c.disguise_t > 0.0,
     })).collect();
-    // Broken walls: every tile that differs from the untouched maps.
-    let mut walls = vec![];
-    PRISTINE.with(|p| WORLD.with(|w| {
-        for (m, (a, b)) in p.borrow().iter().zip(w.borrow().iter()).enumerate() {
-            for (y, (ra, rb)) in a.rows.iter().zip(b.rows.iter()).enumerate() {
-                for (x, (ca, cb)) in ra.iter().zip(rb.iter()).enumerate() {
-                    if ca != cb { walls.push(json!([m, x, y, *cb as char as u32])); }
-                }
-            }
-        }
-    }));
+    let walls = changed_walls();
     let w = json!({
         "name": name, "last": now(), "insane": g.nightmare /* the old key, so 6.1 worlds still load */, "over": g.screen == Screen::Over,
         "map": g.map, "x": g.pos.x / T, "y": g.pos.y / T, "yaw": g.yaw,
@@ -73,6 +63,87 @@ pub fn save(g: &Game) {
     });
     let _ = std::fs::create_dir_all(dir());
     let _ = std::fs::write(dir().join(format!("{}.json", slug(name))), serde_json::to_string(&w).unwrap_or_default());
+}
+
+/// Broken walls: every tile that differs from the untouched maps.
+fn changed_walls() -> Vec<Value> {
+    let mut walls = vec![];
+    PRISTINE.with(|p| WORLD.with(|w| {
+        for (m, (a, b)) in p.borrow().iter().zip(w.borrow().iter()).enumerate() {
+            for (y, (ra, rb)) in a.rows.iter().zip(b.rows.iter()).enumerate() {
+                for (x, (ca, cb)) in ra.iter().zip(rb.iter()).enumerate() {
+                    if ca != cb { walls.push(json!([m, x, y, *cb as char as u32])); }
+                }
+            }
+        }
+    }));
+    walls
+}
+
+// ---------------- 7.0: servers remember their world ----------------
+// The shared part of an online room (not anyone's own food, infection or spot): where every AI is, who's infected,
+// which robots are shut down, the broken walls, the supplies and the clock. The host sends it to the server every
+// few seconds (the server keeps it for the next time the room opens); everyone also keeps the last one they saw
+// on their own computer, in case the server is an older one that doesn't keep it.
+
+fn rooms_dir() -> std::path::PathBuf { platform::data_dir().join("rooms") }
+fn room_file(room: &str) -> std::path::PathBuf { rooms_dir().join(format!("{}.json", slug(room))) }
+
+/// The room's shared world right now.
+pub fn room_snapshot(g: &Game) -> Value {
+    let chars: Vec<Value> = g.chars.iter().filter(|c| !c.mimic).map(|c| json!({
+        "n": c.name, "m": c.map, "x": (c.pos.x / T * 10.0).round() / 10.0, "y": (c.pos.y / T * 10.0).round() / 10.0,
+        "inf": c.infected, "k": c.kind, "s": (c.stun * 10.0).round() / 10.0, "i": (c.infect * 100.0).round() / 100.0, "d": c.disguise_t > 0.0,
+    })).collect();
+    json!({
+        "v": 1, "chars": chars, "walls": changed_walls(),
+        "items": g.items.iter().map(|(m, p, w)| json!([m, (p.x / T * 10.0).round() / 10.0, (p.y / T * 10.0).round() / 10.0, w])).collect::<Vec<_>>(),
+        "clock": g.clock, "survived": g.survived, "learn": g.learn_level, "tower": story::tower_open(), "peaceful": g.peaceful,
+    })
+}
+
+/// Puts a saved room world back (the AIs, walls, supplies and clock). Returns false for something that isn't one.
+pub fn apply_room(g: &mut Game, w: &Value) -> bool {
+    let Some(cs) = w["chars"].as_array() else { return false };
+    for s in cs {
+        let Some(c) = g.chars.iter_mut().find(|c| Some(c.name) == s["n"].as_str()) else { continue };
+        c.map = (s["m"].as_u64().unwrap_or(c.map as u64) as usize).min(maps_len() - 1);
+        c.pos = world::safe_spot(c.map, vec2(s["x"].as_f64().unwrap_or(1.0) as f32, s["y"].as_f64().unwrap_or(1.0) as f32) * T);
+        c.target = c.pos;
+        c.infected = s["inf"].as_bool().unwrap_or(c.infected) && !g.peaceful;
+        c.kind = s["k"].as_bool().unwrap_or(c.kind);
+        c.stun = s["s"].as_f64().unwrap_or(0.0) as f32;
+        c.infect = s["i"].as_f64().unwrap_or(0.0) as f32;
+        c.disguise_t = if s["d"].as_bool().unwrap_or(false) { disguise::CLAUDE_SECS } else { 0.0 };
+        c.crazy = 0.0;
+    }
+    if let Some(items) = w["items"].as_array() {
+        g.items = items.iter().filter_map(|i| Some((i[0].as_u64()? as usize, vec2(i[1].as_f64()? as f32, i[2].as_f64()? as f32) * T, i[3].as_bool()?))).collect();
+    }
+    if let Some(ws) = w["walls"].as_array() {
+        for t in ws {
+            if let (Some(m), Some(x), Some(y), Some(c)) = (t[0].as_u64(), t[1].as_i64(), t[2].as_i64(), t[3].as_u64()) {
+                set_tile(m as usize, x as i32, y as i32, c as u8);
+            }
+        }
+    }
+    g.clock = w["clock"].as_f64().unwrap_or(g.clock as f64) as f32;
+    g.survived = w["survived"].as_f64().unwrap_or(0.0) as f32;
+    g.learn_level = w["learn"].as_u64().unwrap_or(0) as u8;
+    if w["tower"].as_bool() == Some(true) { story::set_tower(true); }
+    g.pos = world::safe_spot(g.map, g.pos);
+    true
+}
+
+/// Keeps the last world this computer saw in a room.
+pub fn save_room_local(room: &str, w: &Value) {
+    let _ = std::fs::create_dir_all(rooms_dir());
+    let _ = std::fs::write(room_file(room), serde_json::to_string(w).unwrap_or_default());
+}
+
+/// The last world this computer saw in a room, if any.
+pub fn load_room_local(room: &str) -> Option<Value> {
+    std::fs::read_to_string(room_file(room)).ok().and_then(|s| serde_json::from_str(&s).ok())
 }
 
 /// Starts a brand-new world with this name.

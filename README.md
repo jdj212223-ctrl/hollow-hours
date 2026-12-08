@@ -1,5 +1,8 @@
 # Hollow Hours 👻
 
+> **On a break.** 7.0 is out. There will be no more updates until I've 100%'d *Frutiger Space OS*
+> (look it up, I recommend it). See you on the other side.
+
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
@@ -13,6 +16,8 @@ cozy house, a crazy mode), with our own characters, maps and look.
 | Twin | a two-sided AI (light and shadow) | Gemini API if `GEMINI_API_KEY`, else local |
 | Deepa | an open AI on your own computer | local DeepSeek-R1 (offline) |
 | Volt | an AI that lives on graphics cards | local |
+| Sable | a night-shift AI that never sleeps (7.0) | Claude API / local |
+| Relay | a messaging AI that passes everything on (7.0) | OpenAI API / local |
 
 **The Claude family is always friendly** (Clove, Forge, Palette, and in Infection mode Claude, Opus 5.5, Sonnet 4.6 and
 Haiku 4.5): never crazy, never infected. If the **Claude desktop app** is installed, they talk through it (`claude -p`,

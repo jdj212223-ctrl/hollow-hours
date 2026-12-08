@@ -1,8 +1,5 @@
 # Hollow Hours 👻
 
-> **On a break.** 7.0 is out. There will be no more updates until I've 100%'d *Frutiger Space*
-> (look it up, I recommend it). See you on the other side.
-
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 

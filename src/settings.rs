@@ -77,6 +77,18 @@ pub struct Settings {
     /// Low vision: the narrator reads the screen aloud (F9 anywhere).
     #[serde(default)]
     pub narrator: bool,
+    /// 7.1: the shader over the whole game ("" none, a built-in name, or "file:NAME" from the shaders folder).
+    #[serde(default)]
+    pub shader: String,
+    /// How strong the shader is (0..1).
+    #[serde(default = "full")]
+    pub shader_strength: f32,
+    /// 7.1: go straight to the title instead of the launcher.
+    #[serde(default)]
+    pub skip_launcher: bool,
+    /// Local mods that are switched off in the launcher (their file or folder names).
+    #[serde(default)]
+    pub mods_off: Vec<String>,
     /// Rebound keys: action name -> key name.
     pub binds: std::collections::HashMap<String, String>,
 }
@@ -84,9 +96,11 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings { master: 1.0, ambience: 0.8, effects: 1.0, voices: 1.0, mic_on: false, hear_voice: true, ai_voices: true,
-            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, channel: 0, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, binds: Default::default() }
+            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, channel: 0, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, shader: String::new(), shader_strength: 1.0, skip_launcher: false, mods_off: vec![], binds: Default::default() }
     }
 }
+
+fn full() -> f32 { 1.0 }
 
 fn file() -> std::path::PathBuf { platform::data_dir().join("settings.json") }
 

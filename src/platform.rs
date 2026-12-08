@@ -15,6 +15,26 @@ pub fn home() -> PathBuf {
 ///  - Windows: %APPDATA%\Hollow Hours
 ///  - Linux / SteamOS: ~/.local/share/hollow-hours (or $XDG_DATA_HOME/hollow-hours)
 pub fn data_dir() -> PathBuf {
+    let def = default_data_dir();
+    if let Some((k, d)) = DATA.lock().ok().and_then(|c| c.clone()) { if k == def { return d; } }
+    // 7.1 launcher: the folder can live on another drive (Launcher > Settings > Data location). A pointer file in the
+    // usual folder says where; if that drive isn't plugged in, the usual folder is used until it's back.
+    let dir = std::fs::read_to_string(def.join(LOCATION_FILE)).ok()
+        .map(|t| PathBuf::from(t.trim()))
+        .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+        .unwrap_or(def);
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut c) = DATA.lock() { *c = Some((default_data_dir(), dir.clone())); }
+    dir
+}
+
+static DATA: std::sync::Mutex<Option<(PathBuf, PathBuf)>> = std::sync::Mutex::new(None);
+
+/// The pointer file (in the usual folder) that says the data lives on another drive.
+pub const LOCATION_FILE: &str = "location.txt";
+
+/// The usual folder, before any move to another drive.
+pub fn default_data_dir() -> PathBuf {
     let dir = if cfg!(target_os = "android") {
         // The app's own private storage on Android.
         PathBuf::from("/data/data/io.github.jdj212223_ctrl.hollowhours/files")
@@ -27,6 +47,114 @@ pub fn data_dir() -> PathBuf {
     };
     let _ = std::fs::create_dir_all(&dir);
     dir
+}
+
+/// True when the pointer says another drive but that drive isn't there right now.
+pub fn location_missing() -> bool {
+    std::fs::read_to_string(default_data_dir().join(LOCATION_FILE)).ok()
+        .map(|t| PathBuf::from(t.trim())).is_some_and(|p| !p.is_dir())
+}
+
+/// A drive the data can live on: a name to show, where the game's folder would be on it, and whether it's the main one.
+#[derive(Clone, Debug)]
+pub struct Volume { pub name: String, pub folder: PathBuf, pub main: bool }
+
+/// The drives you can move the data to: the main drive (the usual folder) first, then external ones.
+///  - macOS: /Volumes/*   - Linux / SteamOS: /media/$USER/*, /run/media/$USER/*, /mnt/*   - Windows: other drive letters
+pub fn volumes() -> Vec<Volume> {
+    let mut out = vec![Volume { name: if cfg!(windows) { "Main drive (C:)".into() } else { "Main drive (/)".into() }, folder: default_data_dir(), main: true }];
+    let mut roots: Vec<PathBuf> = vec![];
+    let list = |d: PathBuf, roots: &mut Vec<PathBuf>| {
+        if let Ok(rd) = std::fs::read_dir(&d) {
+            let mut v: Vec<PathBuf> = rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_dir()).collect();
+            v.sort();
+            roots.extend(v);
+        }
+    };
+    if cfg!(target_os = "macos") {
+        list(PathBuf::from("/Volumes"), &mut roots);
+        // The startup disk shows up in /Volumes too, as a link back to "/": that's the main drive, not an external one.
+        roots.retain(|p| std::fs::canonicalize(p).map(|c| c != PathBuf::from("/")).unwrap_or(true));
+    } else if cfg!(windows) {
+        for l in b'D'..=b'Z' {
+            let p = PathBuf::from(format!("{}:\\", l as char));
+            if p.is_dir() { roots.push(p); }
+        }
+    } else if !cfg!(target_os = "android") {
+        let user = std::env::var("USER").unwrap_or_default();
+        if !user.is_empty() {
+            list(PathBuf::from("/media").join(&user), &mut roots);
+            list(PathBuf::from("/run/media").join(&user), &mut roots);
+        }
+        list(PathBuf::from("/mnt"), &mut roots);
+    }
+    for r in roots {
+        let name = r.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| r.display().to_string());
+        let name = if name.is_empty() { r.display().to_string() } else { name };
+        out.push(Volume { name, folder: r.join("Hollow Hours"), main: false });
+    }
+    out
+}
+
+/// Moves everything the game keeps (saves, settings, login, mods, worlds) to `to`, then makes that the folder.
+/// Copies first and only deletes the old copy once every file is across. Returns how many files moved.
+pub fn move_data(to: &std::path::Path) -> Result<usize, String> {
+    let from = data_dir();
+    let def = default_data_dir();
+    if to == from { return Ok(0); }
+    if to.starts_with(&from) && to != def { return Err("That folder is inside the current one.".into()); }
+    std::fs::create_dir_all(to).map_err(|e| format!("Can't make {}: {e}", to.display()))?;
+    // Can we write there at all? (read-only drives, no permission)
+    let probe = to.join(".hollow-write-test");
+    std::fs::write(&probe, b"ok").map_err(|e| format!("Can't write to {}: {e}", to.display()))?;
+    let _ = std::fs::remove_file(&probe);
+    let mut moved = vec![];
+    copy_tree(&from, to, &from, &def, &mut moved)?;
+    // Point at the new place (or remove the pointer when coming back to the usual folder).
+    let ptr = def.join(LOCATION_FILE);
+    if to == def { let _ = std::fs::remove_file(&ptr); } else { std::fs::write(&ptr, to.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?; }
+    if let Ok(mut c) = DATA.lock() { *c = Some((def.clone(), to.to_path_buf())); }
+    // Everything's across: the old copy goes (the pointer file stays in the usual folder).
+    for p in moved.iter().rev() {
+        if p.is_dir() { let _ = std::fs::remove_dir(p); } else { let _ = std::fs::remove_file(p); }
+    }
+    // Leaving an external drive: its now-empty "Hollow Hours" folder goes too (never the usual folder: it keeps the pointer).
+    if from != def { let _ = std::fs::remove_dir(&from); }
+    Ok(moved.iter().filter(|p| !p.is_dir()).count())
+}
+
+fn copy_tree(src: &std::path::Path, dst: &std::path::Path, root: &std::path::Path, def: &std::path::Path, moved: &mut Vec<PathBuf>) -> Result<(), String> {
+    let rd = std::fs::read_dir(src).map_err(|e| e.to_string())?;
+    for e in rd.filter_map(Result::ok) {
+        let p = e.path();
+        if src == root && root == def && e.file_name() == LOCATION_FILE { continue; }
+        let to = dst.join(e.file_name());
+        let meta = std::fs::symlink_metadata(&p).map_err(|e| e.to_string())?;
+        if meta.is_dir() {
+            std::fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+            moved.push(p.clone());
+            copy_tree(&p, &to, root, def, moved)?;
+        } else if meta.is_file() {
+            std::fs::copy(&p, &to).map_err(|e| format!("{}: {e}", p.display()))?;
+            moved.push(p);
+        }
+    }
+    Ok(())
+}
+
+/// The total size of a file or folder, in bytes.
+pub fn size_of(p: &std::path::Path) -> u64 {
+    let Ok(m) = std::fs::symlink_metadata(p) else { return 0 };
+    if m.is_file() { return m.len(); }
+    if !m.is_dir() { return 0; }
+    std::fs::read_dir(p).map(|rd| rd.filter_map(Result::ok).map(|e| size_of(&e.path())).sum()).unwrap_or(0)
+}
+
+/// "12.4 MB"
+pub fn human_size(b: u64) -> String {
+    let b = b as f64;
+    if b < 1024.0 { format!("{b:.0} B") } else if b < 1024.0 * 1024.0 { format!("{:.1} KB", b / 1024.0) }
+    else if b < 1024.0 * 1024.0 * 1024.0 { format!("{:.1} MB", b / 1024.0 / 1024.0) } else { format!("{:.2} GB", b / 1024.0 / 1024.0 / 1024.0) }
 }
 
 /// The Desktop folder (for the meta scare files).

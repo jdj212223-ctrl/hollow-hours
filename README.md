@@ -26,6 +26,23 @@ chat. To find them: `cd /Volumes/important/hollow-hours && claude --resume` (the
 "Local" = [Ollama](https://ollama.com) on this computer (qwen3:4b-instruct by default): free and offline. If no AI
 answers at all, characters use scripted lines. They also talk to *each other* now and then (local AI only).
 
+## The launcher (7.1)
+The game opens in a launcher now, with five tabs down the side (Tab, or 1-5, to switch; P plays from anywhere):
+
+- **Play**: the big button, what's new, and what the game will start with.
+- **Mods**: every mod in `mods/local`, each with its own on/off switch. Switched-off mods stay installed.
+- **Shaders**: a look over the whole game, live: CRT, VHS, Noir, Night vision, Pixel, Thermal, Glow, with a
+  strength slider. **Your own**: drop GLSL fragment shaders (`.glsl` / `.frag`) in the game's `shaders` folder.
+  They get `Texture`, `uv`, `time`, `res` and `strength`; `README.txt` and `example-invert.glsl` in that folder show how.
+- **Account**: log in or out, your servers, the website.
+- **Settings**: **Data location** moves everything the game keeps (saves, worlds, mods, settings, login) to another
+  drive: the main one, or an external one (`/Volumes` on macOS, `/media`, `/run/media` and `/mnt` on Linux, other
+  drive letters on Windows). It copies first and only deletes the old copy once everything is across. If that drive
+  isn't plugged in, the game uses the main drive until it's back. **Reset cache** deletes downloads the game can
+  fetch again (server mods, a downloaded update, the HH-Link jar); saves are never touched.
+
+Esc on the title goes back to the launcher. "Skip the launcher next time" (Play tab) opens straight to the title.
+
 ## Maps
 The cozy house · the beach at 3 AM · the empty pool (very liminal).
 

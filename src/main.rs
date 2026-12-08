@@ -18,6 +18,8 @@ mod duo;
 mod xr;
 mod hunt;
 mod pack;
+mod launcher;
+mod shaders;
 mod screens;
 mod meta;
 mod net;
@@ -276,6 +278,8 @@ const PHOBIAS: [(&str, &str); 6] = [
 
 #[derive(Clone, Copy, PartialEq)]
 enum Screen {
+    /// 7.1: the launcher (Play, Mods, Shaders, Account, Settings): what opens first.
+    Launcher,
     Title,
     PickPhobias,
     Play,
@@ -311,6 +315,7 @@ enum Screen {
 
 struct Game {
     screen: Screen,
+    launcher: launcher::State,
     courage: Courage,
     phobia: [bool; 6],
     map: usize,
@@ -634,13 +639,20 @@ fn mod_map(v: &serde_json::Value, total: usize) -> Option<MapData> {
 /// Mods made on this computer: folders (hh.json + content.json) or .hh files in
 /// ~/Library/Application Support/Hollow Hours/mods/local. Offline Infection (4) uses them.
 fn local_mods() -> Vec<serde_json::Value> {
+    let off = settings::with(|s| s.mods_off.clone());
+    local_mods_all().into_iter().filter(|(f, _)| !off.contains(f)).map(|(_, m)| m).take(8).collect()
+}
+
+/// Every local mod (switched off or not), with its file or folder name: the launcher's Mods tab.
+fn local_mods_all() -> Vec<(String, serde_json::Value)> {
     let dir = account_file().with_file_name("mods").join("local");
     let _ = std::fs::create_dir_all(&dir);
     let mut out = vec![];
     let Ok(rd) = std::fs::read_dir(&dir) else { return out };
     let mut entries: Vec<_> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
     entries.sort();
-    for p in entries.into_iter().take(8) {
+    for p in entries.into_iter().take(64) {
+        let file = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let read = |name: &str| -> Option<serde_json::Value> {
             if p.is_dir() { return serde_json::from_slice(&std::fs::read(p.join(name)).ok()?).ok(); }
             let mut z = zip::ZipArchive::new(std::fs::File::open(&p).ok()?).ok()?;
@@ -662,7 +674,7 @@ fn local_mods() -> Vec<serde_json::Value> {
             })
         };
         if let (Some(hh), Some(content)) = (read("hh.json"), read("content.json")) {
-            out.push(serde_json::json!({"name": hh["name"], "content": content, "script": script, "local": true}));
+            out.push((file, serde_json::json!({"name": hh["name"], "content": content, "script": script, "local": true, "about": hh["description"], "version": hh["version"]})));
         }
     }
     out
@@ -1220,7 +1232,7 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
                 json!({"door": l.to_string(), "to": map_name(*to), "at": spots})
             }).collect());
             json!({
-                "screen": match g.screen { Screen::Title => "title", Screen::Play => "playing", Screen::Typing(_) => "typing", Screen::Safe => "safe (after panic)",
+                "screen": match g.screen { Screen::Launcher => "launcher (start goes straight past it)", Screen::Title => "title", Screen::Play => "playing", Screen::Typing(_) => "typing", Screen::Safe => "safe (after panic)",
                     Screen::Over => "game over", Screen::Consent => "consent", Screen::JoinRoom | Screen::Servers | Screen::MakeServer => "online menus", Screen::Login => "login", Screen::PickPhobias => "picking phobias", Screen::Intro => "story intro (hh_start skips it)", Screen::Mac => "at the Mac Studio (Esc leaves)", Screen::Paused => "paused (the pause menu)", Screen::Settings => "settings", Screen::Worlds => "the worlds list", Screen::Wrong => "tell us what's wrong (Deep meta)", Screen::Ending => "the ending (Enter goes on, 1 or 2 to choose)" },
                 "mode": if g.infection { "infection" } else { "normal" },
                 "map": map_name(here), "you": {"at": tile(g.pos), "hidden": g.hidden, "can_hide_here": can_hide(g), "sneaking": g.sneaking,
@@ -1243,7 +1255,7 @@ fn mcp_command(g: &mut Game, cmd: &str, a: &serde_json::Value, reply: &std::sync
         }
         "start" => {
             if g.screen == Screen::Intro { finish_intro(g); return Some(json!({"ok": true, "mode": "infection", "note": "skipped the story intro"})); }
-            if !matches!(g.screen, Screen::Title | Screen::Over | Screen::Safe) { return Some(json!({"error": "only from the title, game-over or safe screen"})); }
+            if !matches!(g.screen, Screen::Launcher | Screen::Title | Screen::Over | Screen::Safe) { return Some(json!({"error": "only from the launcher, title, game-over or safe screen"})); }
             match a["mode"].as_str().unwrap_or("infection") {
                 "brave" => { start_classic(g, Courage::Brave); g.screen = Screen::Play; }
                 "normal" => { start_classic(g, Courage::Normal); g.screen = Screen::Play; }
@@ -2134,6 +2146,7 @@ async fn main() {
     let sounds = sfx::Sfx::load().await;
     let mut g = Game {
         screen: Screen::Title,
+        launcher: Default::default(),
         courage: Courage::Normal,
         phobia: [true; 6],
         map: 0,
@@ -2299,6 +2312,9 @@ async fn main() {
     if let Some(a) = &g.account { g.my_name = a.name.clone(); }
     if std::env::var("HOLLOW_MUTE").is_ok() { g.sfx.on = false; }
     g.sfx.start_hum();
+    // 7.1: the launcher opens first (unless it's switched off, or something wants the title or a room right away).
+    if !settings::with(|s| s.skip_launcher) && std::env::var_os("HOLLOW_SKIP_LAUNCHER").is_none() { g.screen = Screen::Launcher; }
+    shaders::init();
     // HOLLOW_ROOM=CODE: join a multiplayer room straight away (Infection mode, or Peaceful with HOLLOW_PEACEFUL=1).
     g.peaceful = std::env::var("HOLLOW_PEACEFUL").is_ok();
     if let Ok(code) = std::env::var("HOLLOW_ROOM") {
@@ -2622,7 +2638,18 @@ async fn main() {
             g.panic();
         }
 
+        // Login, Servers or the full Settings opened from the launcher come back to it, not the title.
+        if g.launcher.back {
+            if g.screen == Screen::Title { g.screen = Screen::Launcher; g.launcher.back = false; }
+            else if g.screen == Screen::Play { g.launcher.back = false; }
+        }
         match g.screen {
+            Screen::Launcher => {
+                let mut play = launcher::update(&mut g, get_frame_time());
+                play |= launcher::draw(&mut g, &view, &cam);
+                if play { g.screen = Screen::Title; }
+                else if pressed(KeyCode::Escape) { memories::save(); g.updater.install(); break; }
+            }
             Screen::Title if rewrite::changelog_up() => rewrite::changelog(get_frame_time()),
             Screen::Title if rewrite::updating() => { title::draw(&g, &view, &cam); rewrite::fake_update(get_frame_time()); }
             Screen::Title => {
@@ -2682,7 +2709,7 @@ async fn main() {
                 if pressed(KeyCode::V) && g.vest.found { g.vest.enabled = !g.vest.enabled; }
                 if pressed(KeyCode::LeftBracket) { g.vest.strength = (g.vest.strength - 0.1).max(0.1); }
                 if pressed(KeyCode::RightBracket) { g.vest.strength = (g.vest.strength + 0.1).min(1.0); }
-                if act == Some('Q') { memories::save(); g.updater.install(); break; }
+                if act == Some('Q') { g.screen = Screen::Launcher; }
             }
             Screen::Worlds => {
                 saves::screen(&mut g);
@@ -3056,7 +3083,10 @@ async fn main() {
         set_default_camera();
         clear_background(BLACK);
         let (s, ox, oy) = canvas_fit();
+        // 7.1: the shader (launcher > Shaders) goes over the finished frame.
+        let shaded = shaders::begin(vw() * s, VH * s);
         draw_texture_ex(&canvas.texture, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(vw() * s, VH * s)), flip_y: true, ..Default::default() });
+        if shaded { shaders::end(); }
         // The VR emulator (F8): what a headset would see, both eyes side by side in this window.
         if pressed(KeyCode::F8) && !xr::on() {
             xr::sim_toggle();

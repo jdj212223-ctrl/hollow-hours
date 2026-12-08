@@ -260,17 +260,28 @@ fn button(label: &str, x: f32, y: f32, w: f32, h: f32, on: bool, big: bool) -> b
     let (over, click) = ui::hit(x, y, w, h);
     let warm = ui::warm();
     if big {
+        // 7.2 Aero: a big glossy aqua-to-green candy button.
         let k = if on || over { 1.0 } else { 0.85 };
-        draw_rectangle(x + 3.0, y + 5.0, w, h, Color::new(0.0, 0.0, 0.0, 0.45));
-        draw_rectangle(x, y, w, h, Color::new(warm.r * k, warm.g * k, warm.b * k, 1.0));
-        if on { ui::brackets(x - 5.0, y - 5.0, w + 10.0, h + 10.0, 14.0, 2.0, ui::ink()); }
+        let r = h / 2.0;
+        ui::rrect(x + 2.0, y + 5.0, w, h, r, Color::new(0.0, 0.02, 0.06, 0.45));
+        let top = Color::new(warm.r * k, warm.g * k, warm.b * k, 1.0);
+        let bottom = Color::new(0.2 * k, 0.72 * k, 0.35 * k, 1.0);
+        for i in 0..12 {
+            let f = i as f32 / 12.0;
+            let c = ui::mix(top, bottom, f);
+            ui::rrect(x, y + h * f, w, h * (1.0 - f), r.min(h * (1.0 - f) / 2.0), c);
+        }
+        ui::gloss(x, y, w, h, r, 2.4);
+        ui::rrect_lines(x, y, w, h, r, 1.0, Color::new(1.0, 1.0, 1.0, 0.6));
+        if on { ui::brackets(x - 5.0, y - 5.0, w + 10.0, h + 10.0, r + 5.0, 2.0, ui::ink()); }
         let size = h * 0.5;
         let tw = measure_text(label, None, size as u16, 1.0).width;
         draw_text(label, x + (w - tw) / 2.0, y + h * 0.68, size, Color::new(0.05, 0.05, 0.06, 1.0));
     } else {
-        draw_rectangle(x, y, w, h, if on { Color::new(warm.r, warm.g, warm.b, 0.18) } else if over { Color::new(1.0, 1.0, 1.0, 0.06) } else { Color::new(0.0, 0.0, 0.0, 0.3) });
-        draw_rectangle_lines(x, y, w, h, 1.0, if on { warm } else { Color::new(1.0, 1.0, 1.0, 0.18) });
-        if on { draw_rectangle(x, y, 3.0, h, warm); }
+        let r = 10.0;
+        ui::rrect(x, y, w, h, r, if on { Color::new(warm.r, warm.g, warm.b, 0.25) } else if over { Color::new(1.0, 1.0, 1.0, 0.08) } else { Color::new(0.0, 0.05, 0.12, 0.45) });
+        ui::gloss(x, y, w, h, r, 1.0);
+        ui::rrect_lines(x, y, w, h, r, 1.0, if on { warm } else { Color::new(1.0, 1.0, 1.0, 0.22) });
         ui::text(label, x + 14.0, y + h * 0.64, 18.0, if on { ui::ink() } else { ui::soft() });
     }
     click
@@ -306,13 +317,19 @@ pub fn draw(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> bool {
     let mut play = false;
 
     // ---- The sidebar ----
-    draw_rectangle(x0, 0.0, SIDE, VH, al(Color::new(sh.r * 0.8, sh.g * 0.8, sh.b * 0.8, 1.0), 0.97));
-    draw_rectangle(x0 + SIDE - 1.0, 0.0, 1.0, VH, al(ink, 0.12));
+    // 7.2 Aero: a glass sidebar, deep blue going teal, with a shine down its left and a light edge.
+    for k in 0..20 {
+        let f = k as f32 / 20.0;
+        draw_rectangle(x0, VH * f, SIDE, VH / 20.0 + 1.0, al(ui::mix(Color::new(0.04, 0.12, 0.24, 1.0), Color::new(0.03, 0.22, 0.28, 1.0), f), 0.94));
+    }
+    draw_rectangle(x0, 0.0, SIDE * 0.45, VH, Color::new(1.0, 1.0, 1.0, 0.035));
+    draw_rectangle(x0 + SIDE - 1.0, 0.0, 1.0, VH, al(ink, 0.3));
     let blink = if (t * 1.2).fract() < 0.7 || settings::FULL.reduce_motion { 1.0 } else { 0.25 };
-    draw_rectangle(x0 + 24.0, 32.0, 8.0, 8.0, al(ui::accent(), blink));
+    draw_circle(x0 + 28.0, 36.0, 6.0, al(ui::accent(), blink));
+    draw_circle(x0 + 26.5, 34.0, 2.0, Color::new(1.0, 1.0, 1.0, 0.8 * blink));
     ui::text("HOLLOW", x0 + 40.0, 42.0, 30.0, ink);
     ui::text("HOURS", x0 + 40.0, 70.0, 30.0, ink);
-    draw_rectangle(x0 + 40.0, 80.0, 44.0, 2.0, warm);
+    ui::rrect(x0 + 40.0, 79.0, 44.0, 4.0, 2.0, warm);
     ui::text(&format!("LAUNCHER  {}", ui::short_version()), x0 + 40.0, 100.0, 13.0, dim);
     for (i, name) in TABS.iter().enumerate() {
         let y = 136.0 + i as f32 * 50.0;
@@ -320,9 +337,10 @@ pub fn draw(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> bool {
         let (over, click) = ui::hit(x0 + 12.0, y, SIDE - 24.0, 42.0);
         if click { set_tab(&mut g.launcher, i); }
         if on {
-            draw_rectangle(x0 + 12.0, y, SIDE - 24.0, 42.0, al(warm, 0.16));
-            draw_rectangle(x0 + 12.0, y, 3.0, 42.0, warm);
-        } else if over { draw_rectangle(x0 + 12.0, y, SIDE - 24.0, 42.0, al(ink, 0.05)); }
+            ui::rrect(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, al(warm, 0.28));
+            ui::gloss(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, 1.3);
+            ui::rrect_lines(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, 1.0, al(warm, 0.8));
+        } else if over { ui::rrect(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, al(ink, 0.06)); }
         let c = if on { warm } else if over { ink } else { soft };
         icon(i, x0 + 32.0, y + 21.0, c);
         ui::text(name, x0 + 60.0, y + 28.0, 20.0, if on { ink } else { c });
@@ -345,7 +363,7 @@ pub fn draw(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> bool {
     let tab = g.launcher.tab;
     let sel = g.launcher.sel;
     ui::text(&TABS[tab].to_uppercase(), cx, 52.0, 38.0, ink);
-    draw_rectangle(cx, 63.0, 56.0, 3.0, warm);
+    ui::rrect(cx, 62.0, 56.0, 4.0, 2.0, warm);
     let sub = match tab {
         0 => format!("Hollow Hours {}  ·  {}", env!("CARGO_PKG_VERSION"), platform::os_name()),
         1 => "Your mods, from the mods/local folder. Switched-off ones stay installed.".into(),

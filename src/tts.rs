@@ -75,6 +75,12 @@ fn voice_for(who: &str) -> (&'static str, u32, bool) {
         "Quill" => ("Rocko", 175, false),
         "Sable" => ("Whisper", 150, false),
         "Relay" => ("Junior", 210, false),
+        // 7.2: the Aero Atrium. Too bright, too cheerful.
+        "Aqua" => ("Kathy", 190, true),
+        "Fizz" => ("Bubbles", 200, true),
+        "Koi" => ("Ralph", 135, false),
+        "Skye" => ("Good News", 175, false),
+        "Halo" => ("Victoria", 155, true),
         "Night Commuter" => ("Grandpa", 150, false),
         w if w.contains('-') || w.contains("Unit") || w == "Conductor" => (if w.len() % 2 == 0 { "Zarvox" } else { "Trinoids" }, 170, false),
         w => {

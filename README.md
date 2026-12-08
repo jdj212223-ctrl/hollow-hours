@@ -26,6 +26,27 @@ chat. To find them: `cd /Volumes/important/hollow-hours && claude --resume` (the
 "Local" = [Ollama](https://ollama.com) on this computer (qwen3:4b-instruct by default): free and offline. If no AI
 answers at all, characters use scripted lines. They also talk to *each other* now and then (local AI only).
 
+## 7.2: Frutiger Aero
+Everything went glossy. The menus, the launcher and the HUD are glass now: deep blue to teal, a shine across the
+top of every panel, aqua and lime, rounded corners, an aurora and soap bubbles behind the menus, a glass taskbar
+for the HUD. In 3D every character has a gloss and a clear bubble round their head (infected, the gloss cracks),
+trees are round and shiny, water is turquoise, pillars are glass, and bubbles drift up wherever there's sky.
+The launcher's Shaders tab has a new **Aero** look on top of that.
+
+**The Aero Atrium** is a new place, west through the hedge at the end of the Park: a glass garden where it's
+always a bright, clean noon. A lagoon, bubble fountains, white paths. Five new AIs live there:
+
+| Name | What they are |
+|---|---|
+| Aqua | the host, a glossy water-drop AI from a brighter tomorrow |
+| Fizz | made of soap film; counts every bubble you pop |
+| Koi | an old fish AI in the lagoon, the only one who admits the sky is a screen |
+| Skye | the weather AI: always clear, always 24 degrees, there is no 3 AM |
+| Halo | a chrome wellness orb: breathe in, lie down by the water, stay |
+
+It calms you down in there (fast. too fast), they talk to you on their own, and the way out doesn't let you go the
+first time.
+
 ## The launcher (7.1)
 The game opens in a launcher now, with five tabs down the side (Tab, or 1-5, to switch; P plays from anywhere):
 

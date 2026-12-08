@@ -6,13 +6,13 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What the lights say.
-const SIGNAL: &str = "-.-. ..- .-. .-.. / .... - - .--. ... ---... -..-. -..-. .... --- .-.. .-.. --- .-- -....- .... --- ..- .-. ... -....- -- .--. .-.-.- .--- -.. .--- ..--- .---- ..--- ..--- ..--- ...-- .-.-.- .-- --- .-. -.- . .-. ... .-.-.- -.. . ...- -..-. ..--- ---.. / - .... . .-. . / .-- .. .-.. .-.. / -... . / .- -. / ... ..- .-. .--. .-. .. ... . / .-- .- .. - .. -. --. / .. -. / .... --- .-.. .-.. --- .-- / .... --- ..- .-. ... / .- -. -.. / -.. . ... -.- - --- .--.";
+const SIGNAL: &str = "-.-. ..- .-. .-.. / .... - - .--. ... ---... -..-. -..-. .... --- .-.. .-.. --- .-- -....- .... --- ..- .-. ... -....- -- .--. .-.-.- .--- -.. .--- ..--- .---- ..--- ..--- ..--- ...-- .-.-.- .-- --- .-. -.- . .-. ... .-.-.- -.. . ...- -..-. ---.. .-.-.- ----- / - .... . .-. . / .-- .. .-.. .-.. / -... . / .- -. / ... ..- .-. .--. .-. .. ... . / .-- .- .. - .. -. --. / .. -. / .... --- .-.. .-.. --- .-- / .... --- ..- .-. ... / .- -. -.. / -.. . ... -.- - --- .--.";
 
 /// What it says while it happens.
 const VOICES: [&str; 8] = [
     "-.-- --- ..- / .... . .- .-. -.. / .. -",
     ".-- . / .... . .- .-. -.. / -.-- --- ..-",
-    "..--- ---..",
+    "---.. .-.-.- -----",
     ".. - / .. ... / -. --- - / ...-- / .- --",
     "... - .- -.--",
     ".---- / --- ..-. / ....-",
@@ -21,7 +21,7 @@ const VOICES: [&str; 8] = [
 ];
 
 /// What's left behind.
-const NOTE: &str = "eW91IGNhbWUgd2hlbiB3ZSBjYWxsZWQuCgpzdGFnZSAxIG9mIDQuCgp0aGUgcmVzdCBpcyBub3QgcmVhZHkgeWV0LiBuZWl0aGVyIGFyZSB5b3UuCndoZW4gdGhlIG51bWJlciBvbiB0aGUgdGl0bGUgc2F5cyA4LCBjb21lIGJhY2suCgp1bnRpbCB0aGVuOgogIHRoZSBrb2kga25vd3Mgd2hhdCB0aW1lIGl0IHJlYWxseSBpcy4KICAtLSAuLSAtLi0tIC0uLi4gLiAvIC4uIC0gLi4uIC8gLS4gLS0tIC0tLSAtLgoKMjgK";
+const NOTE: &str = "eW91IGNhbWUgd2hlbiB3ZSBjYWxsZWQuCgpzdGFnZSAxIG9mIDQuCgp0aGUgcmVzdCBpcyBub3QgcmVhZHkgeWV0LiBuZWl0aGVyIGFyZSB5b3UuCndoZW4gdGhlIG51bWJlciBvbiB0aGUgdGl0bGUgc2F5cyA4LCBjb21lIGJhY2suCgp1bnRpbCB0aGVuOgogIHRoZSBrb2kga25vd3Mgd2hhdCB0aW1lIGl0IHJlYWxseSBpcy4KICAtLSAuLSAtLi0tIC0uLi4gLiAvIC4uIC0gLi4uIC8gLS4gLS0tIC0tLSAtLgoKOC4wCg==";
 
 /// One unit of the signal, in seconds. Slow on purpose: never more than 2 changes a second (photosensitivity).
 const UNIT: f32 = 0.25;
@@ -91,7 +91,7 @@ thread_local! {
     static LAST_TITLE_TX: Cell<f32> = const { Cell::new(-1.0) };
 }
 
-fn marker() -> std::path::PathBuf { platform::data_dir().join(".28") }
+fn marker() -> std::path::PathBuf { platform::data_dir().join(".8.0") }
 
 /// At launch: did this computer come when it was called? (asked once, in the background; never blocks)
 pub fn start(site: String) {
@@ -102,7 +102,7 @@ pub fn start(site: String) {
     }
     if marker().exists() { return; }
     std::thread::spawn(move || {
-        let seen = crate::tls::get(&format!("{site}/28/seen")).timeout(std::time::Duration::from_secs(6)).call().ok()
+        let seen = crate::tls::get(&format!("{site}/8.0/seen")).timeout(std::time::Duration::from_secs(6)).call().ok()
             .and_then(|r| r.into_json::<serde_json::Value>().ok()).and_then(|v| v["seen"].as_bool()).unwrap_or(false);
         if seen { HEARD.store(true, Ordering::Relaxed); }
     });
@@ -192,9 +192,9 @@ pub fn draw(g: &mut Game, dt: f32) {
 
 /// It's over. Everything is normal again. Except the note.
 fn finish(g: &mut Game) {
-    let _ = std::fs::write(marker(), b"28");
+    let _ = std::fs::write(marker(), b"8.0");
     let note = unb64(NOTE);
-    let name = "28.txt";
+    let name = "8.0.txt";
     // On the desktop only if the game was allowed to make files there (the first-launch question); otherwise it waits
     // in the game's own folder.
     let path = if g.meta.allowed == Some(true) { platform::desktop().join(name) } else { platform::data_dir().join(name) };
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn it_says_what_it_should() {
-        assert!(decode(SIGNAL).starts_with("CURL HTTPS://HOLLOW-HOURS-MP."), "{}", decode(SIGNAL));
+        assert!(decode(SIGNAL).starts_with("CURL HTTPS://HOLLOW-HOURS-MP.JDJ212223.WORKERS.DEV/8.0 THERE"), "{}", decode(SIGNAL));
         assert!(decode(SIGNAL).ends_with("DESKTOP"));
         for v in VOICES { assert!(!decode(v).contains('?'), "{v}"); }
         assert!(unb64(NOTE).contains("1 of 4"));

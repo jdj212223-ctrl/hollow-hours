@@ -141,7 +141,7 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     if g.view3d && crate::xr::world_mode(g) {
         // nothing: the HUD below and the overlays still draw
     } else if g.view3d {
-        draw_texture_ex(&view.texture, -margin(), 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(vw(), sh)), flip_y: true, ..Default::default() });
+        shaders::draw_opaque(&view.texture, -margin(), 0.0, DrawTextureParams { dest_size: Some(vec2(vw(), sh)), flip_y: true, ..Default::default() });
         // 5.0: the picture splits as the infection takes you (a red and a green ghost of the view, drifting apart).
         let split = if g.infection { (g.inf - 0.25).max(0.0) * 8.0 + if g.lost_control { 4.0 } else { 0.0 } } else { 0.0 } + g.fear * 1.5;
         if split > 0.6 {
@@ -526,10 +526,22 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     let y0 = sh;
     draw_rectangle(-margin(), y0, vw(), HUD, g.rules.hud);
     // a warm lamp-lit strip that sickens with you: a soft top glow in the interface's accent colour.
-    draw_rectangle(-margin(), y0, vw(), HUD, if reborn::on() { Color::new(0.06, 0.04, 0.14, 0.55) } else { Color::new(0.12, 0.07, 0.05, 0.35) });
     let accent = ui::accent();
-    draw_rectangle(-margin(), y0, vw(), 2.0, accent);
-    for k in 0..6 { draw_rectangle(-margin(), y0 + 2.0 + k as f32 * 2.0, vw(), 2.0, Color::new(accent.r, accent.g, accent.b, 0.09 - k as f32 * 0.015)); }
+    if reborn::on() {
+        draw_rectangle(-margin(), y0, vw(), HUD, Color::new(0.06, 0.04, 0.14, 0.55));
+        draw_rectangle(-margin(), y0, vw(), 2.0, accent);
+        for k in 0..6 { draw_rectangle(-margin(), y0 + 2.0 + k as f32 * 2.0, vw(), 2.0, Color::new(accent.r, accent.g, accent.b, 0.09 - k as f32 * 0.015)); }
+    } else {
+        // 7.2 Aero: a glass taskbar: deep blue to teal, a shine over the top half, a bright aqua rim.
+        for k in 0..12 {
+            let f = k as f32 / 12.0;
+            draw_rectangle(-margin(), y0 + HUD * f, vw(), HUD / 12.0 + 1.0, ui::mix(Color::new(0.05, 0.16, 0.3, 0.9), Color::new(0.02, 0.07, 0.14, 0.95), f));
+        }
+        ui::gloss(-margin(), y0, vw(), HUD, 0.0, 1.2);
+        let w = ui::warm();
+        draw_rectangle(-margin(), y0, vw(), 1.5, Color::new(w.r, w.g, w.b, 0.9));
+        draw_rectangle(-margin(), y0 + 1.5, vw(), 1.0, Color::new(1.0, 1.0, 1.0, 0.35));
+    }
     if g.nightmare && g.screen == Screen::Play {
         // 6.2 Nightmare: the two meters that matter here, up over the world.
         let pulse = if g.fear > 0.75 { g.fear * 2.0 } else { 0.0 };

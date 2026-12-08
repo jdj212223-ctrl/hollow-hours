@@ -115,6 +115,8 @@ pub fn render(g: &Game, view: &RenderTarget) {
         "The empty pool" => Color::new(0.01, 0.03, 0.045, 1.0),
         "The Park" => Color::new(0.015, 0.03, 0.02, 1.0),
         "The Town" => Color::new(0.03, 0.03, 0.06, 1.0),
+        // 7.2: the Aero Atrium: a bright blue noon, at three in the morning.
+        super::aero::MAP => Color::new(0.42, 0.72, 0.97, 1.0),
         n if n.starts_with("The cozy house") => Color::new(0.025, 0.015, 0.008, 1.0),
         _ if inside => Color::new(0.01, 0.01, 0.015, 1.0),
         _ => Color::new(0.02, 0.03, 0.07, 1.0),
@@ -136,8 +138,14 @@ pub fn render(g: &Game, view: &RenderTarget) {
     let t = get_time() as f32;
     let me = vec2(cam.position.x, cam.position.z);
 
+    let aero = super::aero::here(m);
+    // 7.2: EVERYTHING is Frutiger Aero now (glossy trees, clear water, glass pillars, shiny people, bubbles outside).
+    // The Atrium alone has the noon sky. Reborn keeps its own look.
+    let aero_look = !reborn;
+    let sick = if g.infection { g.inf } else { 0.0 };
+    if aero { aero_sky(cam.position, t, sick); } else if aero_look && !inside { aero_bubbles(cam.position, t, sick, 0.6); }
     // Stars over the beach.
-    if !inside {
+    if !inside && !aero {
         for i in 0..120u32 {
             let h = i.wrapping_mul(2654435761);
             let a = (h % 6283) as f32 / 1000.0;
@@ -154,6 +162,22 @@ pub fn render(g: &Game, view: &RenderTarget) {
             if vec2(center.x, center.z).distance(me) > fog.dist + 2.0 { continue; }
             let checker = if (x + y) % 2 == 0 { 1.0 } else { 0.93 };
             match c {
+                '*' if aero_look => {
+                    // An Aero tree: a white trunk and a round, glossy green crown with a shine on top.
+                    draw_plane(center, vec2(0.5, 0.5), None, fog.at(floor, center));
+                    draw_cylinder(center, 0.08, 0.11, 1.3, None, fog.at(Color::new(0.9, 0.92, 0.9, 1.0), center));
+                    let crown = center + vec3(0.0, 1.75, 0.0);
+                    sphere(crown, 0.7, None, fog.at(Color::new(0.3, 0.78 + 0.04 * ((x + y) % 3) as f32, 0.3, 1.0), crown));
+                    sphere(crown + vec3(-0.22, 0.32, 0.18), 0.22, None, Color::new(1.0, 1.0, 1.0, 0.45));
+                }
+                '~' if aero_look && g.on(1) && !drained => {
+                    // The lagoon: clear turquoise with light dancing on it.
+                    let wave = 0.03 * (t * 1.1 + x as f32 * 0.6 + y as f32 * 0.4).sin();
+                    draw_plane(center + vec3(0.0, -0.35, 0.0), vec2(0.5, 0.5), None, fog.at(Color::new(0.1, 0.55, 0.65, 1.0), center));
+                    draw_plane(center + vec3(0.0, -0.1 + wave, 0.0), vec2(0.5, 0.5), None, Color::new(0.35, 0.9, 0.95, 0.55));
+                    let k = ((t * 1.7 + x as f32 * 2.3 + y as f32 * 1.1).sin() * 0.5 + 0.5).powf(6.0);
+                    if k > 0.2 { draw_cylinder(center + vec3(0.15, -0.09 + wave, -0.1), 0.18, 0.18, 0.002, None, Color::new(1.0, 1.0, 1.0, 0.5 * k)); }
+                }
                 '*' => {
                     // A tree: a trunk and a dark crown.
                     draw_plane(center, vec2(0.5, 0.5), None, fog.at(floor, center));
@@ -337,6 +361,17 @@ pub fn render(g: &Game, view: &RenderTarget) {
                     }
                     draw_cylinder(center + vec3(0.0, 0.01, 0.0), 0.7, 0.7, 0.003, None, Color::new(0.3, 0.9, 1.0, 0.08 + 0.04 * (t * 1.5).sin()));
                 }
+                'q' if aero_look => {
+                    // A glass pillar: a clear aqua tube with a chrome cap and bubbles rising inside.
+                    draw_cylinder(center, 0.3, 0.3, WALL_H, None, Color::new(0.55, 0.9, 1.0, 0.3));
+                    draw_cylinder(center, 0.34, 0.34, 0.12, None, fog.at(Color::new(0.85, 0.88, 0.92, 1.0), center));
+                    draw_cylinder(center + vec3(0.0, WALL_H - 0.1, 0.0), 0.34, 0.34, 0.1, None, fog.at(Color::new(0.92, 0.94, 0.97, 1.0), center));
+                    for k in 0..5 {
+                        let rise = ((t * (0.25 + k as f32 * 0.06) + x as f32 + k as f32 * 0.37) % 1.0) * (WALL_H - 0.3);
+                        sphere(center + vec3(((k * 7) as f32).cos() * 0.15, 0.15 + rise, ((k * 7) as f32).sin() * 0.15), 0.04, None, Color::new(1.0, 1.0, 1.0, 0.6));
+                    }
+                }
+                '@' => aero_fountain(&fog, center, t, x, y, m, if g.infection { g.inf } else { 0.0 }),
                 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'x' => furniture(&fog, c, center, x, y, t, m),
                 'L' => {
                     draw_cylinder(center, 0.03, 0.05, 1.3, None, fog.at(Color::new(0.25, 0.25, 0.27, 1.0), center));
@@ -505,6 +540,9 @@ pub fn render(g: &Game, view: &RenderTarget) {
         } else if !c.infected { super::reborn::specks3d(chest + vec3(0.0, 0.2, 0.0), k, t); }
         let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
         eyes(head, 0.22, cam.position, eye, if chasing { 0.06 } else { 0.045 });
+        // 7.2: the Atrium's five are glossy: a shine on the head and body and a clear bubble round the head.
+        // Infected, the gloss cracks: black lines over the shine, and the bubble is gone.
+        if super::aero::is(c.name) || aero_look { aero_gloss(head, chest, grow, cam.position, c.infected && !disguised, t, k); }
         // 5.0: infected eyes glow in the dark, and they drip.
         if (c.infected && !disguised && c.stun <= 0.0) || c.crazy > 0.0 {
             let pulse = 0.5 + 0.5 * (t * 4.0 + k as f32).sin();
@@ -568,6 +606,7 @@ pub fn rug(m: usize) -> Color {
         n if n.starts_with("The cozy house") => Color::new(0.45, 0.14, 0.13, 1.0),
         "The Park" | "The beach at 3 AM" => Color::new(0.5, 0.46, 0.38, 1.0),
         "The Subway" | "The Town" => Color::new(0.85, 0.72, 0.15, 1.0),
+        super::aero::MAP => Color::new(0.9, 0.93, 0.95, 1.0),
         _ => Color::new(0.3, 0.3, 0.34, 1.0),
     }
 }
@@ -670,6 +709,89 @@ fn furniture(fog: &Fog, c: char, center: Vec3, x: usize, y: usize, t: f32, m: us
     }
 }
 
+/// 7.2: the Atrium's sky: a white sun with a soft halo, clouds (clusters of white spheres) that only drift a little,
+/// and soap bubbles rising and wobbling. `sick` (your infection) greys it all out and pops the bubbles.
+fn aero_sky(eye: Vec3, t: f32, sick: f32) {
+    let sun = eye + vec3(-18.0, 22.0, -30.0);
+    sphere(sun, 2.2, None, Color::new(1.0, 1.0, 0.95, 1.0 - sick * 0.5));
+    for k in 1..4 { sphere(sun, 2.2 + k as f32 * 1.6, None, Color::new(1.0, 1.0, 0.9, 0.12 / k as f32)); }
+    for i in 0..9u32 {
+        let h = i.wrapping_mul(2654435761);
+        let a = (h % 6283) as f32 / 1000.0 + (t * 0.004).sin() * 0.05;
+        let c = eye + vec3(a.cos() * 34.0, 13.0 + (h % 7) as f32, a.sin() * 34.0);
+        let white = Color::new(1.0 - sick * 0.3, 1.0 - sick * 0.2, 1.0 - sick * 0.35, 0.92);
+        for j in 0..5u32 {
+            let hh = h.wrapping_add(j.wrapping_mul(40503));
+            let off = vec3((hh % 50) as f32 / 10.0 - 2.5, (hh / 50 % 12) as f32 / 10.0, (hh / 600 % 30) as f32 / 10.0 - 1.5);
+            sphere(c + off, 1.4 + (hh % 9) as f32 / 10.0, None, white);
+        }
+    }
+    aero_bubbles(eye, t, sick, 1.0);
+}
+
+/// Soap bubbles drifting up over a place (fewer, and duller, as the infection grows). `k` = how visible.
+fn aero_bubbles(eye: Vec3, t: f32, sick: f32, k: f32) {
+    let n = if sick > 0.6 { 6 } else { 26 };
+    for i in 0..n {
+        let f = i as f32;
+        let h = ((f * 12.9898).sin() * 43758.547).fract().abs();
+        let rise = ((t * (0.04 + h * 0.05) + h * 7.0) % 1.0) * 9.0;
+        let p = vec3(1.0 + h * 28.0 + (t * 0.3 + f).sin() * 0.4, 0.3 + rise, 1.0 + ((f * 7.31).sin() * 0.5 + 0.5) * 16.0);
+        if p.distance(eye) < 0.8 { continue; }
+        let r = 0.12 + h * 0.22;
+        sphere(p, r, None, Color::new(0.97, 0.99, 1.0, 0.13 * k));
+        sphere(p + vec3(-r * 0.35, r * 0.4, 0.0), r * 0.22, None, Color::new(1.0, 1.0, 1.0, 0.7 * k));
+        sphere(p + vec3(r * 0.3, -r * 0.3, r * 0.2), r * 0.12, None, Color::new(1.0, 0.6, 0.9, 0.35 * k));
+    }
+}
+
+/// A bubble fountain: a chrome basin, a turquoise jet and a big glossy orb floating over it. Infected, it runs green.
+fn aero_fountain(fog: &Fog, c: Vec3, t: f32, x: usize, y: usize, m: usize, sick: f32) {
+    // The 2x2 one in the lagoon draws once, centred; the lone ones on the grass draw as they are.
+    let (c, big) = if tile(m, x as i32 + 1, y as i32 + 1) == '@' && tile(m, x as i32 + 1, y as i32) == '@' { (c + vec3(0.5, 0.0, 0.5), 1.7) }
+        else if tile(m, x as i32 - 1, y as i32) == '@' || tile(m, x as i32, y as i32 - 1) == '@' { return } else { (c, 1.0) };
+    let chrome = Color::new(0.86, 0.9, 0.95, 1.0);
+    draw_cylinder(c, 0.45 * big, 0.5 * big, 0.3, None, fog.at(chrome, c));
+    let water = mix3(Color::new(0.3, 0.9, 1.0, 0.7), Color::new(0.3, 0.9, 0.3, 0.7), sick);
+    draw_cylinder(c + vec3(0.0, 0.3, 0.0), 0.4 * big, 0.4 * big, 0.02, None, water);
+    draw_cylinder(c + vec3(0.0, 0.3, 0.0), 0.05, 0.02, 0.9 * big, None, Color::new(water.r, water.g, water.b, 0.5));
+    let orb = c + vec3(0.0, 1.45 * big + 0.08 * (t * 1.2 + x as f32).sin(), 0.0);
+    sphere(orb, 0.32 * big, None, Color::new(0.55, 0.88, 1.0, 0.28));
+    sphere(orb + vec3(-0.11, 0.13, 0.08) * big, 0.08 * big, None, Color::new(1.0, 1.0, 1.0, 0.85));
+    sphere(orb + vec3(0.1, -0.12, 0.1) * big, 0.05 * big, None, Color::new(0.7, 1.0, 0.85, 0.5));
+    for k in 0..6 {
+        let f = (t * 0.6 + k as f32 * 0.17) % 1.0;
+        let a = k as f32 * 1.05 + t * 0.4;
+        sphere(c + vec3(a.cos() * 0.3 * big * f, 0.4 + f * 1.4 * big, a.sin() * 0.3 * big * f), 0.035, None, Color::new(1.0, 1.0, 1.0, 0.6 * (1.0 - f)));
+    }
+}
+
+/// The gloss on one of the Atrium's five: highlights toward the sun, a clear bubble round the head. Infected: cracks.
+pub(crate) fn aero_gloss(head: Vec3, chest: Vec3, grow: f32, cam: Vec3, cracked: bool, t: f32, k: usize) {
+    let to = vec3(cam.x - head.x, 0.0, cam.z - head.z).normalize_or_zero();
+    let side = vec3(-to.z, 0.0, to.x);
+    let shine = |p: Vec3, r: f32, a: f32| sphere(p, r, None, Color::new(1.0, 1.0, 1.0, a));
+    if !cracked {
+        shine(head + to * 0.16 * grow + side * 0.08 + vec3(0.0, 0.1, 0.0), 0.06 * grow, 0.8);
+        shine(head + to * 0.2 * grow - side * 0.05 + vec3(0.0, 0.14, 0.0), 0.025 * grow, 0.9);
+        shine(chest + to * 0.2 * grow + side * 0.1 + vec3(0.0, 0.18, 0.0), 0.05 * grow, 0.5);
+        sphere(head, 0.33 * grow, None, Color::new(0.7, 0.92, 1.0, 0.14 + 0.04 * (t * 1.5 + k as f32).sin()));
+        shine(head + to * 0.24 * grow + side * 0.16 + vec3(0.0, 0.18, 0.0), 0.04 * grow, 0.6);
+    } else {
+        // Cracks: thin black shards across the face and chest, and a dull smear where the shine was.
+        for j in 0..7 {
+            let a = j as f32 * 0.9 + k as f32;
+            let p = head + to * 0.2 * grow + side * (a.sin() * 0.13) + vec3(0.0, a.cos() * 0.12, 0.0);
+            draw_cube(p, vec3(0.012, 0.09, 0.012) + side.abs() * 0.05 * ((j % 3) as f32), None, Color::new(0.02, 0.03, 0.02, 0.9));
+        }
+        for j in 0..5 {
+            let a = j as f32 * 1.3 + k as f32;
+            draw_cube(chest + to * 0.2 * grow + side * (a.sin() * 0.14) + vec3(0.0, a.cos() * 0.2, 0.0), vec3(0.012, 0.14, 0.012), None, Color::new(0.02, 0.03, 0.02, 0.9));
+        }
+        shine(head + to * 0.16 * grow + side * 0.08 + vec3(0.0, 0.1, 0.0), 0.06 * grow, 0.15);
+    }
+}
+
 fn eyes(head: Vec3, r: f32, cam: Vec3, color: Color, size: f32) {
     let to = vec3(cam.x - head.x, 0.0, cam.z - head.z).normalize_or_zero();
     let side = vec3(-to.z, 0.0, to.x);
@@ -753,7 +875,8 @@ fn atmosphere(g: &Game, fog: &Fog, eye: Vec3, inside: bool, t: f32) {
         if bright < 0.35 { continue; }
         draw_cube(p, vec3(0.015, 0.015, 0.015), None, Color::new(fog.beam.r, fog.beam.g, fog.beam.b, 0.25 * bright));
     }
-    if inside { return; }
+    // 7.2: it never rains in the Aero Atrium.
+    if inside || super::aero::here(g.map) { return; }
     let (total, sick) = g.chars.iter().filter(|c| c.claude).fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
     let ash = g.infection && total > 0 && sick == total;
     // Rain (or ash, slow and red-grey): streaks falling around you.

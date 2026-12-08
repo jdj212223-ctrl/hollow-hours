@@ -16,7 +16,7 @@ pub(crate) struct Map {
 }
 
 /// The three built-in maps. Mods can add to them or replace them (see MapData).
-pub(crate) const BUILTIN: [Map; 13] = [
+pub(crate) const BUILTIN: [Map; 14] = [
     Map {
         name: "The cozy house",
         rows: [
@@ -132,8 +132,8 @@ pub(crate) const BUILTIN: [Map; 13] = [
             "*,,*,,,r,,,jjjjjj,,,,r,,*,,,,*",
             "*,,,,,,r,,,jjjjjj,,,,r,,,,,,,*",
             "*,,,,,,r,,,,,,,,,,,,,r,,,,,,,*",
-            "*,,,,,,r,,,,,nnnn,,,,rrrrrrrrH",
-            "*,e,,,,r,,,,,,,,,,,,,r,,,,,,,H",
+            "Q,,,,,,r,,,,,nnnn,,,,rrrrrrrrH",
+            "Q,e,,,,r,,,,,,,,,,,,,r,,,,,,,H",
             "*,,,,,,r,,,q,,,,,,q,,r,,,*,,,*",
             "*,,*,,,rrrrrrrrrrrrrrr,,,,,,,*",
             "*,,,,,,,,,,,,,rr,,,,,,,,e,,,,*",
@@ -355,6 +355,34 @@ pub(crate) const BUILTIN: [Map; 13] = [
         liminal: 0.9,
         floor: Color::new(0.2, 0.24, 0.25, 1.0),
     },
+    // 7.2: the Aero Atrium, through the hedge at the west end of the Park. Glass, grass, a lagoon, bubbles,
+    // a clean blue sky at three in the morning. It's lovely here. Everyone is so happy you came.
+    Map {
+        name: "The Aero Atrium",
+        rows: [
+            "******************************",
+            "*,,,,,,,,,,,,,,,,,,,,,,,,,,,,*",
+            "*,,@,,,,p,,,,,,,,,,,,p,,,,@,,*",
+            "*,,,,,,,,,,~~~~~~~~,,,,,,,,,,*",
+            "*,,,,,,,,,~~~~~~~~~~,,,,,,,,,*",
+            "*,,p,,,,,~~~~~@@~~~~~,,,,,p,,*",
+            "*,,,,,,,,~~~~~@@~~~~~,,,,,,,,*",
+            "*,,,,,,,,,~~~~~~~~~~,,,,,,,,,*",
+            "*,,q,,,,,,,~~~~~~~~,,,,,,q,,,*",
+            "*,,,,,,,,,,,,,rrrr,,,,,,,,,,,*",
+            "*,,,,,L,,,,,,,rrrr,,,,,L,,,,,*",
+            "*,,@,,,,,,,,,,rrrr,,,,,,,,@,,*",
+            "*,,,,,,,,p,,,,rrrr,,,p,,,,,,,*",
+            "*,,q,,,,,,,,,,rrrr,,,,,,,q,,,*",
+            "*,,,,,,,,,,,,,rrrr,,,,,,,,,,,*",
+            "*,,p,,,,,,,,,,rrrr,,,,,,,,p,,*",
+            "*,,,,,,,,,,,,,rrrr,,,,,,,,,,,*",
+            "***************QQ*************",
+        ],
+        dark: 0.05,
+        liminal: 0.8,
+        floor: Color::new(0.36, 0.72, 0.36, 1.0),
+    },
 ];
 
 /// A map as the game uses it: the built-in ones, or one from a .hh mod.
@@ -373,12 +401,12 @@ pub(crate) struct MapData {
 }
 
 pub(crate) fn builtin_maps() -> Vec<MapData> {
-    let doors: [Vec<(char, usize, Vec2)>; 13] = [
+    let doors: [Vec<(char, usize, Vec2)>; 14] = [
         vec![('B', 1, vec2(1.5, 9.5)), ('P', 4, vec2(27.5, 8.5)), ('S', 7, vec2(11.5, 15.5)), ('K', 8, vec2(26.5, 15.5))],
         vec![('A', 0, vec2(28.5, 13.5)), ('C', 2, vec2(1.5, 8.5)), ('M', 11, vec2(14.5, 1.5))],
         vec![('B', 1, vec2(28.5, 14.5))],
         vec![('M', 11, vec2(14.5, 15.5)), ('X', 5, vec2(1.5, 8.5))],
-        vec![('H', 0, vec2(1.5, 10.5)), ('U', 6, vec2(14.5, 1.5))],
+        vec![('H', 0, vec2(1.5, 10.5)), ('U', 6, vec2(14.5, 1.5)), ('Q', 13, vec2(15.5, 15.5))],
         vec![('X', 3, vec2(27.5, 8.5)), ('Z', 10, vec2(14.5, 15.5))],
         vec![('U', 4, vec2(14.5, 15.5))],
         vec![('S', 0, vec2(11.5, 15.5)), ('T', 9, vec2(3.5, 15.5))],
@@ -387,6 +415,7 @@ pub(crate) fn builtin_maps() -> Vec<MapData> {
         vec![('Z', 5, vec2(7.5, 1.5))],
         vec![('M', 1, vec2(14.5, 15.5)), ('N', 3, vec2(14.5, 1.5))],
         vec![('D', 8, vec2(1.5, 7.5))],
+        vec![('Q', 4, vec2(1.5, 8.5))],
     ];
     let maps: Vec<MapData> = BUILTIN.iter().zip(doors).enumerate().map(|(i, (m, d))| MapData {
         name: m.name.into(), rows: m.rows.iter().map(|r| r.as_bytes().to_vec()).collect(), dark: m.dark, liminal: m.liminal,
@@ -443,12 +472,12 @@ pub(crate) fn solid(m: usize, x: f32, y: f32) -> bool {
 }
 
 /// Tiles you can't walk through: walls, water, furniture. 4.0 furniture: c couch, k counter, f fridge, p plant,
-/// h shelf, v vending machine, q pillar, u beach umbrella, e rock, j pond, i server rack, z boxes.
+/// h shelf, v vending machine, q pillar, u beach umbrella, e rock, j pond, i server rack, z boxes. 7.2: @ a bubble fountain.
 /// (r rug / path and x debris are floor.)
 pub(crate) fn blocks(c: char) -> bool {
     // 6.0: % is void (the world fell into the black hole there), ^ a crystal.
     matches!(c, '#' | 'b' | '~' | 'm' | 's' | '*' | 'n' | 't' | 'o' | '=' | 'y' | 'g' | 'w' | 'a'
-        | 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'l' | '+' | '%' | '^')
+        | 'c' | 'k' | 'f' | 'p' | 'h' | 'v' | 'q' | 'u' | 'e' | 'j' | 'i' | 'z' | 'l' | '+' | '%' | '^' | '@')
 }
 
 /// Door letter → (map, where you arrive)

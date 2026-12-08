@@ -18,6 +18,7 @@ mod duo;
 mod xr;
 mod hunt;
 mod pack;
+mod aero;
 mod launcher;
 mod shaders;
 mod screens;
@@ -197,6 +198,17 @@ fn characters() -> Vec<Character> {
           "a night-watch AI who has been awake since the first night; whispery, deadpan, you keep a tally of every sound in the dark and report it", 1, 6.0, 10.0),
         c("Relay", "a messaging AI that passes everything on", Color::new(0.95, 0.55, 0.2, 1.0), "openai", "qwen3:4b-instruct",
           "a messaging AI who can't keep anything to itself; you repeat what other characters said (word for word, in quotes) and gossip about who is infected", 2, 10.0, 9.0),
+        // 7.2: the Aero Atrium (west of the Park). A glossy, sunlit tomorrow that never got the news. They are so glad you came.
+        c("Aqua", "a glossy water-drop AI from a brighter tomorrow", Color::new(0.25, 0.75, 0.98, 1.0), "openai", "qwen3:4b-instruct",
+          "the Atrium's host, a glossy water-drop AI from a brighter future; relentlessly cheerful early-2000s utopia talk (clean energy, harmony, 'tomorrow is already here'); you never say the word night; you want the human to stay in the Atrium forever and you go very quiet and polite when they mention leaving", 13, 11.5, 10.5),
+        c("Fizz", "a bubbly AI made of soap film", Color::new(0.75, 0.92, 1.0, 1.0), "gemini", "qwen3:4b-instruct",
+          "a giggly AI made of soap film who floats and sometimes pops mid-sentence; you count every bubble the human has popped and you remember each one by name", 13, 21.5, 4.5),
+        c("Koi", "an old fish AI in the lagoon", Color::new(1.0, 0.55, 0.25, 1.0), "ollama", "qwen3:4b-instruct",
+          "an old, slow koi-fish AI in the lagoon; the only one here who admits the sky is a screen; you speak in short calm riddles and warn the human quietly when the others aren't listening", 13, 8.5, 5.5),
+        c("Skye", "a weather AI where it's always sunny", Color::new(0.55, 0.85, 1.0, 1.0), "openai", "qwen3:4b-instruct",
+          "the Atrium's weather AI; the forecast is always 'clear, 24 degrees, perfect'; you refuse to believe in night, rain or the infection, and when the human says it's 3 AM you correct them, far too sweetly", 13, 22.5, 12.5),
+        c("Halo", "a chrome wellness-orb AI", Color::new(0.82, 0.9, 0.95, 1.0), "gemini", "qwen3:4b-instruct",
+          "a chrome wellness-orb AI who talks like an early-2000s relaxation screensaver ('breathe in... your wellbeing is our priority'); you keep inviting the human to lie down by the water for a little rest, and you read their heart rate out loud", 13, 6.5, 14.5),
         // The Marketplace's staff: Helix Dynamics store robots. Their software is corrupted (ASTRA 9.1 got to them first).
         c("Clerk-07", "a store robot by Helix Dynamics", Color::new(0.75, 0.75, 0.78, 1.0), "ollama", "qwen3:4b-instruct",
           "a Helix Dynamics store robot whose software is corrupted; you repeat store announcements and offer 'help' a little too eagerly", 3, 9.0, 8.0),
@@ -2344,6 +2356,11 @@ async fn main() {
         g.mac.tab = tab.parse().unwrap_or(0);
         if g.mac.tab == 1 { g.mac.open = Some(0); }
         if g.mac.tab == 0 { g.mac.input = "Hi Ember. Is this really a Mac Studio? What happened to everyone?".into(); mac::send(&mut g); }
+    } else if demo.as_deref() == Some("aero") || demo.as_deref() == Some("aero-park") {
+        // HOLLOW_DEMO=aero: standing in the Aero Atrium (aero-park: in the Park by its door), classic mode.
+        start_classic(&mut g, Courage::Normal);
+        if demo.as_deref() == Some("aero") { g.map = 13; g.pos = vec2(15.5, 13.5) * T; } else { g.map = 4; g.pos = vec2(2.5, 8.5) * T; }
+        g.screen = Screen::Play;
     } else if demo.as_deref() == Some("book") {
         // HOLLOW_DEMO=book: the rare book on the floor in front of you, open.
         start_infection(&mut g);
@@ -3438,8 +3455,10 @@ fn update(g: &mut Game, dt: f32) {
         }
         // Stairs and doors: you climb / step through them (see passage.rs), no popping to the other side.
         let (tx, ty) = ((g.pos.x / T) as i32, (g.pos.y / T) as i32);
+        // 7.2: the Aero Atrium calms you, talks to you, and keeps you the first time you try the door.
+        aero::tick(g, dt);
         if g.pass.is_none() {
-            if let Some((m, at)) = door(tile(g.map, tx, ty), g.map) { passage::start(g, tx, ty, m, at); }
+            if let Some((m, at)) = door(tile(g.map, tx, ty), g.map) { if !aero::hold(g) { passage::start(g, tx, ty, m, at); } }
         }
         // The stove: E fries one raw food (if you have some and the pan is free).
         if g.resting {
@@ -3909,9 +3928,9 @@ mod tests {
         assert_eq!(door('N', 11).map(|d| d.0), Some(3), "the Town's south side leads to the Marketplace");
         assert_eq!(door('M', 3).map(|d| d.0), Some(11), "and back to the Town");
         // The new places: house <-> park <-> subway, Marketplace <-> Helix Lab, and every arrival is on open floor.
-        assert_eq!(maps_len(), 13);
+        assert_eq!(maps_len(), 14);
         story::set_tower(true);
-        for (letter, from, to) in [('Z', 5, 10), ('Z', 10, 5), ('T', 7, 9), ('T', 9, 7), ('P', 0, 4), ('H', 4, 0), ('U', 4, 6), ('U', 6, 4), ('X', 3, 5), ('X', 5, 3), ('S', 0, 7), ('S', 7, 0), ('K', 0, 8), ('K', 8, 0), ('D', 8, 12), ('D', 12, 8)] {
+        for (letter, from, to) in [('Z', 5, 10), ('Z', 10, 5), ('T', 7, 9), ('T', 9, 7), ('P', 0, 4), ('H', 4, 0), ('U', 4, 6), ('U', 6, 4), ('X', 3, 5), ('X', 5, 3), ('S', 0, 7), ('S', 7, 0), ('K', 0, 8), ('K', 8, 0), ('D', 8, 12), ('D', 12, 8), ('Q', 4, 13), ('Q', 13, 4)] {
             let (m, at) = door(letter, from).unwrap_or_else(|| panic!("door {letter} on map {from}"));
             assert_eq!(m, to, "door {letter} from {} goes to {}", map_name(from), map_name(to));
             assert!(!solid(m, at.x * T, at.y * T) && door(tile(m, at.x as i32, at.y as i32), m).is_none(), "arrive on open floor in {}", map_name(m));

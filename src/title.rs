@@ -301,7 +301,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     draw_rectangle(16.0, 9.0, 8.0, 8.0, al(accent, blink));
     draw_text("ON AIR", 30.0, 18.0, 14.0, accent);
     let news = if reb { "6.1: REBORN IN VR  /  Meta Quest, SteamVR, Quest Link  /  Settings > Game > VR" }
-        else { "NEW IN 7.1  /  the launcher  /  shaders over the whole game  /  mods on and off  /  move your saves to another drive" };
+        else { "NEW IN 7.2: AERO  /  everything is glass and gloss  /  the Aero Atrium, west of the Park  /  Aqua, Fizz, Koi, Skye, Halo" };
     draw_text(news, 96.0, 18.0, 14.0, soft);
     let ver = match g.updater.get() {
         update::State::Checking => format!("v{}  ·  checking for updates…", update::version()),

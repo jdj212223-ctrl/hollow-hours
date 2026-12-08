@@ -1,4 +1,4 @@
-//! The look for every screen (7.0, the third UI revamp): "night signal". Near-black blue-grey rooms, bone-white type,
+//! The look for every screen (7.2: Frutiger Aero; before that 7.0's "night signal"). Near-black blue-grey rooms, bone-white type,
 //! amber signal lights, sharp cards with corner brackets, hairline rules, segmented meters and a fine film grain.
 //! It still gets infected along with you: the colours drain into sick green,
 //! the text glitches, scanlines and tears creep in, and when every Claude AI is corrupted it bleeds red.
@@ -9,11 +9,11 @@
 use super::*;
 use std::cell::Cell;
 
-pub const ACCENT: Color = Color::new(0.98, 0.42, 0.30, 1.0);
-pub const WARM: Color = Color::new(1.0, 0.73, 0.32, 1.0);
-pub const INK: Color = Color::new(0.94, 0.93, 0.89, 1.0);
-pub const SOFT: Color = Color::new(0.67, 0.69, 0.71, 1.0);
-pub const DIM: Color = Color::new(0.43, 0.46, 0.50, 1.0);
+pub const ACCENT: Color = Color::new(0.55, 0.92, 0.30, 1.0);
+pub const WARM: Color = Color::new(0.36, 0.84, 1.0, 1.0);
+pub const INK: Color = Color::new(0.95, 0.98, 1.0, 1.0);
+pub const SOFT: Color = Color::new(0.72, 0.82, 0.92, 1.0);
+pub const DIM: Color = Color::new(0.47, 0.57, 0.70, 1.0);
 pub const GOOD: Color = Color::new(0.55, 0.92, 0.55, 1.0);
 pub const BAD: Color = Color::new(0.98, 0.52, 0.45, 1.0);
 pub const LEFT: f32 = 64.0;
@@ -60,22 +60,41 @@ pub fn warm() -> Color { mix(mix(pick(WARM, R_WARM), SICK, rot()), BLOOD, bleed(
 pub fn ink() -> Color { mix(mix(pick(INK, R_INK), SICK_INK, rot() * 0.8), Color::new(1.0, 0.82, 0.8, 1.0), bleed()) }
 pub fn soft() -> Color { tint(pick(SOFT, R_SOFT)) }
 pub fn dim() -> Color { tint(pick(DIM, R_DIM)) }
-fn bg() -> Color { mix(mix(pick(Color::new(0.032, 0.038, 0.048, 1.0), Color::new(0.025, 0.02, 0.06, 1.0)), Color::new(0.02, 0.07, 0.03, 1.0), rot()), Color::new(0.09, 0.0, 0.01, 1.0), bleed()) }
+fn bg() -> Color { mix(mix(pick(Color::new(0.02, 0.07, 0.15, 1.0), Color::new(0.025, 0.02, 0.06, 1.0)), Color::new(0.02, 0.07, 0.03, 1.0), rot()), Color::new(0.09, 0.0, 0.01, 1.0), bleed()) }
 /// The dark behind menus and cards (night blue-grey before, deep space after the black hole).
-pub fn shade() -> Color { pick(Color::new(0.045, 0.052, 0.064, 1.0), Color::new(0.03, 0.025, 0.07, 1.0)) }
+pub fn shade() -> Color { pick(Color::new(0.03, 0.08, 0.16, 1.0), Color::new(0.03, 0.025, 0.07, 1.0)) }
 /// A card's fill.
-fn card() -> Color { mix(pick(Color::new(0.062, 0.07, 0.085, 1.0), Color::new(0.07, 0.065, 0.14, 1.0)), Color::new(0.03, 0.09, 0.045, 1.0), rot()) }
+fn card() -> Color { mix(pick(Color::new(0.07, 0.16, 0.27, 1.0), Color::new(0.07, 0.065, 0.14, 1.0)), Color::new(0.03, 0.09, 0.045, 1.0), rot()) }
 
 /// The game's version as "7.0".
 pub fn short_version() -> String { env!("CARGO_PKG_VERSION").split('.').take(2).collect::<Vec<_>>().join(".") }
 
 /// Amber corner brackets around a box (the 7.0 signature).
 pub fn brackets(x: f32, y: f32, w: f32, h: f32, len: f32, th: f32, c: Color) {
-    let l = len.min(w / 3.0).min(h / 3.0);
-    for (cx, cy, dx, dy) in [(x, y, 1.0, 1.0), (x + w, y, -1.0, 1.0), (x, y + h, 1.0, -1.0), (x + w, y + h, -1.0, -1.0)] {
-        draw_rectangle(cx.min(cx + dx * l), if dy > 0.0 { cy } else { cy - th }, l, th, c);
-        draw_rectangle(if dx > 0.0 { cx } else { cx - th }, cy.min(cy + dy * l), th, l, c);
+    // 7.2 Aero: no corner brackets any more: a rounded outline with a soft glow round it.
+    let r = (len * 0.7).max(6.0).min(w / 2.0).min(h / 2.0);
+    rrect_lines(x - 2.0, y - 2.0, w + 4.0, h + 4.0, r + 2.0, th + 2.0, a(c, 0.14));
+    rrect_lines(x, y, w, h, r, th.max(1.0), a(c, 0.85));
+}
+
+/// 7.2 Aero: the shine on glass: the top half of a box, white fading down to nothing, with a bright edge.
+pub fn gloss(x: f32, y: f32, w: f32, h: f32, r: f32, k: f32) {
+    let hh = h * 0.5;
+    let n = 24;
+    for i in 0..n {
+        let f = i as f32 / n as f32;
+        let inset = if f < 0.25 { r * (1.0 - f / 0.25).powf(2.0) * 0.7 } else { 0.0 };
+        draw_rectangle(x + inset + 1.0, y + 1.0 + hh * f, (w - 2.0 * inset - 2.0).max(0.0), hh / n as f32 + 0.5, Color::new(1.0, 1.0, 1.0, k * 0.15 * (1.0 - f) * (1.0 - f)));
     }
+    draw_rectangle(x + r, y + 1.0, (w - 2.0 * r).max(0.0), 1.0, Color::new(1.0, 1.0, 1.0, k * 0.45));
+}
+
+/// 7.2 Aero: a soap bubble (a clear ball, a white highlight, a pink-green rim).
+pub fn soap(x: f32, y: f32, r: f32, k: f32) {
+    draw_circle(x, y, r, Color::new(0.7, 0.9, 1.0, 0.07 * k));
+    draw_circle_lines(x, y, r, 1.0, Color::new(0.85, 0.95, 1.0, 0.35 * k));
+    draw_circle(x - r * 0.38, y - r * 0.4, r * 0.24, Color::new(1.0, 1.0, 1.0, 0.65 * k));
+    draw_circle(x + r * 0.35, y + r * 0.42, r * 0.12, Color::new(1.0, 0.7, 0.95, 0.35 * k));
 }
 
 /// Fine film grain (still with reduce motion), heavier as it rots.
@@ -135,7 +154,8 @@ pub fn text(s: &str, x: f32, y: f32, size: f32, c: Color) {
 
 /// A rounded box (no overlapping parts, so see-through colours stay even).
 pub fn rrect(x: f32, y: f32, w: f32, h: f32, r: f32, c: Color) {
-    let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
+    // 7.2 Aero: nothing is sharp.
+    let r = r.max(if w > 24.0 && h > 16.0 { 8.0 } else { r }).min(w / 2.0).min(h / 2.0).max(0.0);
     if r < 1.0 { draw_rectangle(x, y, w, h, c); return; }
     draw_rectangle(x + r, y, w - 2.0 * r, h, c);
     draw_rectangle(x, y + r, r, h - 2.0 * r, c);
@@ -151,7 +171,7 @@ pub fn rrect(x: f32, y: f32, w: f32, h: f32, r: f32, c: Color) {
 }
 /// A rounded outline.
 pub fn rrect_lines(x: f32, y: f32, w: f32, h: f32, r: f32, th: f32, c: Color) {
-    let r = r.min(w / 2.0).min(h / 2.0);
+    let r = r.max(if w > 24.0 && h > 16.0 { 8.0 } else { r }).min(w / 2.0).min(h / 2.0);
     draw_line(x + r, y, x + w - r, y, th, c);
     draw_line(x + r, y + h, x + w - r, y + h, th, c);
     draw_line(x, y + r, x, y + h - r, th, c);
@@ -174,32 +194,41 @@ pub fn backdrop() {
     if reb() { crate::reborn::space(t, -margin(), vw(), 1.0); }
     let (x0, w) = (-margin(), vw());
     if !reb() {
-        // Top-to-bottom gradient: lighter toward the horizon.
-        for k in 0..20 {
-            let f = k as f32 / 20.0;
-            draw_rectangle(x0, VH * f, w, VH / 20.0 + 1.0, a(tint(Color::new(0.10, 0.13, 0.17, 1.0)), 0.22 * f * f));
+        // 7.2 Aero: a deep blue sky going to teal at the bottom, aurora ribbons sweeping across, light falling from
+        // the top left, and a glossy green hill along the bottom.
+        for k in 0..24 {
+            let f = k as f32 / 24.0;
+            draw_rectangle(x0, VH * f, w, VH / 24.0 + 1.0, a(tint(Color::new(0.05, 0.32, 0.45, 1.0)), 0.5 * f * f));
         }
-        // The floor-plan grid, fading out toward the top.
-        let gc = tint(Color::new(0.5, 0.6, 0.7, 1.0));
-        let mut gx = x0 - (x0.rem_euclid(48.0));
-        while gx < x0 + w { draw_rectangle(gx, VH * 0.45, 1.0, VH * 0.55, a(gc, 0.035)); gx += 48.0; }
-        let mut gy = VH * 0.45;
-        while gy < VH { draw_rectangle(x0, gy, w, 1.0, a(gc, 0.02 + 0.04 * (gy / VH - 0.45))); gy += 48.0; }
-        // The horizon glow and a signal-amber lamp low on the right.
-        for k in 0..12 {
-            let f = k as f32 / 12.0;
-            draw_rectangle(x0, VH * 0.45 - 30.0 + f * 60.0, w, 6.0, a(tint(Color::new(0.35, 0.45, 0.6, 1.0)), 0.012 * (1.0 - (f - 0.5).abs() * 2.0)));
+        for k in 0..8 {
+            let f = k as f32 / 8.0;
+            draw_triangle(vec2(x0 - 40.0 + f * 160.0, -10.0), vec2(x0 + 40.0 + f * 160.0, -10.0), vec2(x0 + w * (0.3 + f * 0.5), VH), a(tint(Color::new(0.75, 0.95, 1.0, 1.0)), 0.012));
         }
-        for k in 0..16 {
-            let f = k as f32 / 16.0;
-            draw_poly(x0 + w * 0.86, VH * 0.82, 64, VH * (0.6 - f * 0.55), 0.0, a(warm(), 0.006));
-        }
-        // A fog band drifting across.
-        if !calm() {
-            for k in 0..6 {
-                let fx = (t * 8.0 + k as f32 * 260.0).rem_euclid(w + 400.0) - 200.0;
-                draw_poly(x0 + fx, VH * 0.6 + (k as f32 * 1.7).sin() * 40.0, 48, 150.0, 0.0, a(tint(Color::new(0.6, 0.7, 0.8, 1.0)), 0.012));
+        let speed = if calm() { 0.0 } else { 1.0 };
+        for band in 0..4 {
+            let bf = band as f32;
+            let col = tint([Color::new(0.35, 0.95, 0.75, 1.0), Color::new(0.3, 0.75, 1.0, 1.0), Color::new(0.6, 0.95, 0.4, 1.0), Color::new(0.5, 0.85, 1.0, 1.0)][band]);
+            let steps = 120;
+            let yat = |f: f32| VH * (0.35 + bf * 0.11) + (f * 5.0 + t * 0.15 * speed + bf * 1.7).sin() * 46.0 + (f * 11.0 - t * 0.1 * speed).sin() * 14.0;
+            for k in 0..steps {
+                let (f0, f1) = (k as f32 / steps as f32, (k + 1) as f32 / steps as f32);
+                let (xa, xb) = (x0 + f0 * w, x0 + f1 * w);
+                let (ya, yb) = (yat(f0), yat(f1));
+                let th = 26.0 + 18.0 * (f0 * 3.0 + bf).sin().abs();
+                draw_triangle(vec2(xa, ya - th / 2.0), vec2(xb, yb - th / 2.0), vec2(xa, ya + th / 2.0), a(col, 0.05));
+                draw_triangle(vec2(xb, yb - th / 2.0), vec2(xb, yb + th / 2.0), vec2(xa, ya + th / 2.0), a(col, 0.05));
+                draw_line(xa, ya, xb, yb, 1.5, a(col, 0.14));
             }
+        }
+        // The hill: a wide glossy green curve along the bottom.
+        let hill = tint(Color::new(0.22, 0.6, 0.25, 1.0));
+        let top = |f: f32| VH - 60.0 - (f * std::f32::consts::PI).sin() * 50.0;
+        for k in 0..96 {
+            let (f0, f1) = (k as f32 / 96.0, (k + 1) as f32 / 96.0);
+            let (xa, xb) = (x0 + f0 * w, x0 + f1 * w);
+            draw_triangle(vec2(xa, top(f0)), vec2(xb, top(f1)), vec2(xa, VH), a(hill, 0.35));
+            draw_triangle(vec2(xb, top(f1)), vec2(xb, VH), vec2(xa, VH), a(hill, 0.35));
+            draw_line(xa, top(f0), xb, top(f1), 2.0, a(tint(Color::new(0.7, 1.0, 0.6, 1.0)), 0.4));
         }
     }
     // Drifting motes (spores as it rots: they rise faster and glow green).
@@ -210,6 +239,7 @@ pub fn backdrop() {
         let x = x0 + ((h % 1000) as f32 / 1000.0 * w + t * (3.0 + (i % 5) as f32) * (1.0 - r)).rem_euclid(w);
         let y = ((h / 1000 % 1000) as f32 / 1000.0 * VH - t * (2.0 + (i % 3) as f32) * sp).rem_euclid(VH);
         let tw = 0.5 + 0.5 * (t * 1.3 + i as f32).sin();
+        if !reb() && r < 0.3 && i % 2 == 0 { soap(x, y, 4.0 + (h % 14) as f32, 0.6 + 0.4 * tw); continue; }
         draw_rectangle(x, y, 1.0 + (i % 3) as f32 * 0.7 + r, 1.0 + (i % 3) as f32 * 0.7 + r, a(tint(pick(Color::new(0.85, 0.88, 0.95, 1.0), Color::new(0.75, 0.8, 1.0, 1.0))), 0.05 + 0.09 * tw));
     }
     // Veins from the corners.
@@ -230,12 +260,7 @@ pub fn backdrop() {
             }
         }
     }
-    // A thin signal rule down the left edge, with tick marks.
-    draw_rectangle(x0 + 14.0, 0.0, 1.0, VH, a(ink(), 0.08));
-    let mut ty = 20.0;
-    while ty < VH { draw_rectangle(x0 + 10.0, ty, if (ty as i32 / 40) % 4 == 0 { 9.0 } else { 5.0 }, 1.0, a(ink(), 0.12)); ty += 40.0; }
-    let sy = (t * 40.0).rem_euclid(VH);
-    if !calm() { draw_rectangle(x0 + 12.0, sy, 5.0, 18.0, a(warm(), 0.5)); }
+    // (7.2: the 7.0 signal rule down the left edge is gone: Aero has no hard edges.)
 }
 
 /// A darkened game behind a menu (pause, game over), with letterbox bars.
@@ -252,15 +277,16 @@ pub fn dim_over_game(k: f32) {
 pub fn header(title: &str, sub: &str) {
     crate::narrator::focus("header", &format!("{title}. {sub}"));
     let blink = if calm() { 1.0 } else if (get_time() * 1.2).fract() < 0.7 { 1.0 } else { 0.25 };
-    draw_rectangle(LEFT, 35.0, 7.0, 7.0, a(accent(), blink));
-    draw_rectangle(LEFT - 3.0, 32.0, 13.0, 13.0, a(accent(), 0.15 * blink));
+    draw_circle(LEFT + 4.0, 39.0, 9.0, a(accent(), 0.15 * blink));
+    draw_circle(LEFT + 4.0, 39.0, 5.0, a(accent(), blink));
+    draw_circle(LEFT + 2.5, 37.0, 1.8, Color::new(1.0, 1.0, 1.0, 0.8 * blink));
     text(&format!("HOLLOW HOURS  {}", short_version()), LEFT + 18.0, 44.0, 14.0, a(soft(), 0.9));
     text(title, LEFT + 2.0, 99.0, 52.0, a(BLACK, 0.55)); // shadow
     text(title, LEFT, 97.0, 52.0, ink());
     let w = measure_text(title, None, 52, 1.0).width.min(VW - 2.0 * LEFT);
     draw_rectangle(LEFT, 110.0, VW - 2.0 * LEFT, 1.0, a(ink(), 0.12));
-    draw_rectangle(LEFT, 109.0, w, 3.0, warm());
-    draw_rectangle(LEFT + w + 6.0, 109.0, 3.0, 3.0, a(warm(), 0.6));
+    rrect(LEFT, 108.0, w, 5.0, 2.5, warm());
+    draw_rectangle(LEFT + 3.0, 108.5, w - 6.0, 1.5, Color::new(1.0, 1.0, 1.0, 0.5));
     if !sub.is_empty() {
         for (i, l) in wrap(sub, VW - 2.0 * LEFT, 18.0).iter().take(2).enumerate() {
             text(l, LEFT, 138.0 + i as f32 * 22.0 * crate::text_scale(), 18.0, soft());
@@ -285,10 +311,12 @@ pub fn header_center(title: &str, sub: &str, y: f32, color: Color) {
 
 /// A card: sharp, dark, a hairline border and amber corner brackets.
 pub fn panel(x: f32, y: f32, w: f32, h: f32) {
-    draw_rectangle(x + 4.0, y + 6.0, w, h, Color::new(0.0, 0.0, 0.0, 0.4));
-    rrect(x, y, w, h, 3.0, a(card(), 0.95));
-    rrect_lines(x, y, w, h, 3.0, 1.0, a(ink(), 0.10));
-    brackets(x - 1.0, y - 1.0, w + 2.0, h + 2.0, 14.0, 2.0, a(warm(), 0.75));
+    // 7.2 Aero: frosted glass: a soft shadow, a see-through blue fill, a shine across the top, a light rim.
+    rrect(x + 3.0, y + 6.0, w, h, 12.0, Color::new(0.0, 0.02, 0.06, 0.35));
+    rrect(x, y, w, h, 12.0, a(card(), 0.82));
+    gloss(x, y, w, h.min(160.0), 12.0, 1.0);
+    rrect_lines(x, y, w, h, 12.0, 1.0, a(ink(), 0.28));
+    rrect_lines(x + 1.0, y + 1.0, w - 2.0, h - 2.0, 11.0, 1.0, a(warm(), 0.12));
 }
 
 /// A list row's highlight: the chosen one gets an amber bar on the left, a dark amber fill and a triangle;
@@ -297,18 +325,16 @@ pub fn row(x: f32, y: f32, w: f32, h: f32, on: bool) {
     let j = jitter(y);
     let (x, y) = (x + j.x, y + j.y);
     if on {
+        // 7.2 Aero: a glossy aqua pill with a shine and a little arrow.
         let pulse = 0.85 + 0.15 * (get_time() as f32 * 3.0).sin();
-        for k in 0..12 {
-            let f = k as f32 / 12.0;
-            draw_rectangle(x + w * f, y, w / 12.0 + 0.5, h, a(warm(), 0.2 * (1.0 - f) * pulse + 0.03));
-        }
-        draw_rectangle(x, y, 4.0, h, warm());
-        draw_rectangle(x + 4.0, y, w - 4.0, 1.0, a(warm(), 0.35));
-        draw_rectangle(x + 4.0, y + h - 1.0, w - 4.0, 1.0, a(warm(), 0.35));
+        let r = (h / 2.0).min(12.0);
+        rrect(x, y, w, h, r, a(warm(), 0.26 * pulse));
+        gloss(x, y, w, h, r, 1.2);
+        rrect_lines(x, y, w, h, r, 1.0, a(warm(), 0.8));
         let (cx, cy, k) = (x + w - 18.0, y + h / 2.0, h * 0.16);
-        draw_triangle(vec2(cx - k, cy - k * 1.6), vec2(cx - k, cy + k * 1.6), vec2(cx + k * 1.2, cy), warm());
+        draw_triangle(vec2(cx - k, cy - k * 1.6), vec2(cx - k, cy + k * 1.6), vec2(cx + k * 1.2, cy), ink());
     } else {
-        draw_rectangle(x + 10.0, y + h, w - 20.0, 1.0, a(ink(), 0.06));
+        draw_rectangle(x + 12.0, y + h, w - 24.0, 1.0, a(ink(), 0.08));
     }
 }
 
@@ -350,13 +376,16 @@ pub fn field(label: &str, value: &str, focused: bool, hidden: bool, x: f32, y: f
 
 /// An ON/OFF switch: a square track with a square knob.
 pub fn switch(on: bool, x: f32, y: f32) {
+    // 7.2 Aero: a glossy pill with a round knob.
     let (w, h) = (48.0, 22.0);
     let top = y - h + 3.0;
     let c = if on { tint(GOOD) } else { dim() };
-    draw_rectangle(x, top, w, h, if on { a(c, 0.22) } else { a(ink(), 0.06) });
-    draw_rectangle_lines(x, top, w, h, 1.5, c);
-    let kx = if on { x + w - h + 3.0 } else { x + 3.0 };
-    draw_rectangle(kx, top + 3.0, h - 6.0, h - 6.0, if on { c } else { soft() });
+    rrect(x, top, w, h, h / 2.0, if on { a(c, 0.45) } else { a(ink(), 0.1) });
+    gloss(x, top, w, h, h / 2.0, 1.0);
+    rrect_lines(x, top, w, h, h / 2.0, 1.0, a(c, 0.9));
+    let kx = if on { x + w - h / 2.0 } else { x + h / 2.0 };
+    draw_circle(kx, top + h / 2.0, h / 2.0 - 3.0, if on { WHITE } else { soft() });
+    draw_circle(kx - 2.5, top + h / 2.0 - 3.0, 2.5, Color::new(1.0, 1.0, 1.0, 0.9));
     text(if on { "ON" } else { "OFF" }, x + w + 10.0, y - 1.0, 18.0, if on { c } else { tint(BAD) });
 }
 
@@ -375,13 +404,14 @@ pub fn slider(v: f32, x: f32, y: f32, w: f32) {
 
 /// A key drawn as a little keycap (an outlined box with an amber base line).
 pub fn keycap(k: &str, x: f32, y: f32, size: f32) -> f32 {
+    // 7.2 Aero: a little glossy glass key.
     let k = &arrows(k);
     let kw = measure_text(k, None, size as u16, 1.0).width + 14.0;
     let h = size + 8.0;
-    draw_rectangle(x, y - h + 5.0, kw, h, a(BLACK, 0.5));
-    draw_rectangle(x, y - h + 3.0, kw, h - 2.0, a(ink(), 0.07));
-    draw_rectangle_lines(x, y - h + 3.0, kw, h - 2.0, 1.0, a(ink(), 0.35));
-    draw_rectangle(x, y - 1.0, kw, 2.0, a(warm(), 0.6));
+    rrect(x, y - h + 5.0, kw, h, 6.0, a(BLACK, 0.35));
+    rrect(x, y - h + 3.0, kw, h - 2.0, 6.0, a(warm(), 0.18));
+    gloss(x, y - h + 3.0, kw, h - 2.0, 6.0, 1.0);
+    rrect_lines(x, y - h + 3.0, kw, h - 2.0, 6.0, 1.0, a(ink(), 0.45));
     draw_text(k, x + 7.0, y - 4.0, size, WHITE);
     kw
 }
@@ -468,11 +498,12 @@ pub fn meter(x: f32, y: f32, label: &str, v: f32, color: Color, shake: f32) {
 
 /// A speech bubble (rounded, with a little tail toward whoever is talking).
 pub fn bubble_box(x: f32, y: f32, w: f32, h: f32, tail_x: f32) {
-    let fill = a(mix(Color::new(0.07, 0.08, 0.1, 1.0), Color::new(0.04, 0.1, 0.05, 1.0), rot()), 0.95);
-    rrect(x + 2.0, y + 4.0, w, h, 4.0, a(BLACK, 0.4));
-    rrect(x, y, w, h, 4.0, fill);
-    rrect_lines(x, y, w, h, 4.0, 1.0, a(ink(), 0.15));
-    draw_rectangle(x, y + 3.0, 3.0, h - 6.0, a(warm(), 0.8));
+    // 7.2 Aero: a glass speech bubble.
+    let fill = a(mix(Color::new(0.07, 0.17, 0.3, 1.0), Color::new(0.04, 0.1, 0.05, 1.0), rot()), 0.92);
+    rrect(x + 2.0, y + 4.0, w, h, 12.0, a(BLACK, 0.3));
+    rrect(x, y, w, h, 12.0, fill);
+    gloss(x, y, w, h, 12.0, 1.0);
+    rrect_lines(x, y, w, h, 12.0, 1.0, a(warm(), 0.5));
     let tx = tail_x.clamp(x + 14.0, x + w - 14.0);
     draw_triangle(vec2(tx - 8.0, y + h), vec2(tx + 8.0, y + h), vec2(tx, y + h + 10.0), fill);
 }
@@ -485,8 +516,8 @@ pub fn overlay() {
     let b = bleed();
     let t = get_time() as f32;
     // Vignette: darker edges, tinted by the infection.
-    grain(if reb() { 0.03 } else { 0.045 });
-    let vc = mix(mix(pick(Color::new(0.0, 0.01, 0.03, 1.0), Color::new(0.03, 0.0, 0.08, 1.0)), Color::new(0.0, 0.08, 0.01, 1.0), r), Color::new(0.25, 0.0, 0.0, 1.0), b);
+    grain(if reb() { 0.03 } else { 0.02 });
+    let vc = mix(mix(pick(Color::new(0.0, 0.03, 0.08, 1.0), Color::new(0.03, 0.0, 0.08, 1.0)), Color::new(0.0, 0.08, 0.01, 1.0), r), Color::new(0.25, 0.0, 0.0, 1.0), b);
     for i in 0..10 {
         let f = i as f32 / 10.0;
         let k = 0.035 * (1.0 - f) * (1.0 + r * 1.5 + b * 2.0);

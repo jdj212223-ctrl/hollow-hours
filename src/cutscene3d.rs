@@ -20,7 +20,7 @@ fn scene(view: &RenderTarget, canvas_cam: &Camera2D, eye: Vec3, look: Vec3, sky:
     draw(&cam);
     set_camera(canvas_cam);
     clear_background(BLACK);
-    draw_texture_ex(&view.texture, -margin(), 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(vw(), view3d::VIEW_H)), flip_y: true, ..Default::default() });
+    crate::shaders::draw_opaque(&view.texture, -margin(), 0.0, DrawTextureParams { dest_size: Some(vec2(vw(), view3d::VIEW_H)), flip_y: true, ..Default::default() });
     // Cinematic bars.
     draw_rectangle(-margin(), 0.0, vw(), 36.0, BLACK);
     cam
@@ -39,6 +39,8 @@ fn person(base: Vec3, color: Color, at: Vec3, scale: f32) {
     let head = base + vec3(0.0, 1.02 * scale, 0.0);
     crate::view3d::sphere(head, 0.22 * scale, None, color);
     eyes(head, 0.22 * scale, at, color.a);
+    // 7.2: everyone is glossy (not after the black hole: reborn keeps its own look).
+    if !crate::reborn::on() && color.a > 0.5 { crate::view3d::aero_gloss(head, base + vec3(0.0, 0.6 * scale, 0.0), scale, at, false, get_time() as f32, 0); }
 }
 
 /// Two black eyes on the side of a head facing `at`.

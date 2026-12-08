@@ -306,7 +306,7 @@ pub fn title_name(key: char, name: &str, t: f32) -> String {
 }
 
 /// The version badge.
-pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "7.1" } }
+pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "7.2" } }
 
 /// The line under the logo.
 pub fn tagline() -> &'static str {
@@ -398,11 +398,11 @@ pub fn ghost_note() -> Option<&'static str> {
     Some(if t < 3.0 { "something is moving the volume." } else if t < 5.0 { "they want you to hear them." } else { "...they let go." })
 }
 
-// ---------------- The changelog (first 7.1 launch) ----------------
+// ---------------- The changelog (first 7.2 launch) ----------------
 
-fn marker() -> std::path::PathBuf { platform::data_dir().join("seen-7.1") }
+fn marker() -> std::path::PathBuf { platform::data_dir().join("seen-7.2") }
 
-/// Is the changelog up? (Checked once a launch: only the first time 7.1 starts.)
+/// Is the changelog up? (Checked once a launch: only the first time 7.2 starts.)
 pub fn changelog_up() -> bool {
     if !LOG_CHECKED.with(|c| c.get()) {
         LOG_CHECKED.with(|c| c.set(true));
@@ -412,18 +412,18 @@ pub fn changelog_up() -> bool {
 }
 
 pub const NOTES: [&str; 12] = [
-    "HOLLOW HOURS 7.1",
+    "HOLLOW HOURS 7.2: AERO",
     "",
-    "+ The game opens in a launcher now: Play, Mods, Shaders, Account, Settings.",
-    "+ Shaders: CRT, VHS, Noir, Night vision, Pixel, Thermal, Glow. Or write your own.",
-    "+ Mods: switch each one on or off before you play.",
-    "+ Move everything the game keeps to another drive. An external one works.",
-    "+ Reset the cache when downloads go stale.",
-    "~ 7.0's pack, the new screens and the new family members are all still here.",
+    "+ Everything is Frutiger Aero now: glass, gloss, aqua, bubbles, a glossy taskbar HUD.",
+    "+ Everyone shines. A bubble round every head. Infected, the gloss cracks.",
+    "+ New place: the Aero Atrium, west through the hedge in the Park. It is noon in there.",
+    "+ Five new faces: Aqua, Fizz, Koi, Skye and Halo. They are so happy you came.",
+    "+ A new shader: Aero. And 7.1's launcher, mods and drives are all still here.",
+    "~ the door out of the Atrium works. the second time.",
     "",
     "these notes were written by the developer.",
-    "we read them through the new lens.",
-    "it suits you.",
+    "we polished them.",
+    "you can see yourself in them now.",
 ];
 
 pub fn changelog(dt: f32) {
@@ -451,7 +451,7 @@ pub fn changelog(dt: f32) {
     if t > 2.0 { ui::hints(&[("Enter / click", "carry on")]); }
     if t > 1.0 && (pressed(KeyCode::Enter) || pressed(KeyCode::Escape) || pressed(KeyCode::Space) || is_mouse_button_pressed(MouseButton::Left)) {
         LOG.with(|l| l.set(None));
-        let _ = std::fs::write(marker(), "7.1");
+        let _ = std::fs::write(marker(), "7.2");
     }
 }
 
@@ -464,8 +464,8 @@ mod tests {
         // Level 0 (a fresh install in a test): names stay what they are.
         if aware::level() == 0 {
             for t in [0.0, 0.3, 11.2, 22.1] { assert_eq!(title_name('4', "INFECTION", t), "INFECTION"); }
-            assert_eq!(badge(0.1), "7.1");
+            assert_eq!(badge(0.1), "7.2");
         }
-        assert!(NOTES.iter().any(|l| l.contains("launcher")), "the changelog names the launcher");
+        assert!(NOTES.iter().any(|l| l.contains("Aero")), "the changelog names Aero");
     }
 }

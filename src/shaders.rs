@@ -40,7 +40,40 @@ float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 ";
 
 /// The built-in looks: (name, what it does, the shader's body).
-pub const BUILTIN: [(&str, &str, &str); 7] = [
+pub const BUILTIN: [(&str, &str, &str); 8] = [
+    ("Aero", "Glossy and bright: richer colours, a shine across the top, soft glow, bubbles drifting up.", r#"
+float bub(vec2 p, vec2 c, float r) {
+    float d = length(p - c);
+    return smoothstep(r, r - 1.5, d) * smoothstep(r - 4.0, r - 1.0, d);
+}
+void main() {
+    vec3 col = texture2D(Texture, uv).rgb;
+    float l = luma(col);
+    col = mix(vec3(l), col, 1.0 + 0.45 * strength);
+    col = mix(col, col * vec3(0.92, 1.04, 1.12), strength * 0.6);
+    vec3 glow = vec3(0.0);
+    vec2 px = 2.5 / res;
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785;
+        glow += max(texture2D(Texture, uv + vec2(cos(a), sin(a)) * px * 3.0).rgb - 0.55, 0.0);
+    }
+    col += glow / 8.0 * 1.6 * strength;
+    float top = 1.0 - smoothstep(0.0, 0.5, uv.y);
+    col += vec3(0.9, 0.97, 1.0) * top * 0.06 * strength;
+    vec2 p = uv * res;
+    float b = 0.0;
+    for (int i = 0; i < 10; i++) {
+        float fi = float(i);
+        float r = 8.0 + hash(vec2(fi, 3.0)) * 22.0;
+        float x = hash(vec2(fi, 1.0)) * res.x + sin(time * 0.6 + fi) * 14.0;
+        float y = mod(hash(vec2(fi, 2.0)) * res.y + time * (14.0 + fi * 3.0), res.y + 2.0 * r) - r;
+        b += bub(p, vec2(x, y), r);
+        b += smoothstep(r * 0.25, 0.0, length(p - vec2(x - r * 0.35, y + r * 0.4))) * 0.8;
+    }
+    col += vec3(0.85, 0.95, 1.0) * b * 0.35 * strength;
+    gl_FragColor = vec4(col, 1.0) * color;
+}
+"#),
     ("CRT", "A curved tube TV: scanlines, a shadow mask and dark corners.", r#"
 void main() {
     vec2 c = uv * 2.0 - 1.0;
@@ -248,6 +281,23 @@ pub fn begin(w: f32, h: f32) -> bool {
 }
 
 pub fn end() { gl_use_default_material(); }
+
+thread_local! {
+    /// Draws a texture with its alpha forced to 1 (see `draw_opaque`).
+    static OPAQUE: RefCell<Option<Option<Material>>> = const { RefCell::new(None) };
+}
+
+/// 7.2: lays the 3D view down solid. See-through things in 3D (glass, water, bubbles) leave the view's own alpha
+/// below 1 where they are, and the dark canvas behind showed through them: grey bubbles in a blue sky.
+/// Its colours are already right, so its alpha is simply ignored. Falls back to a normal draw if it can't compile.
+pub fn draw_opaque(tex: &Texture2D, x: f32, y: f32, params: DrawTextureParams) {
+    let m = OPAQUE.with(|o| o.borrow_mut().get_or_insert_with(|| load_material(
+        ShaderSource::Glsl { vertex: VERTEX, fragment: "#version 100\nprecision mediump float;\nvarying vec2 uv;\nvarying vec4 color;\nuniform sampler2D Texture;\nvoid main() { gl_FragColor = vec4(texture2D(Texture, uv).rgb, 1.0) * color; }\n" },
+        MaterialParams::default()).ok()).clone());
+    if let Some(m) = &m { gl_use_material(m); }
+    draw_texture_ex(tex, x, y, WHITE, params);
+    if m.is_some() { gl_use_default_material(); }
+}
 
 #[cfg(test)]
 mod tests {

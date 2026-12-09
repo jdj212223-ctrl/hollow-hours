@@ -475,6 +475,8 @@ pub fn render(g: &Game, view: &RenderTarget) {
     // The characters.
     for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == m) {
         let base = vec3(c.pos.x / T, 0.0, c.pos.y / T) + vec3(super::reborn::glitch(c, k, t), 0.0, 0.0);
+        // 7.3: flung by Clawd: up in the air.
+        let base = base + vec3(0.0, super::fling::lift(k), 0.0);
         if c.name == "Clawd" {
             let to = c.target - c.pos;
             let walking = to.length() > 2.0 && c.stun <= 0.0;

@@ -144,7 +144,9 @@ pub fn update(g: &mut Game, dt: f32) {
     // Infected (and you, once you've turned) are dangerous: (map, where).
     let threats: Vec<(usize, Vec2)> = g.chars.iter().filter(|c| c.infected && c.stun <= 0.0 && !(c.mimic && c.crazy <= 0.0)).map(|c| (c.map, c.pos))
         .chain(lost.then_some(player)).collect();
-    let kinds: Vec<usize> = (0..g.chars.len()).filter(|&i| g.chars[i].kind && !g.chars[i].infected && g.chars[i].shop <= 0.0).collect();
+    // (7.3: Clawd, while charging an infected, isn't running or hiding from anything.)
+    let kinds: Vec<usize> = (0..g.chars.len()).filter(|&i| g.chars[i].kind && !g.chars[i].infected && g.chars[i].shop <= 0.0)
+        .filter(|&i| !(g.chars[i].name == "Clawd" && super::fling::guarding())).collect();
     let mut guards = kinds.iter().filter(|&&i| g.chars[i].task == Task::Follow).count();
     for (k, &i) in kinds.iter().enumerate() {
         // Choose what to do next when the current task runs out.

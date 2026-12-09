@@ -19,6 +19,7 @@ mod xr;
 mod hunt;
 mod pack;
 mod aero;
+mod fling;
 mod arg;
 mod launcher;
 mod shaders;
@@ -1520,6 +1521,7 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
 fn start_classic(g: &mut Game, courage: Courage) {
     hunt::reset();
     pack::reset();
+    fling::reset();
     tube::reset();
     reborn::reset();
     reset_world();
@@ -1556,6 +1558,7 @@ fn start_classic(g: &mut Game, courage: Courage) {
 fn start_infection(g: &mut Game) {
     hunt::reset();
     pack::reset();
+    fling::reset();
     tube::reset();
     reborn::reset();
     reset_world();
@@ -1867,6 +1870,8 @@ fn update_infection(g: &mut Game, dt: f32) {
         c.infect = 0.0;
         c.crazy = 0.0;
     }
+    // ...and Clawd flings any infected that gets close.
+    fling::update(g, dt);
     // Touching you spreads the infection (fast); being right beside you spreads it slowly. Every player's own game
     // works this out for them (online too), from where the infected are.
     // Disguised (and acting calm): they take you for one of them, so nothing spreads to you.
@@ -2370,6 +2375,15 @@ async fn main() {
         g.mac.tab = tab.parse().unwrap_or(0);
         if g.mac.tab == 1 { g.mac.open = Some(0); }
         if g.mac.tab == 0 { g.mac.input = "Hi Ember. Is this really a Mac Studio? What happened to everyone?".into(); mac::send(&mut g); }
+    } else if demo.as_deref() == Some("yeet") {
+        // HOLLOW_DEMO=yeet: Infection, you and Clawd in the house's long hall, one infected coming down it.
+        start_infection(&mut g);
+        g.map = 0;
+        g.pos = vec2(3.5, 11.5) * T;
+        if let Some(c) = g.chars.iter_mut().find(|c| c.name == "Clawd") { c.map = 0; c.pos = vec2(8.5, 11.5) * T; c.target = c.pos; }
+        if let Some(c) = g.chars.iter_mut().find(|c| c.infected && !c.mimic) { c.map = 0; c.pos = vec2(11.0, 11.5) * T; c.target = c.pos; c.crazy = 30.0; }
+        g.yaw = 0.0;
+        g.screen = Screen::Play;
     } else if demo.as_deref() == Some("aero") || demo.as_deref() == Some("aero-park") {
         // HOLLOW_DEMO=aero: standing in the Aero Atrium (aero-park: in the Park by its door), classic mode.
         start_classic(&mut g, Courage::Normal);

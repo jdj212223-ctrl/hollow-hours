@@ -15,6 +15,7 @@ cozy house, a crazy mode), with our own characters, maps and look.
 | Volt | an AI that lives on graphics cards | local |
 | Sable | a night-shift AI that never sleeps (7.0) | Claude API / local |
 | Relay | a messaging AI that passes everything on (7.0) | OpenAI API / local |
+| Clawd | Claude Code's little pixel mascot. The infection slides right off (7.3) | Claude API / local |
 
 **The Claude family is always friendly** (Clove, Forge, Palette, and in Infection mode Claude, Opus 5.5, Sonnet 4.6 and
 Haiku 4.5): never crazy, never infected. If the **Claude desktop app** is installed, they talk through it (`claude -p`,

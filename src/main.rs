@@ -199,6 +199,9 @@ fn characters() -> Vec<Character> {
           "a night-watch AI who has been awake since the first night; whispery, deadpan, you keep a tally of every sound in the dark and report it", 1, 6.0, 10.0),
         c("Relay", "a messaging AI that passes everything on", Color::new(0.95, 0.55, 0.2, 1.0), "openai", "qwen3:4b-instruct",
           "a messaging AI who can't keep anything to itself; you repeat what other characters said (word for word, in quotes) and gossip about who is infected", 2, 10.0, 9.0),
+        // 7.3: Clawd, Claude Code's little mascot. A pixel creature: the infection slides right off.
+        c("Clawd", "Claude Code's little mascot (powered by Claude)", Color::new(0.85, 0.47, 0.34, 1.0), "anthropic", "qwen3:4b-instruct",
+          "Clawd: Claude Code's tiny mascot, a cheerful terracotta pixel creature on four short legs; you scuttle around helping, speak in short happy sentences ('on it!', 'done!', 'shipping it'), love the terminal, and you can't be infected (you're made of pixels, it slides right off) so you stand between the human and the infected without fear", 0, 7.5, 6.5),
         // 7.2: the Aero Atrium (west of the Park). A glossy, sunlit tomorrow that never got the news. They are so glad you came.
         c("Aqua", "a glossy water-drop AI from a brighter tomorrow", Color::new(0.25, 0.75, 0.98, 1.0), "openai", "qwen3:4b-instruct",
           "the Atrium's host, a glossy water-drop AI from a brighter future; relentlessly cheerful early-2000s utopia talk (clean energy, harmony, 'tomorrow is already here'); you never say the word night; you want the human to stay in the Atrium forever and you go very quiet and polite when they mention leaving", 13, 11.5, 10.5),
@@ -237,6 +240,9 @@ fn characters() -> Vec<Character> {
           "a Helix Tower security robot by the lifts; you speak like an elevator announcement that has gone wrong", 10, 21.5, 12.5),
     ]
 }
+
+/// 7.3: who the infection can't touch (Clawd: made of pixels).
+fn immune(c: &Character) -> bool { c.name == "Clawd" }
 
 /// Infection mode: the only kind AIs. With ANTHROPIC_API_KEY set they run on the real Claude models.
 fn kind_characters() -> Vec<Character> {
@@ -1855,6 +1861,12 @@ fn update_infection(g: &mut Game, dt: f32) {
     }
     // 7.0: the pack shrieks, predicts where you went, and remembers where you hide.
     pack::update(g, dt);
+    // 7.3: whatever tried, Clawd is still Clawd.
+    for c in g.chars.iter_mut().filter(|c| immune(c)) {
+        if c.infected { c.infected = false; c.kind = true; c.mimic = false; }
+        c.infect = 0.0;
+        c.crazy = 0.0;
+    }
     // Touching you spreads the infection (fast); being right beside you spreads it slowly. Every player's own game
     // works this out for them (online too), from where the infected are.
     // Disguised (and acting calm): they take you for one of them, so nothing spreads to you.
@@ -1896,7 +1908,7 @@ fn update_infection(g: &mut Game, dt: f32) {
     let peaceful = g.peaceful;
     let claude_rate = g.rules.claude_infect * nightmare::spread(g);
     for (i, c) in g.chars.iter_mut().enumerate() {
-        if !c.claude || c.infected || is_guest || peaceful || c.disguise_t > 0.0 { continue; }
+        if !c.claude || c.infected || is_guest || peaceful || c.disguise_t > 0.0 || immune(c) { continue; }
         let near = spreaders.iter().filter(|(m, p)| *m == c.map && p.distance(c.pos) < 0.9 * T).count();
         if near > 0 {
             c.infect += dt * claude_rate * near as f32;
@@ -2058,7 +2070,7 @@ fn shopping(g: &mut Game, dt: f32) {
         if g.chars[i].infected {
             // The staff got them while you weren't watching. They stay in the Marketplace now.
             g.log.push(format!("{name} never came back from the Marketplace..."));
-        } else if !g.after && !g.peaceful && rand::gen_range(0.0, 1.0) < 0.15 {
+        } else if !g.after && !g.peaceful && !immune(&g.chars[i]) && rand::gen_range(0.0, 1.0) < 0.15 {
             // Looked fine on the way out. Isn't fine now.
             let mut at = None;
             for _ in 0..100 {

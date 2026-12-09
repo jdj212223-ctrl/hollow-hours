@@ -369,7 +369,7 @@ pub fn gemini_family(chars: &mut [crate::Character]) {
         ("Atlas", "Orbit", "a big, careful AI (powered by Gemini)"),
         ("Verse", "Prism", "a quick, bright AI (powered by Gemini)"),
         ("Kigo", "Glint", "a small, fast AI (powered by Gemini)"),
-        ("Clove", "Halo", "a thoughtful, honest assistant AI (powered by Gemini)"),
+        ("Clove", "Aura", "a thoughtful, honest assistant AI (powered by Gemini)"),
         ("Forge", "Rivet", "a coding agent AI (powered by Gemini)"),
         ("Palette", "Hue", "a design AI (powered by Gemini)"),
         ("Lumen", "Beacon", "a gentle medic AI (powered by Gemini)"),

@@ -459,7 +459,7 @@ pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String,
         draw_cylinder(vec3(2.6, 1.6, 2.6), 0.18, 0.3, 0.32, None, Color::new(1.0, 0.85, 0.55, 1.0));
         crate::view3d::sphere(vec3(2.6, 1.7, 2.6), 1.3, None, Color::new(1.0, 0.8, 0.45, 0.06));
         draw_cube(vec3(-2.7, 0.3, 1.6), vec3(0.7, 0.6, 0.7), None, Color::new(0.33, 0.22, 0.15, 1.0));
-        for x in [-2.85, -2.55] { draw_cylinder(vec3(x, 0.6, 1.6), 0.05, 0.05, 0.12, None, Color::new(0.85, 0.47, 0.32, 1.0)); }
+        // (7.3: the two mugs moved: Clawd sits on this table now.)
         // The family.
         for (i, (name, col, talking)) in who.iter().enumerate() {
             let base = spot(i);
@@ -468,7 +468,11 @@ pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String,
             let hop = if *talking && !calm { 0.04 * (t * 9.0).sin().abs() } else { 0.0 };
             person(base + vec3(0.0, bob + hop, 0.0), *col, eye, scale);
         }
+        // 7.3: Clawd, sitting on the side table by the family, looking at you.
+        let f = vec2(eye.x + 2.7, eye.z - 1.6).normalize_or_zero();
+        crate::view3d::clawd3d(vec3(-2.7, 0.6, 1.6), f, t, false, 1.15, &|c, _| c);
     });
+    label(&cam, vec3(-2.7, 1.25, 1.6), "Clawd", 0.75);
     for (i, (name, _, talking)) in who.iter().enumerate() {
         let scale = if name.contains("Kigo") { 0.8 } else { 1.0 };
         // Name tags at three heights in turn, so neighbours' names never run into each other.

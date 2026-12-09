@@ -475,6 +475,15 @@ pub fn render(g: &Game, view: &RenderTarget) {
     // The characters.
     for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == m) {
         let base = vec3(c.pos.x / T, 0.0, c.pos.y / T) + vec3(super::reborn::glitch(c, k, t), 0.0, 0.0);
+        // 7.3: flung by Clawd: up in the air.
+        let base = base + vec3(0.0, super::fling::lift(k), 0.0);
+        if c.name == "Clawd" {
+            let to = c.target - c.pos;
+            let walking = to.length() > 2.0 && c.stun <= 0.0;
+            let face = if walking { to.normalize() } else { (vec2(cam.position.x, cam.position.z) - vec2(base.x, base.z)).normalize_or_zero() };
+            clawd3d(base, face, t, walking, 1.0, &|col, p| fog.at(col, p));
+            continue;
+        }
         // Every character a hair different in size, so two that touch never draw the exact same surface (that
         // flickers: stripes, a photosensitivity risk).
         let grow = 1.0 + (k % 13) as f32 * 0.012;
@@ -707,6 +716,35 @@ fn furniture(fog: &Fog, c: char, center: Vec3, x: usize, y: usize, t: f32, m: us
         }
         _ => {}
     }
+}
+
+/// 7.3: Clawd, Claude Code's little mascot: a blocky terracotta pixel creature on four short legs, with two nub arms
+/// and two tall dark eyes. Always square to the world (turning snaps to the nearest side, like a sprite would).
+/// Made of pixels: no gloss, no bubble, and the infection slides right off.
+pub(crate) fn clawd3d(base: Vec3, face: Vec2, t: f32, walking: bool, s: f32, shade: &dyn Fn(Color, Vec3) -> Color) {
+    let f = if face.x.abs() > face.y.abs() { vec2(face.x.signum(), 0.0) } else { vec2(0.0, if face.y == 0.0 { 1.0 } else { face.y.signum() }) };
+    let fwd = vec3(f.x, 0.0, f.y);
+    let side = vec3(-f.y, 0.0, f.x);
+    let up = vec3(0.0, 1.0, 0.0);
+    let at = |x: f32, y: f32, z: f32| base + (side * x + up * y + fwd * z) * s;
+    let size = |x: f32, y: f32, z: f32| (side.abs() * x + up * y + fwd.abs() * z) * s;
+    let body = Color::new(0.85, 0.47, 0.34, 1.0);
+    let dark = Color::new(0.7, 0.37, 0.26, 1.0);
+    let hop = if walking { (t * 12.0).sin().abs() * 0.04 } else { 0.012 * (t * 2.0).sin() };
+    for (i, (x, z)) in [(-0.17, -0.09), (0.17, -0.09), (-0.17, 0.09), (0.17, 0.09)].into_iter().enumerate() {
+        let lift = if walking && (i % 2 == 0) == ((t * 12.0).sin() > 0.0) { 0.035 } else { 0.0 };
+        let p = at(x, 0.07 + lift, z);
+        draw_cube(p, size(0.07, 0.14, 0.07), None, shade(dark, p));
+    }
+    let c = at(0.0, 0.29 + hop, 0.0);
+    draw_cube(c, size(0.5, 0.3, 0.34), None, shade(body, c));
+    for x in [-0.3, 0.3] { let p = at(x, 0.3 + hop, 0.0); draw_cube(p, size(0.1, 0.09, 0.12), None, shade(body, p)); }
+    let blink = (t * 0.37).fract() < 0.03;
+    for x in [-0.1, 0.1] {
+        let p = at(x, 0.33 + hop, 0.175);
+        draw_cube(p, size(0.055, if blink { 0.015 } else { 0.11 }, 0.02), None, Color::new(0.08, 0.06, 0.05, 1.0));
+    }
+    draw_cylinder(base + vec3(0.0, 0.01, 0.0), 0.3 * s, 0.3 * s, 0.003, None, Color::new(0.0, 0.0, 0.0, 0.35));
 }
 
 /// 7.2: the Atrium's sky: a white sun with a soft halo, clouds (clusters of white spheres) that only drift a little,

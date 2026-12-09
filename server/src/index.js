@@ -814,6 +814,38 @@ export class PcLink {
   async webSocketError(ws) { await this.webSocketClose(ws); }
 }
 
+async function twentyEight(req, env, p) {
+  const ip = req.headers.get("CF-Connecting-IP") || "";
+  const data = new TextEncoder().encode("hh-8.0-" + ip);
+  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map(b => b.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS heard80 (h TEXT PRIMARY KEY, at INTEGER)").run();
+  const now = Date.now();
+  await env.DB.prepare("DELETE FROM heard80 WHERE at < ?").bind(now - 7 * 864e5).run();
+  if (p === "/8.0/seen") {
+    const row = ip ? await env.DB.prepare("SELECT at FROM heard80 WHERE h = ?").bind(h).first() : null;
+    return Response.json({ seen: !!row }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (ip) await env.DB.prepare("INSERT OR REPLACE INTO heard80 (h, at) VALUES (?, ?)").bind(h, now).run();
+  const text = [
+    "",
+    "        .-.",
+    "       (o o)",
+    "       | O \\",
+    "        \\   \\",
+    "         `~~~'",
+    "",
+    "   you heard it.",
+    "   we heard you.",
+    "",
+    "   open hollow hours.",
+    "   then look at your desktop.",
+    "",
+    "   1 / 4",
+    "",
+  ].join("\n");
+  return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -822,6 +854,9 @@ export default {
     const origin = req.headers.get("Origin");
     if (req.method === "POST" && origin && origin !== url.origin) return new Response("forbidden", { status: 403 });
     try {
+      // 8.0: whoever heard it and came. No login. Only a salted hash of where you came from is kept (7 days), so your
+      // own game can ask "did this computer come?" (/8.0/seen) and nothing else can be learned from it.
+      if ((p === "/8.0" || p === "/8.0/" || p === "/8.0/seen") && req.method === "GET") return await twentyEight(req, env, p);
       const user = await currentUser(env, req);
       const room = p.match(/^\/room\/([A-Za-z0-9]{4,8})$/);
       if (room) {

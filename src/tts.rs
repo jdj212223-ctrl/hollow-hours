@@ -75,6 +75,7 @@ fn voice_for(who: &str) -> (&'static str, u32, bool) {
         "Quill" => ("Rocko", 175, false),
         "Sable" => ("Whisper", 150, false),
         "Relay" => ("Junior", 210, false),
+        "Clawd" => ("Fred", 215, false),
         // 7.2: the Aero Atrium. Too bright, too cheerful.
         "Aqua" => ("Kathy", 190, true),
         "Fizz" => ("Bubbles", 200, true),

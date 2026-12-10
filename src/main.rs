@@ -2545,13 +2545,16 @@ async fn main() {
     let mut pending_t = 0.0f32;
     // Drawn on its own canvas at 2x for sharp text when scaled up, then fitted to the window each frame.
     // The canvas grows with the window's width (full screen fills the screen); remade when that changes.
+    // 8.1.1: in the iPhone Simulator every pixel is drawn by the Mac's CPU: the canvas at 1x and the 3D view at 0.75x
+    // (instead of 2x and 2x) is about six times less work, and it still looks fine in Device Hub's window.
+    let (cs, vs) = if platform::simulator() { (1.0, 0.75) } else { (2.0, 2.0) };
     let make = |w: f32| {
-        let canvas = render_target((w * 2.0) as u32, (VH * 2.0) as u32);
+        let canvas = render_target((w * cs) as u32, (VH * cs) as u32);
         canvas.texture.set_filter(FilterMode::Linear);
         let mut cam = Camera2D::from_display_rect(Rect::new(-(w - VW) / 2.0, 0.0, w, VH));
         cam.render_target = Some(canvas.clone());
         // The 3D world is drawn here first (with a depth buffer), then onto the canvas above the HUD.
-        let view = render_target_ex((w * 2.0) as u32, (view3d::VIEW_H * 2.0) as u32, RenderTargetParams { sample_count: 1, depth: true });
+        let view = render_target_ex((w * vs) as u32, (view3d::VIEW_H * vs) as u32, RenderTargetParams { sample_count: 1, depth: true });
         view.texture.set_filter(FilterMode::Linear);
         (canvas, cam, view)
     };
@@ -3242,7 +3245,7 @@ async fn main() {
         }
         // Container mode: no screen refresh to wait for (Xvfb, VNC), so the game drew as fast as the CPU allowed,
         // with all its cores (software 3D has no graphics card). 30 a second, about what a VNC shows, leaves CPU to the desktop.
-        if container_mode() {
+        if container_mode() || platform::simulator() {
             let next = frame_start + std::time::Duration::from_secs_f64(1.0 / 30.0);
             let now = std::time::Instant::now();
             if next > now { std::thread::sleep(next - now); }

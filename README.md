@@ -3,6 +3,9 @@
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
+## 8.1.1: smoother in Xcode's Device Hub
+Want to try Hollow Hours somewhere sealed off first? Xcode's iPhone Simulator (Device Hub) is a sandbox. The game now notices it's there and draws fewer pixels, simpler shapes and 30 frames a second, so it plays smoothly even though the Simulator draws everything on your Mac's CPU. The HollowOS icons also stay clear of the Dynamic Island on iPhones.
+
 ## 8.1: the family fights back
 - In Infection, now and then one of the family **possesses** one of the infected: its own body goes still and dark-eyed, the infected one's eyes turn its colour, and it walks that one home (door to door, around the walls). It tips Clawd off on the way in. In the living room the infection is driven out, and that one is on your side again.
 - **0328**, HOLLOW HOURS GHOST's own ghost. You'll know.

@@ -366,7 +366,7 @@ pub fn draw(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> bool {
     // ---- Desktop icons (two columns) ----
     let mut on_icon = false;
     for (i, name) in ICONS.iter().enumerate() {
-        let (ix, iy) = (x0 + 22.0 + (i / 5) as f32 * 104.0, 18.0 + (i % 5) as f32 * 100.0);
+        let (ix, iy) = (x0 + 22.0 + platform::safe_left() + (i / 5) as f32 * 104.0, 18.0 + (i % 5) as f32 * 100.0);
         let (over, c) = ui::hit(ix, iy, 92.0, 92.0);
         let chosen = g.launcher.icon_sel == i && g.launcher.win.is_none();
         if chosen || over { ui::rrect(ix, iy, 92.0, 92.0, 8.0, al(warm, if chosen { 0.22 } else { 0.1 })); }

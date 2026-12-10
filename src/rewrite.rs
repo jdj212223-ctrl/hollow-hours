@@ -306,7 +306,7 @@ pub fn title_name(key: char, name: &str, t: f32) -> String {
 }
 
 /// The version badge.
-pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "8.0" } }
+pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "8.1" } }
 
 /// The line under the logo.
 pub fn tagline() -> &'static str {

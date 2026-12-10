@@ -574,6 +574,10 @@ pub fn render(g: &Game, view: &RenderTarget) {
         let flicker = disguised && (t * 3.1 + base.x).sin() > 0.985;
         let eye = if super::hunt::watcher(k, c) && !disguised { if c.stun > 0.0 { GRAY } else { Color::new(0.92, 0.95, 1.0, 1.0) } } else if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
         let eye = super::reborn::look(c, body, eye, k, t).1;
+        // 8.1: one of the family is inside this one: its eyes are theirs.
+        let eye = super::possess::eyes_of(g, k).unwrap_or(eye);
+        // ...and the one who went in stands there empty: its eyes go dark.
+        let eye = if super::possess::away(k) { Color::new(0.08, 0.08, 0.1, 1.0) } else { eye };
         // 8.0 chapter 9: on the dark visor, the calm ones' eyes are two soft lights.
         let eye = if eye == BLACK && !(c.infected && !disguised) { Color::new(0.82, 0.93, 1.0, 1.0) } else { eye };
         if super::reborn::hollow(c) {

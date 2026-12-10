@@ -3,6 +3,11 @@
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
+## 8.1: the family fights back
+- In Infection, now and then one of the family **possesses** one of the infected: its own body goes still and dark-eyed, the infected one's eyes turn its colour, and it walks that one home (door to door, around the walls). It tips Clawd off on the way in. In the living room the infection is driven out, and that one is on your side again.
+- **0328**, HOLLOW HOURS GHOST's own ghost. You'll know.
+- On phones: BREATHE, THROW and SLIDE buttons, and breathing happens by itself.
+
 ## 8.0: the biggest update yet
 - **HollowOS**: the launcher is a little desktop, and the title screen is the living room itself.
 - **The day before** (open Infection): wake up next to Clawd, make *the* toast (3:10 in the toaster, exactly), play some Minecraft, go to the park... and buy something from the wrong stall.

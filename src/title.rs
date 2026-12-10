@@ -401,7 +401,7 @@ fn draw8(g: &Game, view: &RenderTarget, cam: &Camera2D, who: &[(String, Color, b
     let title = if g.rules.title.is_empty() { "HOLLOW HOURS".to_string() } else { g.rules.title.to_uppercase() };
     ui::text(&title, x0 + 28.0, 46.0, 34.0, ink);
     let tw = measure_text(&title, None, 34, 1.0).width;
-    let badge = format!("{}  ·  CHAPTER 9", rewrite::badge(g.title_t));
+    let badge = rewrite::badge(g.title_t).to_string();
     let bw = measure_text(&badge, None, 13, 1.0).width + 20.0;
     ui::rrect(x0 + 40.0 + tw, 24.0, bw, 26.0, 13.0, al(warm, 0.22));
     ui::gloss(x0 + 40.0 + tw, 24.0, bw, 26.0, 13.0, 1.2);

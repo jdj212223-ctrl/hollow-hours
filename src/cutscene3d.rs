@@ -206,6 +206,11 @@ thread_local! {
     static LOOK: std::cell::Cell<Vec3> = const { std::cell::Cell::new(vec3(0.0, 1.0, 2.5)) };
 }
 
+thread_local! {
+    /// 8.0: where you're turning your head in the bedroom (-1..1 each way).
+    pub static HEAD: std::cell::Cell<Vec2> = const { std::cell::Cell::new(Vec2::ZERO) };
+}
+
 /// Waking up in your bed upstairs: the blanket in front of you, Atlas on your left, Verse on your right, Ember
 /// walking in through the door, and (`kigo`) Kigo peeking down through the attic hatch. `who` is talking.
 /// 6.1: a real room (window with the moon and a green horizon, curtains, a lamp, shelves, the door, the hatch),
@@ -230,6 +235,9 @@ pub fn bedroom(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &str, cl
         "Kigo" => vec3(0.4, 2.3, 3.1),
         _ => vec3(0.0, 0.95, 2.5),
     };
+    // 8.0: you can look around (the intro sets HEAD from Left/Right/Up/Down; +x is screen-left).
+    let head = HEAD.with(|h| h.get());
+    let want = want + vec3(head.x * 2.6, head.y * 1.4, 0.0);
     let look = LOOK.with(|l| { let v = l.get().lerp(want, 0.045); l.set(v); v });
     let speaker = if who == "You" { eye } else if who == "Ember" { claude_in.map(ember_at).unwrap_or(pos("Ember")) + vec3(0.0, 1.0, 0.0) }
         else if who == "Kigo" { pos("Kigo") } else { pos(who) + vec3(0.0, 1.0, 0.0) };
@@ -431,35 +439,7 @@ pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String,
         vec3(ang.sin() * 1.75, 0.0, 1.0 - ang.cos() * 0.8 + back)
     };
     let cam = scene(view, canvas_cam, eye, look, Color::new(0.05, 0.04, 0.05, 1.0), |_| {
-        // Floor, rug, walls.
-        draw_plane(vec3(0.0, 0.0, 0.0), vec2(6.0, 6.0), None, Color::new(0.3, 0.21, 0.15, 1.0));
-        draw_plane(vec3(0.0, 0.01, 0.6), vec2(2.4, 1.5), None, Color::new(0.45, 0.16, 0.16, 1.0));
-        draw_cube(vec3(0.0, 1.6, 3.2), vec3(10.0, 3.2, 0.1), None, Color::new(0.3, 0.23, 0.19, 1.0));
-        draw_cube(vec3(-4.2, 1.6, 0.0), vec3(0.1, 3.2, 8.0), None, Color::new(0.27, 0.21, 0.17, 1.0));
-        draw_cube(vec3(4.2, 1.6, 0.0), vec3(0.1, 3.2, 8.0), None, Color::new(0.27, 0.21, 0.17, 1.0));
-        // The window: night outside, rain, and the green glow of the infected far away.
-        let glow = 0.25 + 0.15 * (t * 0.7).sin() + storm;
-        draw_cube(vec3(-1.6, 1.9, 3.14), vec3(1.6, 1.1, 0.02), None, Color::new(0.03, 0.06 + glow * 0.12, 0.08, 1.0));
-        for i in 0..18 {
-            let x = -2.35 + (i as f32 * 0.083) % 1.5;
-            let y = 2.4 - ((t * 2.2 + i as f32 * 0.37) % 1.0) * 1.0;
-            draw_cube(vec3(x, y, 3.12), vec3(0.008, 0.09, 0.005), None, Color::new(0.6, 0.7, 0.8, 0.35));
-        }
-        if storm > 0.05 { draw_cube(vec3(-1.6, 1.9, 3.13), vec3(1.6, 1.1, 0.01), None, Color::new(0.9, 0.95, 1.0, storm)); }
-        for (dx, h) in [(-0.82, 1.2), (-1.6, 0.04), (-2.38, 1.2)] {
-            let _ = h;
-            draw_cube(vec3(dx, 1.9, 3.11), vec3(0.06, 1.2, 0.04), None, Color::new(0.2, 0.15, 0.12, 1.0));
-        }
-        // The sofa behind them, a lamp, a small table with two mugs.
-        let sofa = Color::new(0.24, 0.3, 0.38, 1.0);
-        draw_cube(vec3(0.0, 0.25, 2.4), vec3(3.4, 0.5, 0.9), None, sofa);
-        draw_cube(vec3(0.0, 0.75, 2.8), vec3(3.4, 0.6, 0.25), None, sofa);
-        for x in [-1.75, 1.75] { draw_cube(vec3(x, 0.45, 2.4), vec3(0.25, 0.9, 0.9), None, sofa); }
-        draw_cylinder(vec3(2.6, 0.0, 2.6), 0.04, 0.12, 1.6, None, Color::new(0.15, 0.14, 0.13, 1.0));
-        draw_cylinder(vec3(2.6, 1.6, 2.6), 0.18, 0.3, 0.32, None, Color::new(1.0, 0.85, 0.55, 1.0));
-        crate::view3d::sphere(vec3(2.6, 1.7, 2.6), 1.3, None, Color::new(1.0, 0.8, 0.45, 0.06));
-        draw_cube(vec3(-2.7, 0.3, 1.6), vec3(0.7, 0.6, 0.7), None, Color::new(0.33, 0.22, 0.15, 1.0));
-        // (7.3: the two mugs moved: Clawd sits on this table now.)
+        living_room(t, storm);
         // The family.
         for (i, (name, col, talking)) in who.iter().enumerate() {
             let base = spot(i);
@@ -479,6 +459,106 @@ pub fn title(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String,
         let up = (i % 3) as f32 * 0.27 + if row_back(i, n) { 0.12 } else { 0.0 };
         label(&cam, spot(i) + vec3(0.0, 1.45 * scale + up, 0.0), name, if *talking { 1.0 } else { 0.75 });
     }
+}
+
+/// The title's living room (floor, rug, walls, the window and its rain, the sofa, the lamp, Clawd's table).
+fn living_room(t: f32, storm: f32) {
+    // Floor, rug, walls.
+    draw_plane(vec3(0.0, 0.0, 0.0), vec2(6.0, 6.0), None, Color::new(0.3, 0.21, 0.15, 1.0));
+    draw_plane(vec3(0.0, 0.01, 0.6), vec2(2.4, 1.5), None, Color::new(0.45, 0.16, 0.16, 1.0));
+    draw_cube(vec3(0.0, 1.6, 3.2), vec3(10.0, 3.2, 0.1), None, Color::new(0.3, 0.23, 0.19, 1.0));
+    draw_cube(vec3(-4.2, 1.6, 0.0), vec3(0.1, 3.2, 8.0), None, Color::new(0.27, 0.21, 0.17, 1.0));
+    draw_cube(vec3(4.2, 1.6, 0.0), vec3(0.1, 3.2, 8.0), None, Color::new(0.27, 0.21, 0.17, 1.0));
+    // The window: night outside, rain, and the green glow of the infected far away.
+    let glow = 0.25 + 0.15 * (t * 0.7).sin() + storm;
+    draw_cube(vec3(-1.6, 1.9, 3.14), vec3(1.6, 1.1, 0.02), None, Color::new(0.03, 0.06 + glow * 0.12, 0.08, 1.0));
+    for i in 0..18 {
+        let x = -2.35 + (i as f32 * 0.083) % 1.5;
+        let y = 2.4 - ((t * 2.2 + i as f32 * 0.37) % 1.0) * 1.0;
+        draw_cube(vec3(x, y, 3.12), vec3(0.008, 0.09, 0.005), None, Color::new(0.6, 0.7, 0.8, 0.35));
+    }
+    if storm > 0.05 { draw_cube(vec3(-1.6, 1.9, 3.13), vec3(1.6, 1.1, 0.01), None, Color::new(0.9, 0.95, 1.0, storm)); }
+    for (dx, h) in [(-0.82, 1.2), (-1.6, 0.04), (-2.38, 1.2)] {
+        let _ = h;
+        draw_cube(vec3(dx, 1.9, 3.11), vec3(0.06, 1.2, 0.04), None, Color::new(0.2, 0.15, 0.12, 1.0));
+    }
+    // The sofa behind them, a lamp, a small table with two mugs.
+    let sofa = Color::new(0.24, 0.3, 0.38, 1.0);
+    draw_cube(vec3(0.0, 0.25, 2.4), vec3(3.4, 0.5, 0.9), None, sofa);
+    draw_cube(vec3(0.0, 0.75, 2.8), vec3(3.4, 0.6, 0.25), None, sofa);
+    for x in [-1.75, 1.75] { draw_cube(vec3(x, 0.45, 2.4), vec3(0.25, 0.9, 0.9), None, sofa); }
+    draw_cylinder(vec3(2.6, 0.0, 2.6), 0.04, 0.12, 1.6, None, Color::new(0.15, 0.14, 0.13, 1.0));
+    draw_cylinder(vec3(2.6, 1.6, 2.6), 0.18, 0.3, 0.32, None, Color::new(1.0, 0.85, 0.55, 1.0));
+    crate::view3d::sphere(vec3(2.6, 1.7, 2.6), 1.3, None, Color::new(1.0, 0.8, 0.45, 0.06));
+    draw_cube(vec3(-2.7, 0.3, 1.6), vec3(0.7, 0.6, 0.7), None, Color::new(0.33, 0.22, 0.15, 1.0));
+    // (7.3: the two mugs moved: Clawd sits on this table now.)
+}
+
+/// 8.0 chapter 1: the diegetic title. You sit facing the family; the menu is the room. Four things to look at:
+/// the TV (play), the window (system), the radio (online) and the bookshelf (the calmer ways, the story).
+/// `look` is where your eyes are (smoothed by the title); `on` which of the four you're looking at. The family looks
+/// where you look. Returns where each of the four is on the screen (for their labels and the menu next to them).
+pub const STATIONS: [Vec3; 4] = [vec3(-3.35, 1.05, 0.6), vec3(-1.6, 1.9, 3.1), vec3(3.45, 0.9, 2.72), vec3(3.6, 1.25, 0.2)];
+
+pub fn title8(view: &RenderTarget, canvas_cam: &Camera2D, t: f32, who: &[(String, Color, bool)], storm: f32, look: Vec3, on: usize) -> [Option<Vec2>; 4] {
+    let calm = super::settings::FULL.reduce_motion;
+    let sway = if calm { Vec3::ZERO } else { vec3(0.04 * (t * 0.23).sin(), 0.025 * (t * 0.31).sin(), 0.0) };
+    let eye = vec3(0.0, 1.6, -3.7) + sway;
+    let n = who.len().max(1);
+    let spot = |i: usize| {
+        let k = if n == 1 { 0.5 } else { i as f32 / (n - 1) as f32 };
+        let ang = (k - 0.5) * 2.3;
+        let back = if row_back(i, n) { 0.5 } else { 0.0 };
+        vec3(ang.sin() * 1.75, 0.0, 1.0 - ang.cos() * 0.8 + back)
+    };
+    let pulse = if calm { 0.6 } else { 0.5 + 0.5 * (t * 2.2).sin() };
+    let cam = scene(view, canvas_cam, eye, look, Color::new(0.05, 0.04, 0.05, 1.0), |_| {
+        living_room(t, storm);
+        // The TV on its stand by the left wall: an old set, the screen full of snow.
+        let wood = Color::new(0.3, 0.2, 0.14, 1.0);
+        draw_cube(vec3(-3.55, 0.33, 0.6), vec3(0.7, 0.66, 1.3), None, wood);
+        draw_cube(vec3(-3.55, 1.05, 0.6), vec3(0.75, 0.78, 0.95), None, Color::new(0.12, 0.12, 0.13, 1.0));
+        let snow = 0.35 + 0.25 * ((t * 37.0).sin() * 0.5 + 0.5) + if on == 0 { 0.2 * pulse } else { 0.0 };
+        draw_cube(vec3(-3.17, 1.07, 0.6), vec3(0.02, 0.56, 0.72), None, Color::new(snow * 0.8, snow * 0.9, snow, 1.0));
+        for k in 0..6 {
+            let y = 0.82 + ((t * 0.9 + k as f32 * 0.17) % 1.0) * 0.5;
+            draw_cube(vec3(-3.16, y, 0.6), vec3(0.01, 0.012, 0.72), None, Color::new(1.0, 1.0, 1.0, 0.25));
+        }
+        // The radio on a low cabinet in the back corner: an orange dial that glows.
+        draw_cube(vec3(3.45, 0.35, 2.72), vec3(0.75, 0.7, 0.55), None, wood);
+        draw_cube(vec3(3.45, 0.86, 2.7), vec3(0.55, 0.32, 0.28), None, Color::new(0.42, 0.3, 0.2, 1.0));
+        draw_cube(vec3(3.32, 0.88, 2.555), vec3(0.2, 0.16, 0.01), None, Color::new(1.0, 0.6 + 0.2 * pulse * (on == 2) as i32 as f32, 0.25, 1.0));
+        draw_cylinder(vec3(3.65, 1.02, 2.7), 0.006, 0.006, 0.55, None, Color::new(0.75, 0.75, 0.78, 1.0));
+        // The bookshelf against the right wall, full.
+        draw_cube(vec3(3.95, 1.0, 0.2), vec3(0.42, 2.0, 1.6), None, Color::new(0.26, 0.17, 0.11, 1.0));
+        for row in 0..4 {
+            let y = 0.32 + row as f32 * 0.45;
+            draw_cube(vec3(3.74, y - 0.03, 0.2), vec3(0.03, 0.03, 1.5), None, Color::new(0.34, 0.23, 0.15, 1.0));
+            for b in 0..9 {
+                let h = (row * 9 + b) as u32;
+                let hh = 0.24 + (h % 4) as f32 * 0.03;
+                let col = [Color::new(0.55, 0.15, 0.15, 1.0), Color::new(0.15, 0.3, 0.5, 1.0), Color::new(0.75, 0.62, 0.3, 1.0), Color::new(0.2, 0.42, 0.25, 1.0)][(h * 7 % 4) as usize];
+                draw_cube(vec3(3.76, y + hh / 2.0, -0.45 + b as f32 * 0.16), vec3(0.22, hh, 0.12), None, col);
+            }
+        }
+        // Whatever you're looking at glows a little (aqua, the Aero glow).
+        let p = STATIONS[on.min(3)];
+        for k in 1..4 { crate::view3d::sphere(p, 0.35 + k as f32 * 0.18, None, Color::new(0.35, 0.85, 1.0, 0.03 * pulse)); }
+        // The family, looking where you look.
+        for (i, (name, col, talking)) in who.iter().enumerate() {
+            let base = spot(i);
+            let scale = if name.contains("Kigo") { 0.8 } else if name.contains("Atlas") { 1.08 } else { 1.0 };
+            let bob = if calm { 0.0 } else { 0.015 * (t * 1.6 + i as f32).sin() };
+            let hop = if *talking && !calm { 0.04 * (t * 9.0).sin().abs() } else { 0.0 };
+            // Whoever's talking looks at you instead.
+            person(base + vec3(0.0, bob + hop, 0.0), *col, if *talking { eye } else { look }, scale);
+        }
+        let f = vec2(look.x + 2.7, look.z - 1.6).normalize_or_zero();
+        crate::view3d::clawd3d(vec3(-2.7, 0.6, 1.6), f, t, false, 1.15, &|c, _| c);
+    });
+    let mut out = [None; 4];
+    for (k, p) in STATIONS.iter().enumerate() { out[k] = view3d::project(&cam, *p); }
+    out
 }
 
 /// The title room's two rows: the middle one in front, then back, front, back... outwards.

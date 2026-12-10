@@ -7,9 +7,13 @@ let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathCompo
 
 func launchGame() {
     let game = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/hollow-hours-game")
-    // Already running? It picks up the login file by itself; just bring it forward.
-    let running = NSWorkspace.shared.runningApplications.contains { $0.executableURL?.lastPathComponent == "hollow-hours-game" }
-    if running { return }
+    // Already running? It picks up the login file by itself; bring it to the front (before 8.0 this quietly did
+    // nothing, so opening a second copy of the app just bounced in the Dock and closed).
+    if let running = NSWorkspace.shared.runningApplications.first(where: { $0.executableURL?.lastPathComponent == "hollow-hours-game" }) {
+        running.unhide()
+        running.activate(options: [.activateAllWindows])
+        return
+    }
     let p = Process()
     p.executableURL = game
     p.currentDirectoryURL = support

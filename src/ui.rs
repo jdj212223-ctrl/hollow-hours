@@ -186,9 +186,88 @@ pub fn rrect_lines(x: f32, y: f32, w: f32, h: f32, r: f32, th: f32, c: Color) {
     arc(x + r, y + r, PI); arc(x + w - r, y + r, -PI / 2.0); arc(x + w - r, y + h - r, 0.0); arc(x + r, y + h - r, PI / 2.0);
 }
 
-/// The menu background: a dark room at night. A faint floor-plan grid, a cold horizon glow, a slow fog band and
-/// drifting motes; as it rots the light turns green, the motes become spores rising, and veins creep from the corners.
+/// 8.0 chapter 2: every menu is a HollowOS window. The night wallpaper (the aurora, the moon, the family on the hill),
+/// a glass window around the screen with its name in the title bar (`header` writes it), and a taskbar along the
+/// bottom where the key hints live. After the black hole (reborn), the old look stays.
 pub fn backdrop() {
+    aurora();
+    if reb() { return; }
+    let t = get_time() as f32;
+    night(t);
+    let (x, y, w, h) = window_rect();
+    window(x, y, w, h);
+    taskbar();
+}
+
+/// The menu window's place on the canvas.
+pub fn window_rect() -> (f32, f32, f32, f32) { (LEFT - 36.0, 12.0, VW - 2.0 * (LEFT - 36.0), VH - 12.0 - 54.0) }
+
+/// A HollowOS window: shadow, a blue glass frame with a shiny title bar, a dark glass body.
+pub fn window(x: f32, y: f32, w: f32, h: f32) {
+    rrect(x + 5.0, y + 9.0, w, h, 10.0, Color::new(0.0, 0.0, 0.0, 0.45));
+    rrect(x, y, w, h, 10.0, a(mix(Color::new(0.16, 0.42, 0.62, 1.0), Color::new(0.1, 0.3, 0.12, 1.0), rot()), 0.93));
+    gloss(x, y, w, 60.0, 10.0, 1.5);
+    rrect(x + 8.0, y + 32.0, w - 16.0, h - 40.0, 6.0, a(card(), 0.97));
+    rrect_lines(x, y, w, h, 10.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.45));
+    // A small ghost where a window's icon goes, and a dim Esc where its close button would be.
+    let (gx, gy) = (x + 20.0, y + 16.0);
+    draw_circle(gx, gy - 2.0, 6.0, WHITE);
+    draw_rectangle(gx - 6.0, gy - 2.0, 12.0, 8.0, WHITE);
+    let k = "Esc";
+    let kw = measure_text(k, None, 13, 1.0).width + 14.0;
+    rrect(x + w - kw - 12.0, y + 6.0, kw, 20.0, 5.0, Color::new(0.78, 0.22, 0.18, 0.9));
+    gloss(x + w - kw - 12.0, y + 6.0, kw, 20.0, 5.0, 1.5);
+    draw_text(k, x + w - kw - 5.0, y + 20.0, 13.0, WHITE);
+}
+
+/// The taskbar along the bottom: a glossy start orb, and the clock (always 3:28 here).
+pub fn taskbar() {
+    let (x0, w0) = (-margin(), vw());
+    let ty = VH - 44.0;
+    for k in 0..8 {
+        let f = k as f32 / 8.0;
+        draw_rectangle(x0, ty + 44.0 * f, w0, 44.0 / 8.0 + 1.0, mix(Color::new(0.08, 0.2, 0.32, 0.94), Color::new(0.02, 0.06, 0.12, 0.97), f));
+    }
+    gloss(x0, ty, w0, 44.0, 0.0, 1.4);
+    draw_rectangle(x0, ty, w0, 1.0, Color::new(1.0, 1.0, 1.0, 0.35));
+    let (ox, oy) = (x0 + 30.0, ty + 22.0);
+    draw_circle(ox, oy, 19.0, Color::new(0.1, 0.45, 0.75, 1.0));
+    draw_circle(ox, oy, 16.0, Color::new(0.2, 0.62, 0.95, 1.0));
+    draw_ellipse(ox, oy - 7.0, 12.0, 6.0, 0.0, Color::new(1.0, 1.0, 1.0, 0.4));
+    draw_circle(ox, oy, 5.0, WHITE);
+    draw_rectangle(ox - 5.0, oy, 10.0, 6.0, WHITE);
+    let clock = "3:28 AM";
+    let cw = measure_text(clock, None, 16, 1.0).width;
+    text(clock, x0 + w0 - 14.0 - cw, ty + 28.0, 16.0, ink());
+}
+
+/// The HollowOS night: a pale moon and the family on the hill, far away. Every 30 seconds one of them is closer.
+pub fn night(t: f32) {
+    let moon = vec2(VW * 0.8, 90.0);
+    for k in 0..6 { draw_circle(moon.x, moon.y, 34.0 + k as f32 * 14.0, Color::new(0.8, 0.9, 1.0, 0.025)); }
+    draw_circle(moon.x, moon.y, 32.0, Color::new(0.88, 0.93, 0.98, 0.9));
+    draw_circle(moon.x + 9.0, moon.y - 5.0, 28.0, Color::new(0.5, 0.62, 0.75, 0.35));
+    let close = ((t / 30.0) as usize) % 9;
+    for i in 0..9 {
+        let x = VW * 0.38 + i as f32 * 34.0;
+        let near = i == close && t > 20.0;
+        let s = if near { 1.6 } else { 1.0 };
+        let y = VH - 104.0 - (((x + margin()) / vw()) * std::f32::consts::PI).sin() * 44.0 + if near { 26.0 } else { 0.0 };
+        let c = Color::new(0.02, 0.04, 0.06, 0.92);
+        draw_rectangle(x - 6.0 * s, y - 22.0 * s, 12.0 * s, 16.0 * s, c);
+        draw_circle(x, y - 28.0 * s, 6.0 * s, c);
+        draw_rectangle(x - 5.0 * s, y - 6.0 * s, 3.0 * s, 8.0 * s, c);
+        draw_rectangle(x + 2.0 * s, y - 6.0 * s, 3.0 * s, 8.0 * s, c);
+        if near && (t * 0.5).fract() < 0.95 {
+            draw_circle(x - 2.0 * s, y - 29.0 * s, 1.0 * s, Color::new(0.55, 1.0, 0.5, 0.9));
+            draw_circle(x + 2.0 * s, y - 29.0 * s, 1.0 * s, Color::new(0.55, 1.0, 0.5, 0.9));
+        }
+    }
+}
+
+/// The 7.2 aurora: a dark room at night. A faint floor-plan grid, a cold horizon glow, a slow fog band and
+/// drifting motes; as it rots the light turns green, the motes become spores rising, and veins creep from the corners.
+pub fn aurora() {
     let t = get_time() as f32;
     clear_background(bg());
     if reb() { crate::reborn::space(t, -margin(), vw(), 1.0); }
@@ -266,6 +345,13 @@ pub fn backdrop() {
 /// A darkened game behind a menu (pause, game over), with letterbox bars.
 pub fn dim_over_game(k: f32) {
     draw_rectangle(-margin(), 0.0, vw(), VH, a(bg(), k));
+    if !reb() {
+        // 8.0: pause is a dialog over the game, and the taskbar shows up under it.
+        window(VW / 2.0 - 300.0, 100.0, 600.0, 440.0);
+        text("Paused - HollowOS", VW / 2.0 - 264.0, 121.0, 15.0, WHITE);
+        taskbar();
+        return;
+    }
     let bar = 36.0 * k.min(1.0);
     draw_rectangle(-margin(), 0.0, vw(), bar, a(BLACK, 0.6));
     draw_rectangle(-margin(), VH - bar, vw(), bar, a(BLACK, 0.6));
@@ -276,11 +362,18 @@ pub fn dim_over_game(k: f32) {
 /// Big title, a small "HOLLOW HOURS 7.0" with a blinking signal dot over it, and a hairline rule under it.
 pub fn header(title: &str, sub: &str) {
     crate::narrator::focus("header", &format!("{title}. {sub}"));
+    if !reb() {
+        // 8.0: the window's title bar says where you are.
+        let (wx, wy, _, _) = window_rect();
+        text(&format!("{title} - HollowOS"), wx + 36.0, wy + 21.0, 15.0, WHITE);
+    }
     let blink = if calm() { 1.0 } else if (get_time() * 1.2).fract() < 0.7 { 1.0 } else { 0.25 };
+    if reb() {
     draw_circle(LEFT + 4.0, 39.0, 9.0, a(accent(), 0.15 * blink));
     draw_circle(LEFT + 4.0, 39.0, 5.0, a(accent(), blink));
     draw_circle(LEFT + 2.5, 37.0, 1.8, Color::new(1.0, 1.0, 1.0, 0.8 * blink));
     text(&format!("HOLLOW HOURS  {}", short_version()), LEFT + 18.0, 44.0, 14.0, a(soft(), 0.9));
+    }
     text(title, LEFT + 2.0, 99.0, 52.0, a(BLACK, 0.55)); // shadow
     text(title, LEFT, 97.0, 52.0, ink());
     let w = measure_text(title, None, 52, 1.0).width.min(VW - 2.0 * LEFT);
@@ -325,16 +418,16 @@ pub fn row(x: f32, y: f32, w: f32, h: f32, on: bool) {
     let j = jitter(y);
     let (x, y) = (x + j.x, y + j.y);
     if on {
-        // 7.2 Aero: a glossy aqua pill with a shine and a little arrow.
-        let pulse = 0.85 + 0.15 * (get_time() as f32 * 3.0).sin();
-        let r = (h / 2.0).min(12.0);
-        rrect(x, y, w, h, r, a(warm(), 0.26 * pulse));
-        gloss(x, y, w, h, r, 1.2);
-        rrect_lines(x, y, w, h, r, 1.0, a(warm(), 0.8));
-        let (cx, cy, k) = (x + w - 18.0, y + h / 2.0, h * 0.16);
-        draw_triangle(vec2(cx - k, cy - k * 1.6), vec2(cx - k, cy + k * 1.6), vec2(cx + k * 1.2, cy), ink());
-    } else {
-        draw_rectangle(x + 12.0, y + h, w - 24.0, 1.0, a(ink(), 0.08));
+        // 8.0: a desktop list's selection: a pale blue glass box with a light border.
+        let top = a(mix(Color::new(0.55, 0.82, 1.0, 1.0), SICK, rot()), 0.34);
+        let bot = a(mix(Color::new(0.25, 0.55, 0.9, 1.0), SICK, rot()), 0.22);
+        let n = 8;
+        for k in 0..n {
+            let f = k as f32 / n as f32;
+            draw_rectangle(x + 1.0, y + 1.0 + (h - 2.0) * f, w - 2.0, (h - 2.0) / n as f32 + 0.5, mix(top, bot, f));
+        }
+        draw_rectangle(x + 3.0, y + 2.0, w - 6.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.45));
+        rrect_lines(x, y, w, h, 4.0, 1.0, a(mix(Color::new(0.6, 0.88, 1.0, 1.0), SICK, rot()), 0.85));
     }
 }
 
@@ -420,9 +513,13 @@ pub fn keycap(k: &str, x: f32, y: f32, size: f32) -> f32 {
 pub fn hints(keys: &[(&str, &str)]) {
     crate::narrator::note("hints", &format!("Keys: {}", keys.iter().map(|(k, l)| format!("{}, {l}", spoken_key(k))).collect::<Vec<_>>().join(". ")));
     let y = VH - 24.0;
-    draw_rectangle(-margin(), y - 30.0, vw(), 60.0, a(BLACK, 0.45));
-    draw_rectangle(-margin(), y - 30.0, vw(), 1.0, a(ink(), 0.12));
-    draw_rectangle(LEFT, y - 30.0, 60.0, 2.0, a(warm(), 0.7));
+    if reb() {
+        draw_rectangle(-margin(), y - 30.0, vw(), 60.0, a(BLACK, 0.45));
+        draw_rectangle(-margin(), y - 30.0, vw(), 1.0, a(ink(), 0.12));
+        draw_rectangle(LEFT, y - 30.0, 60.0, 2.0, a(warm(), 0.7));
+    }
+    // (8.0: in HollowOS the keys sit in the taskbar, after the start orb.)
+    let y = if reb() { y } else { VH - 15.0 };
     let mut x = LEFT;
     for (k, label) in keys {
         x += keycap(k, x, y, 15.0) + 8.0;
@@ -446,6 +543,18 @@ fn spoken_key(k: &str) -> String {
 pub fn status(msg: &str) {
     if msg.is_empty() { return; }
     crate::narrator::note("status", msg);
+    if !reb() {
+        // 8.0: a notification balloon over the taskbar's right end: white, dark text, a little "i".
+        let w = (measure_text(msg, None, 16, 1.0).width + 58.0).min(VW - 40.0);
+        let (x, y) = (VW + margin() - w - 14.0, VH - 44.0 - 56.0);
+        rrect(x + 2.0, y + 4.0, w, 44.0, 10.0, a(BLACK, 0.35));
+        rrect(x, y, w, 44.0, 10.0, Color::new(0.97, 0.98, 1.0, 0.97));
+        draw_triangle(vec2(x + w - 50.0, y + 44.0), vec2(x + w - 34.0, y + 44.0), vec2(x + w - 42.0, y + 54.0), Color::new(0.97, 0.98, 1.0, 0.97));
+        draw_circle(x + 22.0, y + 22.0, 10.0, Color::new(0.2, 0.55, 0.9, 1.0));
+        draw_text("i", x + 19.0, y + 28.0, 18.0, WHITE);
+        draw_text(msg, x + 40.0, y + 28.0, 16.0, Color::new(0.1, 0.12, 0.16, 1.0));
+        return;
+    }
     let w = measure_text(msg, None, 18, 1.0).width + 32.0;
     let c = tint(Color::new(1.0, 0.74, 0.40, 1.0));
     draw_rectangle(LEFT, VH - 94.0, w, 34.0, a(card(), 0.95));
@@ -481,19 +590,22 @@ pub fn tabs(names: &[&str], sel: usize, y: f32) -> Option<usize> {
 
 /// A HUD meter: small caps label, a segmented bar, and the number.
 pub fn meter(x: f32, y: f32, label: &str, v: f32, color: Color, shake: f32) {
+    // 8.0: a round gauge, like a tray icon: a ring that fills clockwise, the label, the number.
     let off = if shake > 0.5 && !calm() { rand::gen_range(-shake, shake) * 2.0 } else { 0.0 };
     let v = v.clamp(0.0, 1.0);
-    text(&label.to_uppercase(), x + off, y - 2.0, 14.0, soft());
-    let (bx, by, bw) = (x + 100.0, y - 12.0, 150.0);
-    let n = 15;
-    let sw = bw / n as f32;
-    for i in 0..n {
-        let f = (i as f32 + 1.0) / n as f32;
-        let lit = f <= v + 0.5 / n as f32 && v > 0.0;
-        draw_rectangle(bx + i as f32 * sw, by, sw - 2.0, 9.0, if lit { color } else { a(ink(), 0.08) });
+    let (cx, cy, r) = (x + 10.0 + off, y - 7.0, 9.0);
+    draw_circle(cx, cy, r + 2.0, a(BLACK, 0.4));
+    draw_circle_lines(cx, cy, r, 3.0, a(ink(), 0.12));
+    let segs = (40.0 * v) as usize;
+    for k in 0..segs {
+        let a0 = -std::f32::consts::FRAC_PI_2 + k as f32 / 40.0 * std::f32::consts::TAU;
+        let a1 = a0 + std::f32::consts::TAU / 40.0;
+        draw_line(cx + a0.cos() * r, cy + a0.sin() * r, cx + a1.cos() * r, cy + a1.sin() * r, 3.0, color);
     }
-    if v > 0.0 { draw_rectangle(bx - 2.0, by - 2.0, (bw * v).max(4.0) + 2.0, 13.0, a(color, 0.12)); }
-    draw_text(&format!("{}", (v * 100.0).round() as i32), bx + bw + 10.0, y - 2.0, 15.0, ink());
+    if v > 0.75 { draw_circle(cx, cy, 3.0, a(color, 0.5 + 0.5 * (get_time() as f32 * 6.0).sin().abs())); }
+    text(label, x + 28.0, y - 2.0, 14.0, soft());
+    let n = format!("{}", (v * 100.0).round() as i32);
+    draw_text(&n, x + 28.0 + measure_text(label, None, 14, 1.0).width + 8.0, y - 2.0, 15.0, ink());
 }
 
 /// A speech bubble (rounded, with a little tail toward whoever is talking).

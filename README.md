@@ -3,6 +3,17 @@
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
+## 8.0: the biggest update yet
+- **HollowOS**: the launcher is a little desktop, and the title screen is the living room itself.
+- **The day before** (open Infection): wake up next to Clawd, make *the* toast (3:10 in the toaster, exactly), play some Minecraft, go to the park... and buy something from the wrong stall.
+- **The night, played**: the first minutes of Infection happen around you. Then you hide.
+- **A body**: look down and you see yourself. Momentum, sprinting, a ninja slide (Ctrl), a heartbeat, and breathing (B): the faster your heart, the harder it is to breathe.
+- **Throw cans** (T) to lure them away. Hide by holding your breath. Something happens at 3:28.
+- **New Infection modes**: BLACKOUT (just a flashlight) and HUNTED (they're told where you are).
+- **HOLLOW HOURS GHOST**: no legs, two hands. Grab the ground, throw yourself, play ghost tag offline or in a private room.
+- **A new look** for everyone, and new jumpscares.
+- **Deep meta, deeper** (opt-in, Settings > Deep meta): your apps, your drives and SSD health, your weather, and more. Phone emulators (BlueStacks, Xcode's iPhone Simulator) too, if you allow it.
+
 ## The characters (our own, each only *inspired by* a kind of AI, no real names or logos)
 | | Inspired by | Brain |
 |---|---|---|

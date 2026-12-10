@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HH Launcher: a home screen that draws every app in the Hollow Hours style, so the game doesn't stand out.
+     Installed into BlueStacks only when you allow it in Hollow Hours (Settings > Deep meta > Phone emulators).
+     Switch back any time: Android Settings > Apps > Default apps > Home app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.jdj212223_ctrl.hhlauncher" android:versionCode="1" android:versionName="1.0">
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+    </queries>
+    <application android:label="HH Launcher" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <activity android:name=".Home" android:exported="true" android:launchMode="singleTask" android:stateNotNeeded="true"
+            android:excludeFromRecents="true" android:screenOrientation="unspecified">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

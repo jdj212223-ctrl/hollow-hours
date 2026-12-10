@@ -75,6 +75,8 @@ pub fn whisper(g: &mut Game) -> Option<String> {
         if rand::gen_range(0, 2) == 0 {
             if let Some(l) = deepmeta::line(safe, &said) {
                 memories::with(|m| m.said.push(l.clone()));
+                // 8.0 chapter 9: sometimes it doesn't stay in the game. It comes from your desktop.
+                if rand::gen_range(0, 4) == 0 { desktop::notify("Hollow Hours", &l); }
                 return Some(l);
             }
         }

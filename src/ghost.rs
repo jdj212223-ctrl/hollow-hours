@@ -52,6 +52,7 @@ pub fn set_joining(on: bool) { JOINING.with(|j| j.set(on)); }
 fn with<R>(f: impl FnOnce(&mut Ghost) -> R) -> R { G.with(|g| f(&mut g.borrow_mut())) }
 
 pub fn active() -> bool { with(|s| s.on) }
+pub fn you_are_it() -> bool { with(|s| s.on && s.it == It::You) }
 pub fn height() -> f32 { with(|s| if s.on { s.h } else { 0.0 }) }
 pub fn grabbing() -> bool { with(|s| s.on && (s.hold[0] || s.hold[1])) }
 

@@ -42,6 +42,9 @@ pub fn eyes_of(g: &Game, k: usize) -> Option<Color> {
 pub fn held(name: &str) -> bool { NAME.with(|n| n.borrow().as_deref() == Some(name)) }
 thread_local! { static NAME: RefCell<Option<String>> = const { RefCell::new(None) }; }
 
+/// The colour of the family member walking one home right now (for the Hue lights).
+pub fn colour(g: &Game) -> Option<Color> { with(|h| h.pair).map(|(fam, _)| g.chars[fam].color) }
+
 /// Is this family member away (its body empty)?
 pub fn away(k: usize) -> bool { with(|h| h.pair.is_some_and(|p| p.0 == k)) }
 

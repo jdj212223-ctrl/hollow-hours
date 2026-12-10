@@ -17,6 +17,8 @@ thread_local! {
 }
 
 pub fn mode() -> Mode { MODE.with(|m| m.get()) }
+/// HUNTED pinged in the last two seconds.
+pub fn pinged() -> bool { mode() == Mode::Hunted && PING.with(|p| p.get()) > PING_EVERY - 2.0 }
 pub fn set(m: Mode) { MODE.with(|x| x.set(m)); PING.with(|p| p.set(45.0)); }
 
 const PING_EVERY: f32 = 45.0;

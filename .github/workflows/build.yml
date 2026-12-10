@@ -367,4 +367,13 @@ jobs:
             python3 ios/altstore-source.py "${tag#v}" "${{ github.run_number }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(stat -c %s $ipa)" \
               "https://github.com/${{ github.repository }}/releases/download/$tag/Hollow-Hours-iOS.ipa" > dist/altstore.json
           fi
+          # 8.0: the files only the phone-emulator feature uses (HH Launcher, the iPhone Simulator build) stay out of
+          # the downloads players see: they go to one separate pre-release ("emulator-files") the game fetches itself.
+          mkdir -p emu
+          for f in Hollow-Hours-Launcher.apk Hollow-Hours-iOS-Simulator.zip; do if [ -f "dist/$f" ]; then mv "dist/$f" emu/; fi; done
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Hollow Hours ${tag#v}" --notes-file notes.md $flags
+          if [ "$channel" = "release" ] && ls emu/* >/dev/null 2>&1; then
+            gh release view emulator-files >/dev/null 2>&1 || gh release create emulator-files --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Phone emulator files (the game downloads these itself)" --notes "Used only by Settings > Deep meta > Phone emulators. You don't need to download anything here."
+            gh release upload emulator-files emu/* --clobber
+          fi

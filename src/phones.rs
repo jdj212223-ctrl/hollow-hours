@@ -6,8 +6,9 @@
 //!  - iPhone (Xcode's Simulator): boots a simulated iPhone if none is running, installs the game, opens it. iOS lets no
 //!    app restyle other apps' icons and has no other home screens, so there it's just the game.
 //! Xcode can live anywhere: /Applications, any drive in /Volumes, or wherever Settings > Location points.
-//! The downloads come from the latest public release (Hollow-Hours-Android.apk, Hollow-Hours-Launcher.apk,
-//! Hollow-Hours-iOS-Simulator.zip), or from files you put in the game's `phones` folder yourself. Nothing is ever
+//! The downloads: the game's .apk from the latest public release; HH Launcher and the iPhone Simulator build from the
+//! separate "emulator-files" pre-release (kept out of the downloads players see); or files you put in the game's
+//! `phones` folder yourself. Nothing is ever
 //! removed or changed on the phone besides those installs and the home-screen choice.
 
 use super::*;
@@ -19,6 +20,8 @@ const ANDROID_PKG: &str = "io.github.jdj212223_ctrl.hollowhours";
 const LAUNCHER: &str = "io.github.jdj212223_ctrl.hhlauncher/.Home";
 const IOS_ID: &str = "io.github.jdj212223-ctrl.hollowhours";
 const DL: &str = "https://github.com/jdj212223-ctrl/hollow-hours/releases/latest/download";
+/// HH Launcher and the iPhone Simulator build live in their own pre-release, out of the downloads players see.
+const EMU: &str = "https://github.com/jdj212223-ctrl/hollow-hours/releases/download/emulator-files";
 
 /// The iPhones you can pick for the Simulator (Settings > Deep meta). The name must match an Xcode device type.
 pub const IPHONES: [&str; 8] = ["iPhone 17 Pro Max", "iPhone 17 Pro", "iPhone 17", "iPhone Air", "iPhone 16 Pro", "iPhone 16", "iPhone 16e", "iPhone SE (3rd generation)"];
@@ -116,11 +119,12 @@ fn adb() -> Option<PathBuf> {
 /// The phones folder (downloads, and files you put there yourself).
 fn dir() -> PathBuf { let d = platform::data_dir().join("phones"); let _ = std::fs::create_dir_all(&d); d }
 
-/// A release file: yours from the phones folder if it's there, else downloaded from the latest public release.
+/// A release file: yours from the phones folder if it's there, else downloaded (see the top of this file).
 fn fetch(name: &str) -> Result<PathBuf, String> {
     let p = dir().join(name);
     if p.is_file() && std::fs::metadata(&p).map(|m| m.len() > 1000).unwrap_or(false) { return Ok(p); }
-    let resp = crate::tls::get(&format!("{DL}/{name}")).timeout(std::time::Duration::from_secs(120)).call()
+    let base = if name == "Hollow-Hours-Android.apk" { DL } else { EMU };
+    let resp = crate::tls::get(&format!("{base}/{name}")).timeout(std::time::Duration::from_secs(120)).call()
         .map_err(|e| format!("{name} isn't in a public release yet ({e})"))?;
     let mut f = std::fs::File::create(&p).map_err(|e| e.to_string())?;
     std::io::copy(&mut resp.into_reader(), &mut f).map_err(|e| e.to_string())?;

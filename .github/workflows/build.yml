@@ -70,9 +70,20 @@ jobs:
           UNIVERSAL=1 sh macos/bundle.sh
           lipo -archs "Hollow Hours.app/Contents/MacOS/hollow-hours-game"
           ditto -c -k --keepParent "Hollow Hours.app" Hollow-Hours-macOS.zip
-          # The Mac installer: open it, drag Hollow Hours onto Applications.
-          mkdir -p dmg && cp -R "Hollow Hours.app" dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname "Hollow Hours" -srcfolder dmg -ov -format UDZO Hollow-Hours-macOS.dmg
+          # The Mac installer: open it and the window shows the night (macos/dmg-background*.png), the game on the
+          # left, Applications on the right and an arrow between. If that can't be made, the plain one instead.
+          brew install create-dmg >/dev/null 2>&1 || true
+          tiffutil -cathidpicheck macos/dmg-background.png macos/dmg-background@2x.png -out dmg-background.tiff || cp macos/dmg-background.png dmg-background.tiff
+          mkdir -p dmg-src && cp -R "Hollow Hours.app" dmg-src/
+          if ! create-dmg --volname "Hollow Hours" --volicon macos/HollowHours.icns --background dmg-background.tiff \
+              --window-pos 200 120 --window-size 600 400 --icon-size 110 --text-size 13 \
+              --icon "Hollow Hours.app" 150 190 --hide-extension "Hollow Hours.app" --app-drop-link 450 190 \
+              --no-internet-enable Hollow-Hours-macOS.dmg dmg-src/; then
+            echo "create-dmg failed: making the plain one"
+            rm -f Hollow-Hours-macOS.dmg
+            mkdir -p dmg && cp -R "Hollow Hours.app" dmg/ && ln -s /Applications dmg/Applications
+            hdiutil create -volname "Hollow Hours" -srcfolder dmg -ov -format UDZO Hollow-Hours-macOS.dmg
+          fi
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -223,12 +234,17 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           HH_QUEST=1 sh android/build-apk.sh
+      # 8.0: HH Launcher (the Hollow Hours home screen the game can put into BlueStacks). Never blocks a release.
+      - name: Build HH Launcher
+        continue-on-error: true
+        run: sh android/launcher/build-launcher.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Hollow-Hours-Android
           path: |
             Hollow-Hours-Android.apk
             Hollow-Hours-Quest.apk
+            Hollow-Hours-Launcher.apk
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -236,6 +252,7 @@ jobs:
           files: |
             Hollow-Hours-Android.apk
             Hollow-Hours-Quest.apk
+            Hollow-Hours-Launcher.apk
 
   # iPhone / iPad (.ipa). Unsigned: install it with Sideloadly or AltStore, which sign it with your own Apple ID.
   ios:
@@ -244,7 +261,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: cargo build --release --locked --target aarch64-apple-ios --bin hollow-hours
@@ -259,15 +276,31 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $base.${{ github.run_number }}" -c "Set :CFBundleVersion ${{ github.run_number }}" "$APP/Info.plist"
           cp ios/AppIcon60x60@2x.png ios/AppIcon76x76@2x.png "$APP/"
           zip -qr Hollow-Hours-iOS.ipa Payload
+      # 8.0: the same app for Xcode's iPhone Simulator (Apple Silicon Macs), so the game can install itself there.
+      # Never blocks a release.
+      - name: Build for the iPhone Simulator
+        continue-on-error: true
+        run: |
+          cargo build --release --locked --target aarch64-apple-ios-sim --bin hollow-hours
+          SIM=sim/HollowHours.app
+          mkdir -p "$SIM"
+          cp target/aarch64-apple-ios-sim/release/hollow-hours "$SIM/HollowHours"
+          cp Payload/HollowHours.app/Info.plist "$SIM/Info.plist"
+          cp ios/AppIcon60x60@2x.png ios/AppIcon76x76@2x.png "$SIM/"
+          (cd sim && zip -qr ../Hollow-Hours-iOS-Simulator.zip HollowHours.app)
       - uses: actions/upload-artifact@v4
         with:
           name: Hollow-Hours-iOS
-          path: Hollow-Hours-iOS.ipa
+          path: |
+            Hollow-Hours-iOS.ipa
+            Hollow-Hours-iOS-Simulator.zip
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Hollow-Hours-iOS.ipa
+          files: |
+            Hollow-Hours-iOS.ipa
+            Hollow-Hours-iOS-Simulator.zip
 
   # Every update that lands on main is released automatically once all builds pass: v2.4.<run>, with every
   # download attached and the changes since the last release as notes.

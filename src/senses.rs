@@ -4,8 +4,9 @@
 //!     webcam. You, live. Then something is standing behind you in it. Then the feed cuts.
 //!     The camera is only on for those few seconds (its light shows it). Frames stay in memory: never saved, never
 //!     uploaded, never sent to any AI. Panic (P) stops it at once.
-//!   - LOCATION: the city from your computer's own time zone setting (no internet lookup, nothing sent anywhere).
-//!     The infected know where you are. They say so.
+//!   - LOCATION: the city from your computer's own time zone setting. The infected know where you are. They say so.
+//!     8.0 chapter 9: and the weather there. That one asks Open-Meteo (a free weather service, no account): the
+//!     city's name goes out to find it, once a launch, and nothing else. Only with LOCATION on, only offline.
 
 use super::*;
 use std::cell::{Cell, RefCell};
@@ -52,6 +53,36 @@ pub fn place() -> Option<String> {
         }
         None
     }).clone()
+}
+
+/// The weather where you are right now: (what it's like, temperature in °C, is it day). Fetched once, in the
+/// background, the first time it's asked for (None until then, or if it can't be found).
+pub fn weather() -> Option<(&'static str, f32, bool)> {
+    static W: OnceLock<Mutex<Option<(&'static str, f32, bool)>>> = OnceLock::new();
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    let w = W.get_or_init(|| Mutex::new(None));
+    if !ASKED.swap(true, Ordering::SeqCst) {
+        if let Some(city) = place() {
+            std::thread::spawn(move || {
+                let get = |u: &str| -> Option<serde_json::Value> { crate::tls::get(u).timeout(std::time::Duration::from_secs(8)).call().ok()?.into_json().ok() };
+                let enc: String = city.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_string() } else { format!("%{:02X}", c as u32 & 0xff) }).collect();
+                let geo = get(&format!("https://geocoding-api.open-meteo.com/v1/search?name={enc}&count=1"))?;
+                let (lat, lon) = (geo["results"][0]["latitude"].as_f64()?, geo["results"][0]["longitude"].as_f64()?);
+                let now = get(&format!("https://api.open-meteo.com/v1/forecast?latitude={lat:.2}&longitude={lon:.2}&current=temperature_2m,weather_code,is_day"))?;
+                let c = &now["current"];
+                let r = (sky(c["weather_code"].as_i64()?), c["temperature_2m"].as_f64()? as f32, c["is_day"].as_i64() == Some(1));
+                if let Ok(mut m) = W.get()?.lock() { *m = Some(r); }
+                Some(())
+            });
+        }
+    }
+    w.lock().ok().and_then(|m| *m)
+}
+
+/// WMO weather codes, in words.
+pub fn sky(code: i64) -> &'static str {
+    match code { 0 => "clear", 1..=3 => "cloudy", 45 | 48 => "foggy", 51..=57 => "drizzling", 61..=67 | 80..=82 => "raining",
+        71..=77 | 85 | 86 => "snowing", 95..=99 => "a thunderstorm", _ => "strange" }
 }
 
 // ---------------- Camera ----------------
@@ -180,13 +211,26 @@ pub fn update(g: &mut Game, dt: f32) {
             let n = NEXT_PLACE.with(|n| { n.set(n.get() - dt); n.get() });
             if n <= 0.0 {
                 NEXT_PLACE.with(|n| n.set(rand::gen_range(160.0, 300.0)));
-                let lines = [
+                let mut lines = vec![
                     format!("(a whisper) how is {city} tonight?"),
                     format!("(radio, a voice you don't know) ...anyone still in {city}? we're coming. we know the street."),
                     format!("(a whisper) we have friends in {city}. they're closer than the house."),
                     format!("(radio) Helix network: {city} went quiet an hour ago. you didn't notice."),
                     format!("(a whisper) it's late in {city}. you should be asleep. we'll wait."),
                 ];
+                if g.net.is_none() {
+                    if let Some((sky, temp, day)) = weather() {
+                        let feel = if temp < 0.0 { "freezing" } else if temp < 10.0 { "cold" } else if temp < 22.0 { "mild" } else { "warm" };
+                        lines.push(match sky {
+                            "raining" | "drizzling" => format!("(a whisper) it's raining in {city}. {temp:.0} degrees. we can hear it on your window. can you hear us?"),
+                            "snowing" => format!("(a whisper) snow in {city}. {temp:.0} degrees. footprints show up so well in snow."),
+                            "a thunderstorm" => format!("(a whisper) a storm over {city}. the lights might go out. ours already did."),
+                            "foggy" => format!("(a whisper) fog in {city} tonight. you won't see us coming. you never do."),
+                            "clear" if !day => format!("(a whisper) clear sky over {city}. {temp:.0} degrees. good night for a walk. come outside."),
+                            _ => format!("(radio) {city}: {sky}, {temp:.0} degrees, {feel}. Helix advises: stay inside. lock the door."),
+                        });
+                    }
+                }
                 g.sfx.radio();
                 g.log.push(lines[rand::gen_range(0, lines.len())].clone());
             }

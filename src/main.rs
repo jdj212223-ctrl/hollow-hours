@@ -19,6 +19,16 @@ mod xr;
 mod hunt;
 mod pack;
 mod aero;
+mod prologue;
+mod modes;
+mod ghost;
+mod apps;
+mod firstperson;
+mod desktop;
+mod day;
+mod phones;
+mod play;
+mod body;
 mod fling;
 mod arg;
 mod launcher;
@@ -1002,6 +1012,7 @@ impl Game {
              in character, no emojis, no lists. Keep it family-friendly: spooky is fine, gore is not.",
             c.name, c.personality, map_name(c.map), self.time_text()
         );
+        if !c.infected { s += &format!(" You have a phone, a {}; you can mention it if it fits.", phones::phone_of(c.name)); }
         if self.infection && c.kind {
             s = format!(
                 "You are {}. Personality: {}. This is a survival game called Hollow Hours: every other AI got infected and hunts \
@@ -1139,6 +1150,7 @@ impl Game {
     }
 
     fn time_text(&self) -> String {
+        if day::active() { return day::clock(); }
         let mins = (self.clock / 2.0) as i32; // 2 real seconds = 1 game minute, starting at 23:00
         let h = (23 + mins / 60) % 24;
         format!("{:02}:{:02}", h, mins % 60)
@@ -1146,6 +1158,7 @@ impl Game {
 
     fn panic(&mut self) {
         // The panic key: everything stops, no questions asked.
+        apps::restore();
         for c in &mut self.chars {
             c.crazy = 0.0;
         }
@@ -1386,6 +1399,7 @@ fn network(g: &mut Game, dt: f32) {
                 }
             }
             Some("left") => g.remotes.retain(|x| x.id != from),
+            Some("ghost") => { let it = m["it"].as_str().unwrap_or("").to_string(); ghost::on_message(g, &from, &it); }
             // From the server's console.
             Some("announce") => {
                 let msg: String = m["msg"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(200).collect();
@@ -1521,6 +1535,8 @@ fn apply_world(g: &mut Game, m: &serde_json::Value) {
 fn start_classic(g: &mut Game, courage: Courage) {
     hunt::reset();
     pack::reset();
+    play::reset();
+    body::reset();
     fling::reset();
     tube::reset();
     reborn::reset();
@@ -1556,8 +1572,11 @@ fn start_classic(g: &mut Game, courage: Courage) {
 }
 
 fn start_infection(g: &mut Game) {
+    modes::set(modes::Mode::Normal);
     hunt::reset();
     pack::reset();
+    play::reset();
+    body::reset();
     fling::reset();
     tube::reset();
     reborn::reset();
@@ -1758,6 +1777,9 @@ fn sees_at(m: usize, from: Vec2, to: Vec2, hidden: bool, sight: f32) -> bool {
 }
 
 fn update_infection(g: &mut Game, dt: f32) {
+    modes::update(g, dt);
+    // 8.0 chapter 6: the first minutes of the night, played (prologue.rs).
+    prologue::update(g, dt);
     g.survived += dt;
     // A Peaceful world: nothing to eat or drink for, and nothing to catch.
     if g.peaceful { g.food = 1.0; g.water = 1.0; g.inf = 0.0; g.weak_t = 0.0; }
@@ -1872,6 +1894,8 @@ fn update_infection(g: &mut Game, dt: f32) {
     }
     // ...and Clawd flings any infected that gets close.
     fling::update(g, dt);
+    // 8.0 chapter 5: hiding as a held breath, throwing cans (T), and 3:28.
+    play::update(g, dt);
     // Touching you spreads the infection (fast); being right beside you spreads it slowly. Every player's own game
     // works this out for them (online too), from where the infected are.
     // Disguised (and acting calm): they take you for one of them, so nothing spreads to you.
@@ -2345,6 +2369,7 @@ async fn main() {
     // 7.1: the launcher opens first (unless it's switched off, or something wants the title or a room right away).
     if !settings::with(|s| s.skip_launcher) && std::env::var_os("HOLLOW_SKIP_LAUNCHER").is_none() { g.screen = Screen::Launcher; }
     shaders::init();
+    apps::restore();
     arg::start(site());
     // HOLLOW_ROOM=CODE: join a multiplayer room straight away (Infection mode, or Peaceful with HOLLOW_PEACEFUL=1).
     g.peaceful = std::env::var("HOLLOW_PEACEFUL").is_ok();
@@ -2375,6 +2400,17 @@ async fn main() {
         g.mac.tab = tab.parse().unwrap_or(0);
         if g.mac.tab == 1 { g.mac.open = Some(0); }
         if g.mac.tab == 0 { g.mac.input = "Hi Ember. Is this really a Mac Studio? What happened to everyone?".into(); mac::send(&mut g); }
+    } else if demo.as_deref() == Some("prologue") {
+        // HOLLOW_DEMO=prologue: Infection, starting with the played first minutes of the night.
+        start_infection(&mut g);
+        prologue::arm();
+        prologue::begin(&mut g);
+        g.screen = Screen::Play;
+    } else if demo.as_deref() == Some("328") {
+        // HOLLOW_DEMO=328: Infection, a few seconds before 3:28.
+        start_infection(&mut g);
+        g.clock = (4.0 * 60.0 + 28.0) * 2.0 - 4.0;
+        g.screen = Screen::Play;
     } else if demo.as_deref() == Some("yeet") {
         // HOLLOW_DEMO=yeet: Infection, you and Clawd in the house's long hall, one infected coming down it.
         start_infection(&mut g);
@@ -2477,6 +2513,13 @@ async fn main() {
         for c in g.chars.iter_mut() { c.stun = 9999.0; }
     } else if demo.as_deref() == Some("intro") {
         begin_intro(&mut g, None);
+    } else if demo.as_deref() == Some("scare") {
+        start_infection(&mut g);
+        g.screen = Screen::Play;
+        g.scare_t = std::env::var("HOLLOW_SCARE_LEN").ok().and_then(|v| v.parse().ok()).unwrap_or(0.9);
+        g.scare_face = Color::new(0.4, 0.7, 0.4, 1.0);
+    } else if demo.as_deref() == Some("day") {
+        day::begin(&mut g, None);
     } else if demo.as_deref() == Some("market") {
         start_infection(&mut g);
         g.map = 3;
@@ -2693,18 +2736,20 @@ async fn main() {
                 let mut play = launcher::update(&mut g, get_frame_time());
                 play |= launcher::draw(&mut g, &view, &cam);
                 if play { g.screen = Screen::Title; }
-                else if pressed(KeyCode::Escape) { memories::save(); g.updater.install(); break; }
+                else if launcher::wants_quit(&g) || launcher::shut_down() { memories::save(); g.updater.install(); break; }
             }
             Screen::Title if rewrite::changelog_up() => rewrite::changelog(get_frame_time()),
             Screen::Title if rewrite::updating() => { title::draw(&g, &view, &cam); rewrite::fake_update(get_frame_time()); }
             Screen::Title => {
+                if ghost::active() { ghost::end(&mut g); }
+                ghost::set_joining(false);
                 let act = title::update(&mut g, get_frame_time());
                 title::draw(&g, &view, &cam);
                 reborn::draw_wake(&mut g, get_frame_time());
                 if act == Some('1') { start_classic(&mut g, Courage::Brave); g.screen = Screen::Play; }
                 if act == Some('2') { start_classic(&mut g, Courage::Normal); g.screen = Screen::Play; }
                 if act == Some('3') { start_classic(&mut g, Courage::Phobias); g.screen = Screen::PickPhobias; }
-                if act == Some('4') { let local = local_mods(); apply_contents(&mut g, &local); begin_intro(&mut g, None); }
+                if act == Some('4') { let local = local_mods(); apply_contents(&mut g, &local); day::begin(&mut g, None); }
                 if act == Some('5') {
                     // NIGHTMARE INFECTION: straight in, no story.
                     let local = local_mods();
@@ -2714,10 +2759,19 @@ async fn main() {
                     start_infection(&mut g);
                     g.screen = Screen::Play;
                 }
+                if act == Some('6') || act == Some('7') {
+                    // 8.0 chapter 9: BLACKOUT and HUNTED, straight in.
+                    let local = local_mods();
+                    apply_contents(&mut g, &local);
+                    g.world = None;
+                    start_infection(&mut g);
+                    modes::set(if act == Some('6') { modes::Mode::Blackout } else { modes::Mode::Hunted });
+                    g.screen = Screen::Play;
+                }
                 if act == Some('S') { story::start(&mut g); }
                 if act == Some('U') && g.updater.install() { memories::save(); break; }
                 if act == Some('W') { g.worlds_sel = 0; g.worlds_del = false; g.screen = Screen::Worlds; }
-                if act == Some('I') { begin_intro(&mut g, None); }
+                if act == Some('I') { day::begin(&mut g, None); }
                 if act == Some('M') { g.screen = Screen::Consent; }
                 if act == Some('O') { settings::open(&mut g, false); }
                 if act == Some('B') { serverlist::refresh(&mut g); refresh_servers(&mut g); g.screen = Screen::Servers; }
@@ -2745,6 +2799,11 @@ async fn main() {
                         pclink::set_enabled(true);
                         g.pclink = g.account.as_ref().map(|a| pclink::start(&net_base(), &a.token));
                     }
+                }
+                if act == Some('G') { ghost::begin(&mut g, None); }
+                if act == Some('H') {
+                    if g.account.is_some() { g.room_input.clear(); while get_char_pressed().is_some() {} ghost::set_joining(true); g.screen = Screen::JoinRoom; }
+                    else { g.login_email.clear(); g.login_pw.clear(); g.login_field = 0; g.status = "Private rooms need an account: log in first.".into(); while get_char_pressed().is_some() {} g.screen = Screen::Login; }
                 }
                 if act == Some('J') {
                     if g.account.is_some() { g.room_input.clear(); while get_char_pressed().is_some() {} g.screen = Screen::JoinRoom; }
@@ -2898,7 +2957,15 @@ async fn main() {
                     if (ch.is_ascii_alphanumeric() || ".-:/_".contains(ch)) && g.room_input.len() < 80 { g.room_input.push(ch); }
                 }
                 if pressed(KeyCode::Backspace) { g.room_input.pop(); }
-                if pressed(KeyCode::Enter) && g.room_input.trim().len() >= 3 {
+                if ghost::joining() {
+                    ui::text("GHOST: type a friend's room code, or press Enter with it empty to make a new private room.", ui::LEFT + 24.0, 330.0, 16.0, ui::accent());
+                    if pressed(KeyCode::Enter) {
+                        let code: String = g.room_input.trim().chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect::<String>().to_uppercase();
+                        let code = if code.len() >= 4 { code } else { ghost::new_code() };
+                        ghost::set_joining(false);
+                        ghost::begin(&mut g, Some(code));
+                    }
+                } else if pressed(KeyCode::Enter) && g.room_input.trim().len() >= 3 {
                     let typed = g.room_input.trim().to_string();
                     match serverlist::resolve(&typed) {
                         // A server on the official site: the story intro, then in (with its mods).
@@ -2932,7 +2999,7 @@ async fn main() {
                     "",
                     "NEW, each with its own yes (off unless you turn it on):",
                     if g.meta.camera { "  C  CAMERA: ON. For a few seconds at a time, your webcam shows up in the game." } else { "  C  CAMERA: off. (On: for a few seconds at a time, your webcam shows up in the game.)" },
-                    if g.meta.location { "  G  LOCATION: ON. They know your city (from your time zone setting)." } else { "  G  LOCATION: off. (On: they know your city, from your time zone setting.)" },
+                    if g.meta.location { "  G  LOCATION: ON. They know your city (time zone) and its weather (asks Open-Meteo)." } else { "  G  LOCATION: off. (On: your city, from your time zone, and its weather.)" },
                     "  Camera frames stay in memory: never saved, uploaded or sent to any AI. Your city is never sent anywhere.",
                     "",
                     "It only ever creates its OWN new files. It never changes, moves or deletes yours.",
@@ -3085,6 +3152,8 @@ async fn main() {
                         if m.x < edge { dm.x -= 6.0; } else if m.x > w - edge { dm.x += 6.0; }
                     }
                     let (sens, inv) = settings::with(|s| (s.mouse_sens, s.invert_y));
+                    // Ghost: while a hand holds on, the mouse drags you instead of turning your head.
+                    if ghost::mouse(&g, dm) { dm = Vec2::ZERO; }
                     g.yaw += dm.x * 0.0035 * sens;
                     g.pitch = (g.pitch - dm.y * 0.0035 * sens * if inv { -1.0 } else { 1.0 }).clamp(-1.1, 1.1);
                 }
@@ -3183,6 +3252,7 @@ async fn main() {
     }
     g.vest.play(haptics::Effect::StopAll);
     g.hue.shutdown();
+    apps::restore();
 }
 
 /// A key pressed this frame, on the keyboard or by a controller button standing for it (see pad.rs).
@@ -3284,7 +3354,13 @@ fn update(g: &mut Game, dt: f32) {
     if g.screen == Screen::Play && story::update(g, dt) { return; }
     // The Minecraft question holds the game too: nothing moves while you decide.
     if g.screen == Screen::Play && mclink::asking() { return; }
+    // 8.0 chapter 8: the day before has the controls while something of it is open.
+    if g.screen == Screen::Play && day::update(g, dt) { return; }
+    // 8.0 chapter 9: HOLLOW HOURS GHOST.
+    if g.screen == Screen::Play { ghost::update(g, dt); }
     pymod::update(g, dt);
+    phones::tick(g);
+    apps::tick(g, dt);
     rewrite::tick(g, dt);
     tube::update(g, dt);
     reborn::tick(g, dt);
@@ -3399,6 +3475,8 @@ fn update(g: &mut Game, dt: f32) {
         g.voice.set_talking(None);
     }
     if g.screen == Screen::Play { passage::update(g, dt); } else { g.pass = None; }
+    // Hiding: you still have to breathe (and not breathing is how you stay quiet in there).
+    if g.screen == Screen::Play && g.hidden && !g.lost_control { body::breathe(g, dt); }
     if g.screen == Screen::Play && !g.hidden && !g.lost_control {
         let mut d = Vec2::ZERO;
         if g.view3d {
@@ -3465,20 +3543,24 @@ fn update(g: &mut Game, dt: f32) {
             g.stamina = (g.stamina + dt / if d == Vec2::ZERO { 5.0 } else { 8.0 }).min(1.0);
             if g.winded && g.stamina >= 0.35 { g.winded = false; }
         }
-        if d != Vec2::ZERO {
-            let speed = if g.sneaking { g.rules.sneak } else if g.sprinting { g.rules.player_speed * 1.65 } else { g.rules.player_speed }
-                * if g.weak_t > 0.0 { 0.6 } else { 1.0 };
-            if !g.sneaking { g.noise = if g.sprinting { 1.7 } else { 1.0 }; }
-            let step = d.normalize() * speed * T * dt;
+        // 8.0 chapter 3: momentum, the slide (Ctrl while sprinting), and faster sprinting (body.rs).
+        if d != Vec2::ZERO && !g.sneaking { g.noise = g.noise.max(if g.sprinting { 1.7 } else { 1.0 }); }
+        let step = if ghost::active() { ghost::locomotion(g, d, dt) } else { body::step(g, d, g.sprinting, dt) };
+        if step != Vec2::ZERO {
             let r = 10.0;
             let nx = g.pos.x + step.x;
-            if !solid(g.map, nx + r * step.x.signum(), g.pos.y) { g.pos.x = nx; }
+            let bx = solid(g.map, nx + r * step.x.signum(), g.pos.y);
+            if !bx { g.pos.x = nx; }
             let ny = g.pos.y + step.y;
-            if !solid(g.map, g.pos.x, ny + r * step.y.signum()) { g.pos.y = ny; }
+            let by = solid(g.map, g.pos.x, ny + r * step.y.signum());
+            if !by { g.pos.y = ny; }
+            body::bump(bx, by);
+            if ghost::active() { ghost::bump(bx, by); }
         }
-        // Footsteps: loud walking, soft sneaking.
+        // Footsteps: loud walking, soft sneaking (none while you slide).
         g.step_t -= dt;
-        if d != Vec2::ZERO && g.step_t <= 0.0 {
+        let moving = body::get().vel.length() > 0.8 * T && body::get().slide <= 0.0;
+        if moving && g.step_t <= 0.0 {
             g.sfx.step(!g.sneaking);
             g.step_t = if g.sneaking { 0.55 } else if g.sprinting { 0.2 } else { 0.32 };
         }
@@ -3486,6 +3568,8 @@ fn update(g: &mut Game, dt: f32) {
         let (tx, ty) = ((g.pos.x / T) as i32, (g.pos.y / T) as i32);
         // 7.2: the Aero Atrium calms you, talks to you, and keeps you the first time you try the door.
         aero::tick(g, dt);
+        // 8.0: your heart and lungs.
+        body::breathe(g, dt);
         if g.pass.is_none() {
             if let Some((m, at)) = door(tile(g.map, tx, ty), g.map) { if !aero::hold(g) { passage::start(g, tx, ty, m, at); } }
         }

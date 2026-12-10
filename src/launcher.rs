@@ -1,16 +1,13 @@
-//! The launcher (7.1): what opens first. A client with a sidebar of tabs over the dimmed living room:
-//!  - Play: the big button, what's new, and what the game will start with (shader, mods, account, drive).
-//!  - Mods: your local mods, each switched on or off.
-//!  - Shaders: a look over the whole game (built-in, or your own GLSL files), live, with a strength slider.
-//!  - Account: who you're logged in as; log in or out.
-//!  - Settings: where the game keeps its files (move them to another drive, the main one or an external one),
-//!    reset the cache, and the game's full settings.
-//! Keys: Tab / Shift+Tab or 1-5 change tab, Up/Down choose, Enter does it, Left/Right the slider, P plays, Esc quits.
+//! The launcher. 8.0 chapter 1: HollowOS. The launcher is a little computer now: a wallpaper, desktop icons, one
+//! window at a time (drag it by its title bar), a taskbar with a start orb and a clock that always says 3:28 AM.
+//!  - Hollow Hours.exe: play.  - What's new / Mods / Shaders / Account / Settings: the 7.1 tabs, now windows.
+//!  - notes.txt and the Trash: someone else's files. Nobody remembers putting them there.
+//! Keys: arrows pick an icon, Enter opens it, Tab / 1-5 open the windows, Esc closes a window (or quits), P plays.
+//! Inside a window: Up/Down choose, Enter does it, Left/Right the shader slider.
 
 use super::*;
 
 pub const TABS: [&str; 5] = ["Play", "Mods", "Shaders", "Account", "Settings"];
-const SIDE: f32 = 236.0;
 
 #[derive(Default)]
 pub struct State {
@@ -30,7 +27,41 @@ pub struct State {
     mods: Vec<(String, serde_json::Value)>,
     shaders: Vec<String>,
     looked: Option<usize>,
+    /// 8.0: the open window (0-4 the tabs, 5 notes.txt, 6 the Trash), where it is, and a drag in progress.
+    pub win: Option<usize>,
+    win_pos: Option<Vec2>,
+    drag: Option<Vec2>,
+    /// The highlighted desktop icon, the start menu, the last click (for double-clicks).
+    icon_sel: usize,
+    start_open: bool,
+    last_click: (usize, f64),
+    /// Esc closed a window this frame (so it doesn't also quit).
+    esc_used: bool,
 }
+
+/// The desktop icons: (label, what opening it does). Opening: 0 = play, 1..=5 the tab windows 0..=4, 6 notes, 7 trash.
+const ICONS: [&str; 8] = ["Hollow Hours.exe", "What's new", "Mods", "Shaders", "Account", "Settings", "notes.txt", "Trash"];
+/// The window titles.
+const WINS: [&str; 7] = ["What's new", "Mods", "Shaders", "Account", "Settings", "notes.txt - Notepad", "Trash"];
+const WIN_W: f32 = 690.0;
+const WIN_H: f32 = 540.0;
+const BAR: f32 = 44.0;
+
+/// Opens a window (one at a time), on the tab it shows.
+fn open(l: &mut State, w: usize) {
+    l.start_open = false;
+    if l.win != Some(w) { l.win_pos = None; }
+    l.win = Some(w);
+    if w < 5 { set_tab(l, w); } else { l.msg.clear(); l.confirm = None; }
+}
+
+/// Opening a desktop icon. True = play.
+fn open_icon(l: &mut State, i: usize) -> bool {
+    match i { 0 => true, 1..=5 => { open(l, i - 1); false } 6 => { open(l, 5); false } _ => { open(l, 6); false } }
+}
+
+/// Esc: is it quitting (no window or menu was closed by it this frame)?
+pub fn wants_quit(g: &Game) -> bool { pressed(KeyCode::Escape) && !g.launcher.esc_used }
 
 /// The things counted as cache: downloaded copies the game can fetch again. Never saves, worlds, mods you made,
 /// settings or your login.
@@ -102,7 +133,7 @@ fn items(g: &Game) -> usize {
         1 => l.mods.len() + 2,                    // each mod, open folder, get more online
         2 => shader_choices(l).len() + 2,         // each shader, open folder, reload
         3 => if g.account.is_some() { 3 } else { 2 }, // log in/out (+ servers), website
-        4 => l.vols.len() + 3,                    // each drive, reset cache, open folder, all settings
+        4 => l.vols.len() + 4,                    // each drive, reset cache, open folder, all settings, find Xcode
         _ => 1,
     }
 }
@@ -110,24 +141,51 @@ fn items(g: &Game) -> usize {
 /// What happens this frame: returns true when Play was chosen (go to the title).
 pub fn update(g: &mut Game, dt: f32) -> bool {
     g.launcher.t += dt;
-    if g.launcher.looked != Some(g.launcher.tab) { refresh(&mut g.launcher); }
-    let shift = down(KeyCode::LeftShift) || down(KeyCode::RightShift);
-    if pressed(KeyCode::Tab) { let t = (g.launcher.tab + if shift { TABS.len() - 1 } else { 1 }) % TABS.len(); set_tab(&mut g.launcher, t); }
-    for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4)] {
-        if pressed(k) { set_tab(&mut g.launcher, i); }
+    g.launcher.esc_used = false;
+    if booting(g.launcher.t) { return false; }
+    if pressed(KeyCode::Escape) {
+        if g.launcher.start_open { g.launcher.start_open = false; g.launcher.esc_used = true; }
+        else if g.launcher.win.is_some() { g.launcher.win = None; g.launcher.esc_used = true; }
     }
-    let n = items(g).max(1);
-    if pressed(KeyCode::Down) { g.launcher.sel = (g.launcher.sel + 1) % n; g.launcher.confirm = None; }
-    if pressed(KeyCode::Up) { g.launcher.sel = (g.launcher.sel + n - 1) % n; g.launcher.confirm = None; }
-    g.launcher.sel = g.launcher.sel.min(n - 1);
-    if g.launcher.tab == 2 {
-        let step = if pressed(KeyCode::Right) { 0.1 } else if pressed(KeyCode::Left) { -0.1 } else { 0.0 };
-        if step != 0.0 { settings::set(|s| s.shader_strength = (s.shader_strength + step).clamp(0.0, 1.0)); }
+    let shift = down(KeyCode::LeftShift) || down(KeyCode::RightShift);
+    if pressed(KeyCode::Tab) {
+        let cur = g.launcher.win.filter(|&w| w < 5).unwrap_or(if shift { 0 } else { TABS.len() - 1 });
+        let t = (cur + if shift { TABS.len() - 1 } else { 1 }) % TABS.len();
+        open(&mut g.launcher, t);
+    }
+    for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4)] {
+        if pressed(k) { open(&mut g.launcher, i); }
     }
     if pressed(KeyCode::P) { return true; }
-    if pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) { return act(g, g.launcher.sel); }
+    match g.launcher.win {
+        Some(w) if w < 5 => {
+            if g.launcher.looked != Some(g.launcher.tab) { refresh(&mut g.launcher); }
+            let n = items(g).max(1);
+            if pressed(KeyCode::Down) { g.launcher.sel = (g.launcher.sel + 1) % n; g.launcher.confirm = None; }
+            if pressed(KeyCode::Up) { g.launcher.sel = (g.launcher.sel + n - 1) % n; g.launcher.confirm = None; }
+            g.launcher.sel = g.launcher.sel.min(n - 1);
+            if g.launcher.tab == 2 {
+                let step = if pressed(KeyCode::Right) { 0.1 } else if pressed(KeyCode::Left) { -0.1 } else { 0.0 };
+                if step != 0.0 { settings::set(|s| s.shader_strength = (s.shader_strength + step).clamp(0.0, 1.0)); }
+            }
+            if pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) { return act(g, g.launcher.sel); }
+        }
+        Some(_) => {}
+        None => {
+            let n = ICONS.len();
+            let l = &mut g.launcher;
+            if pressed(KeyCode::Down) { l.icon_sel = (l.icon_sel + 1) % n; }
+            if pressed(KeyCode::Up) { l.icon_sel = (l.icon_sel + n - 1) % n; }
+            if pressed(KeyCode::Right) { l.icon_sel = (l.icon_sel + 5).min(n - 1); }
+            if pressed(KeyCode::Left) { l.icon_sel = l.icon_sel.saturating_sub(5); }
+            if pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) { let i = l.icon_sel; return open_icon(l, i); }
+        }
+    }
     false
 }
+
+/// The first second and a half: HollowOS starting up (skipped with reduce motion).
+fn booting(t: f32) -> bool { t < 1.5 && !settings::FULL.reduce_motion }
 
 /// Does the chosen thing on this tab. True = play.
 fn act(g: &mut Game, i: usize) -> bool {
@@ -231,6 +289,9 @@ fn act(g: &mut Game, i: usize) -> bool {
                 let freed = reset_cache();
                 g.launcher.msg = format!("Cache reset: {} freed.", platform::human_size(freed));
                 refresh(&mut g.launcher);
+            } else if i == nv + 3 {
+                g.launcher.msg = if cfg!(target_os = "macos") { crate::phones::pick_xcode(); "Show the game where Xcode is (any drive)...".into() }
+                                 else { "Xcode only runs on a Mac.".into() };
             } else if i == nv + 1 {
                 platform::open_folder(&platform::data_dir());
                 g.launcher.msg = format!("Opened {}.", platform::data_dir().display());
@@ -242,17 +303,6 @@ fn act(g: &mut Game, i: usize) -> bool {
         _ => {}
     }
     false
-}
-
-/// A small line icon for each tab, drawn (no font needed).
-fn icon(k: usize, x: f32, y: f32, c: Color) {
-    match k {
-        0 => draw_triangle(vec2(x, y - 8.0), vec2(x, y + 8.0), vec2(x + 13.0, y), c),
-        1 => { for (dx, dy) in [(0.0, -7.0), (7.0, -7.0), (0.0, 0.0), (7.0, 0.0)] { draw_rectangle_lines(x + dx, y + dy, 6.0, 6.0, 1.5, c); } }
-        2 => { draw_circle_lines(x + 6.0, y, 7.5, 1.5, c); draw_circle(x + 6.0, y, 3.0, c); }
-        3 => { draw_circle_lines(x + 6.0, y - 4.0, 4.0, 1.5, c); draw_rectangle_lines(x - 1.0, y + 3.0, 14.0, 6.0, 1.5, c); }
-        _ => { for i in 0..3 { let yy = y - 6.0 + i as f32 * 6.0; draw_line(x, yy, x + 14.0, yy, 1.5, c); draw_rectangle(x + [3.0, 9.0, 5.0][i], yy - 2.0, 3.0, 4.0, c); } }
-    }
 }
 
 /// A button: returns true when clicked. `on` = it's the chosen one (keyboard).
@@ -299,80 +349,305 @@ fn wrap(s: &str, size: f32, w: f32) -> Vec<String> {
     lines
 }
 
-/// Draws the launcher (and handles the mouse). Returns true when Play was clicked.
+/// Draws HollowOS (and handles the mouse). Returns true when the game was started.
 pub fn draw(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> bool {
+    let _ = (view, cam);
     let t = g.launcher.t;
-    // The living room behind it all, dimmed: the game is right there, waiting.
-    if reborn::on() { cutscene3d::reborn_title(view, cam, t, &[]); } else { cutscene3d::title(view, cam, t, &[], 0.0); }
     let (x0, w0) = (-margin(), vw());
-    let sh = ui::shade();
     let (ink, soft, dim, warm) = (ui::ink(), ui::soft(), ui::dim(), ui::warm());
     let al = |c: Color, k: f32| Color::new(c.r, c.g, c.b, c.a * k);
-    draw_rectangle(x0, 0.0, w0, VH, al(sh, 0.72));
-    for k in 0..12 {
-        let f = k as f32 / 12.0;
-        draw_rectangle(x0 + SIDE, 0.0, 30.0 * (1.0 - f) + 1.0, VH, al(BLACK, 0.04));
-        draw_rectangle(x0, VH - 140.0 + f * 140.0, w0, 140.0 / 12.0 + 1.0, al(sh, 0.6 * f));
-    }
+    if booting(t) { boot(t); return false; }
+    wallpaper(t);
     let mut play = false;
+    let (mx, my) = virtual_mouse();
+    let click = is_mouse_button_pressed(MouseButton::Left);
+    let now = get_time();
 
-    // ---- The sidebar ----
-    // 7.2 Aero: a glass sidebar, deep blue going teal, with a shine down its left and a light edge.
-    for k in 0..20 {
-        let f = k as f32 / 20.0;
-        draw_rectangle(x0, VH * f, SIDE, VH / 20.0 + 1.0, al(ui::mix(Color::new(0.04, 0.12, 0.24, 1.0), Color::new(0.03, 0.22, 0.28, 1.0), f), 0.94));
+    // ---- Desktop icons (two columns) ----
+    let mut on_icon = false;
+    for (i, name) in ICONS.iter().enumerate() {
+        let (ix, iy) = (x0 + 22.0 + (i / 5) as f32 * 104.0, 18.0 + (i % 5) as f32 * 100.0);
+        let (over, c) = ui::hit(ix, iy, 92.0, 92.0);
+        let chosen = g.launcher.icon_sel == i && g.launcher.win.is_none();
+        if chosen || over { ui::rrect(ix, iy, 92.0, 92.0, 8.0, al(warm, if chosen { 0.22 } else { 0.1 })); }
+        if chosen { ui::rrect_lines(ix, iy, 92.0, 92.0, 8.0, 1.0, al(warm, 0.7)); }
+        desk_icon(i, ix + 46.0, iy + 34.0, t);
+        let tw = measure_text(name, None, 14, 1.0).width;
+        draw_text(name, ix + 46.0 - tw / 2.0 + 1.0, iy + 82.0, 14.0, Color::new(0.0, 0.0, 0.0, 0.8));
+        draw_text(name, ix + 46.0 - tw / 2.0, iy + 81.0, 14.0, WHITE);
+        if c && g.launcher.win.is_none() || c && !in_window(g, mx, my) {
+            on_icon = true;
+            let (last, at) = g.launcher.last_click;
+            g.launcher.icon_sel = i;
+            g.launcher.start_open = false;
+            if last == i && now - at < 0.45 { if open_icon(&mut g.launcher, i) { play = true; } g.launcher.last_click = (99, 0.0); }
+            else { g.launcher.last_click = (i, now); }
+        }
     }
-    draw_rectangle(x0, 0.0, SIDE * 0.45, VH, Color::new(1.0, 1.0, 1.0, 0.035));
-    draw_rectangle(x0 + SIDE - 1.0, 0.0, 1.0, VH, al(ink, 0.3));
-    let blink = if (t * 1.2).fract() < 0.7 || settings::FULL.reduce_motion { 1.0 } else { 0.25 };
-    draw_circle(x0 + 28.0, 36.0, 6.0, al(ui::accent(), blink));
-    draw_circle(x0 + 26.5, 34.0, 2.0, Color::new(1.0, 1.0, 1.0, 0.8 * blink));
-    ui::text("HOLLOW", x0 + 40.0, 42.0, 30.0, ink);
-    ui::text("HOURS", x0 + 40.0, 70.0, 30.0, ink);
-    ui::rrect(x0 + 40.0, 79.0, 44.0, 4.0, 2.0, warm);
-    ui::text(&format!("LAUNCHER  {}", ui::short_version()), x0 + 40.0, 100.0, 13.0, dim);
-    for (i, name) in TABS.iter().enumerate() {
-        let y = 136.0 + i as f32 * 50.0;
-        let on = g.launcher.tab == i;
-        let (over, click) = ui::hit(x0 + 12.0, y, SIDE - 24.0, 42.0);
-        if click { set_tab(&mut g.launcher, i); }
-        if on {
-            ui::rrect(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, al(warm, 0.28));
-            ui::gloss(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, 1.3);
-            ui::rrect_lines(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, 1.0, al(warm, 0.8));
-        } else if over { ui::rrect(x0 + 12.0, y, SIDE - 24.0, 42.0, 12.0, al(ink, 0.06)); }
-        let c = if on { warm } else if over { ink } else { soft };
-        icon(i, x0 + 32.0, y + 21.0, c);
-        ui::text(name, x0 + 60.0, y + 28.0, 20.0, if on { ink } else { c });
-        ui::text(&format!("{}", i + 1), x0 + SIDE - 38.0, y + 27.0, 13.0, dim);
+    // The first time: a balloon by the game's icon.
+    if g.launcher.win.is_none() && t < 14.0 {
+        let (bx, by) = (x0 + 236.0, 34.0);
+        ui::rrect(bx, by, 220.0, 46.0, 10.0, Color::new(0.97, 0.98, 1.0, 0.95));
+        draw_triangle(vec2(bx, by + 16.0), vec2(bx, by + 30.0), vec2(bx - 10.0, by + 23.0), Color::new(0.97, 0.98, 1.0, 0.95));
+        draw_text("Double-click to play", bx + 14.0, by + 20.0, 16.0, Color::new(0.1, 0.12, 0.16, 1.0));
+        draw_text("(or press P)", bx + 14.0, by + 37.0, 13.0, Color::new(0.35, 0.38, 0.45, 1.0));
     }
-    // Who you are, and the play button, at the bottom of the sidebar.
-    let ay = VH - 150.0;
-    draw_rectangle(x0 + 20.0, ay - 12.0, SIDE - 40.0, 1.0, al(ink, 0.1));
-    let name = g.account.as_ref().map(|a| a.name.clone());
-    let initial = name.as_deref().and_then(|n| n.chars().next()).unwrap_or('?').to_ascii_uppercase();
-    draw_rectangle(x0 + 24.0, ay, 34.0, 34.0, if name.is_some() { al(warm, 0.85) } else { al(ink, 0.12) });
-    ui::text(&initial.to_string(), x0 + 33.0, ay + 25.0, 22.0, if name.is_some() { Color::new(0.05, 0.05, 0.06, 1.0) } else { soft });
-    ui::text(&name.clone().unwrap_or_else(|| "Not logged in".into()), x0 + 68.0, ay + 15.0, 17.0, ink);
-    ui::text(if name.is_some() { "Online ready" } else { "Offline: Account tab" }, x0 + 68.0, ay + 32.0, 13.0, dim);
-    if button("PLAY", x0 + 20.0, VH - 92.0, SIDE - 40.0, 54.0, g.launcher.tab == 0 && g.launcher.sel == 0, true) { play = true; }
 
-    // ---- The content ----
-    let cx = x0 + SIDE + 44.0;
-    let cw = (VW + margin()) - cx - 44.0;
-    let tab = g.launcher.tab;
+    // ---- The window ----
+    if let Some(w) = g.launcher.win {
+        let pos = g.launcher.win_pos.unwrap_or(vec2(x0 + w0 / 2.0 - WIN_W / 2.0 + 90.0, (VH - BAR - WIN_H) / 2.0));
+        // Dragging by the title bar.
+        if is_mouse_button_down(MouseButton::Left) {
+            if let Some(off) = g.launcher.drag {
+                let p = vec2(mx, my) - off;
+                g.launcher.win_pos = Some(vec2(p.x.clamp(x0 - WIN_W + 120.0, x0 + w0 - 120.0), p.y.clamp(0.0, VH - BAR - 30.0)));
+            } else if click && mx >= pos.x && mx <= pos.x + WIN_W - 40.0 && my >= pos.y && my <= pos.y + 30.0 {
+                g.launcher.drag = Some(vec2(mx, my) - pos);
+            }
+        } else { g.launcher.drag = None; }
+        let pos = g.launcher.win_pos.unwrap_or(pos);
+        if frame(pos, WINS[w], w, t) { g.launcher.win = None; }
+        else if w < 5 {
+            if g.launcher.looked != Some(g.launcher.tab) { refresh(&mut g.launcher); }
+            let (cx, top, cw) = (pos.x + 24.0, pos.y + 44.0, WIN_W - 48.0);
+            if let Some(i) = content(g, w, cx, top, cw) { if act(g, i) { play = true; } }
+            if !g.launcher.msg.is_empty() {
+                let msg = g.launcher.msg.clone();
+                let c = if g.launcher.confirm.is_some() { ui::accent() } else { warm };
+                let lines = wrap(&msg, 15.0, cw - 30.0);
+                let h = 12.0 + lines.len() as f32 * 19.0;
+                let y = pos.y + WIN_H - 12.0 - h;
+                ui::rrect(cx, y, cw, h, 8.0, Color::new(0.0, 0.0, 0.0, 0.7));
+                draw_rectangle(cx, y + 4.0, 3.0, h - 8.0, c);
+                for (k, l) in lines.iter().enumerate() { ui::text(l, cx + 14.0, y + 20.0 + k as f32 * 19.0, 15.0, c); }
+            }
+        } else if w == 5 {
+            notes(pos);
+        } else {
+            trash(g, pos);
+        }
+    }
+
+    // ---- Taskbar ----
+    let ty = VH - BAR;
+    for k in 0..8 {
+        let f = k as f32 / 8.0;
+        draw_rectangle(x0, ty + BAR * f, w0, BAR / 8.0 + 1.0, ui::mix(Color::new(0.08, 0.2, 0.32, 0.92), Color::new(0.02, 0.06, 0.12, 0.96), f));
+    }
+    ui::gloss(x0, ty, w0, BAR, 0.0, 1.4);
+    draw_rectangle(x0, ty, w0, 1.0, Color::new(1.0, 1.0, 1.0, 0.35));
+    // The start orb.
+    let (ox, oy) = (x0 + 30.0, ty + BAR / 2.0);
+    let over_orb = (vec2(mx, my) - vec2(ox, oy)).length() < 19.0;
+    draw_circle(ox, oy, 19.0, Color::new(0.1, 0.45, 0.75, 1.0));
+    draw_circle(ox, oy, 16.0, if over_orb || g.launcher.start_open { Color::new(0.35, 0.78, 1.0, 1.0) } else { Color::new(0.2, 0.62, 0.95, 1.0) });
+    draw_ellipse(ox, oy - 7.0, 12.0, 6.0, 0.0, Color::new(1.0, 1.0, 1.0, 0.4));
+    ghost_glyph(ox, oy + 2.0, 0.55, WHITE);
+    if click && over_orb { g.launcher.start_open = !g.launcher.start_open; }
+    // The open window's button.
+    if let Some(w) = g.launcher.win {
+        let (bx, bw) = (x0 + 62.0, 190.0);
+        ui::rrect(bx, ty + 6.0, bw, BAR - 12.0, 6.0, al(warm, 0.25));
+        ui::gloss(bx, ty + 6.0, bw, BAR - 12.0, 6.0, 1.2);
+        ui::rrect_lines(bx, ty + 6.0, bw, BAR - 12.0, 6.0, 1.0, al(warm, 0.6));
+        ui::text(WINS[w], bx + 12.0, ty + 28.0, 15.0, ink);
+    }
+    // The tray: who you are, the network, the clock (it is always 3:28).
+    let rx = x0 + w0 - 14.0;
+    let clock = "3:28 AM";
+    let cw = measure_text(clock, None, 16, 1.0).width;
+    ui::text(clock, rx - cw, ty + 28.0, 16.0, ink);
+    let name = g.account.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| "offline".into());
+    let nw = measure_text(&name, None, 14, 1.0).width;
+    ui::text(&name, rx - cw - 26.0 - nw, ty + 27.0, 14.0, soft);
+    for b in 0..4 {
+        let h = 4.0 + b as f32 * 3.0;
+        draw_rectangle(rx - cw - 50.0 - nw + b as f32 * 5.0, ty + 30.0 - h, 3.0, h, if g.account.is_some() { warm } else { dim });
+    }
+    // The start menu.
+    if g.launcher.start_open {
+        let (sx, sw, sh) = (x0 + 8.0, 250.0, 330.0);
+        let sy = ty - sh - 4.0;
+        ui::rrect(sx + 3.0, sy + 5.0, sw, sh, 10.0, Color::new(0.0, 0.0, 0.0, 0.4));
+        ui::rrect(sx, sy, sw, sh, 10.0, Color::new(0.05, 0.13, 0.22, 0.97));
+        ui::gloss(sx, sy, sw, sh, 10.0, 1.0);
+        ui::rrect_lines(sx, sy, sw, sh, 10.0, 1.0, al(ink, 0.3));
+        ui::text("HollowOS", sx + 16.0, sy + 30.0, 22.0, ink);
+        ui::text(&format!("Hollow Hours {}", env!("CARGO_PKG_VERSION")), sx + 16.0, sy + 48.0, 12.0, dim);
+        let entries: [(&str, usize); 8] = [("Hollow Hours", 0), ("What's new", 1), ("Mods", 2), ("Shaders", 3), ("Account", 4), ("Settings", 5), ("notes.txt", 6), ("Shut down", 99)];
+        for (k, (label, what)) in entries.iter().enumerate() {
+            let ey = sy + 62.0 + k as f32 * 32.0;
+            let (over, c) = ui::hit(sx + 8.0, ey, sw - 16.0, 28.0);
+            if over { ui::rrect(sx + 8.0, ey, sw - 16.0, 28.0, 6.0, al(warm, 0.25)); }
+            ui::text(label, sx + 20.0, ey + 20.0, 16.0, if *what == 99 { ui::tint(ui::BAD) } else { ink });
+            if c {
+                if *what == 99 { g.launcher.start_open = false; g.launcher.esc_used = false; QUIT.with(|q| q.set(true)); }
+                else if open_icon(&mut g.launcher, *what) { play = true; }
+            }
+        }
+    } else if click && !on_icon && my < ty && !in_window(g, mx, my) {
+        g.launcher.start_open = false;
+    }
+    if !g.status.is_empty() && g.launcher.msg.is_empty() { ui::status(&g.status); }
+    play
+}
+
+thread_local! { static QUIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// "Shut down" in the start menu.
+pub fn shut_down() -> bool { QUIT.with(|q| q.replace(false)) }
+
+fn in_window(g: &Game, mx: f32, my: f32) -> bool {
+    let Some(_) = g.launcher.win else { return false };
+    let pos = g.launcher.win_pos.unwrap_or(vec2(-margin() + vw() / 2.0 - WIN_W / 2.0 + 90.0, (VH - BAR - WIN_H) / 2.0));
+    mx >= pos.x && mx <= pos.x + WIN_W && my >= pos.y && my <= pos.y + WIN_H
+}
+
+/// HollowOS starting: black, the ghost, a row of dots. Then the desktop.
+fn boot(t: f32) {
+    let (x0, w0) = (-margin(), vw());
+    draw_rectangle(x0, 0.0, w0, VH, BLACK);
+    let k = (t / 0.4).min(1.0);
+    ghost_glyph(VW / 2.0, VH / 2.0 - 30.0, 2.2, Color::new(0.85, 0.95, 1.0, k));
+    let title = "HollowOS";
+    let tw = measure_text(title, None, 30, 1.0).width;
+    draw_text(title, VW / 2.0 - tw / 2.0, VH / 2.0 + 50.0, 30.0, Color::new(1.0, 1.0, 1.0, k));
+    for d in 0..5 {
+        let lit = ((t * 5.0) as i32 - d) % 5 == 0;
+        draw_circle(VW / 2.0 - 40.0 + d as f32 * 20.0, VH / 2.0 + 84.0, 4.0, if lit { Color::new(0.4, 0.85, 1.0, 1.0) } else { Color::new(0.2, 0.25, 0.3, 1.0) });
+    }
+    draw_text("starting...", VW / 2.0 - 34.0, VH - 40.0, 14.0, Color::new(0.5, 0.55, 0.6, k));
+}
+
+/// The wallpaper: the Aero sky and hill, a pale moon, and the family standing on the hill, very far away, very still.
+/// Every so often one of them is a little closer than before.
+fn wallpaper(t: f32) {
+    ui::aurora();
+    ui::night(t);
+}
+
+/// The game's ghost, as an icon.
+fn ghost_glyph(x: f32, y: f32, s: f32, c: Color) {
+    draw_circle(x, y - 6.0 * s, 12.0 * s, c);
+    draw_rectangle(x - 12.0 * s, y - 6.0 * s, 24.0 * s, 16.0 * s, c);
+    for k in 0..3 { draw_circle(x - 8.0 * s + k as f32 * 8.0 * s, y + 10.0 * s, 4.0 * s, c); }
+    let e = Color::new(0.05, 0.08, 0.12, c.a);
+    draw_ellipse(x - 4.5 * s, y - 7.0 * s, 2.2 * s, 3.4 * s, 0.0, e);
+    draw_ellipse(x + 4.5 * s, y - 7.0 * s, 2.2 * s, 3.4 * s, 0.0, e);
+}
+
+/// One desktop icon's picture (a glossy tile with a glyph).
+fn desk_icon(i: usize, x: f32, y: f32, t: f32) {
+    let tile = [Color::new(0.12, 0.5, 0.85, 1.0), Color::new(0.2, 0.62, 0.5, 1.0), Color::new(0.85, 0.65, 0.2, 1.0), Color::new(0.55, 0.35, 0.85, 1.0),
+                Color::new(0.25, 0.55, 0.75, 1.0), Color::new(0.45, 0.5, 0.58, 1.0), Color::new(0.92, 0.93, 0.95, 1.0), Color::new(0.6, 0.65, 0.7, 1.0)][i];
+    let (w, h) = (48.0, 48.0);
+    ui::rrect(x - w / 2.0 + 2.0, y - h / 2.0 + 3.0, w, h, 10.0, Color::new(0.0, 0.0, 0.0, 0.35));
+    ui::rrect(x - w / 2.0, y - h / 2.0, w, h, 10.0, tile);
+    ui::gloss(x - w / 2.0, y - h / 2.0, w, h, 10.0, 2.0);
+    let ink = WHITE;
+    match i {
+        0 => ghost_glyph(x, y + 2.0, 0.85, ink),
+        1 => { for k in 0..3 { draw_rectangle(x - 13.0, y - 10.0 + k as f32 * 8.0, 26.0, 3.0, ink); } draw_circle(x + 13.0, y - 15.0, 5.0, Color::new(1.0, 0.35, 0.3, 1.0)); }
+        2 => { draw_rectangle(x - 15.0, y - 8.0, 30.0, 20.0, ink); draw_rectangle(x - 15.0, y - 12.0, 12.0, 5.0, ink); }
+        3 => { draw_circle_lines(x, y, 13.0, 2.5, ink); draw_circle(x, y, 5.0, ink); }
+        4 => { draw_circle(x, y - 6.0, 7.0, ink); draw_rectangle(x - 12.0, y + 4.0, 24.0, 10.0, ink); }
+        5 => { draw_circle_lines(x, y, 10.0, 4.0, ink); for k in 0..8 { let a = k as f32 * 0.785 + t * 0.2; draw_circle(x + a.cos() * 14.0, y + a.sin() * 14.0, 3.0, ink); } }
+        6 => { draw_rectangle(x - 12.0, y - 16.0, 24.0, 32.0, Color::new(1.0, 1.0, 1.0, 1.0)); for k in 0..5 { draw_rectangle(x - 8.0, y - 10.0 + k as f32 * 5.5, 16.0, 1.5, Color::new(0.4, 0.45, 0.55, 1.0)); } }
+        _ => { draw_rectangle(x - 11.0, y - 10.0, 22.0, 26.0, Color::new(0.9, 0.93, 0.96, 1.0)); draw_rectangle(x - 14.0, y - 14.0, 28.0, 4.0, Color::new(0.9, 0.93, 0.96, 1.0)); for k in 0..3 { draw_rectangle(x - 6.0 + k as f32 * 5.0, y - 6.0, 2.0, 18.0, Color::new(0.45, 0.5, 0.55, 1.0)); } }
+    }
+}
+
+/// A window's frame: shadow, a glass title bar with the icon and title, a red close button, the body.
+/// True when the close button was clicked.
+fn frame(pos: Vec2, title: &str, w: usize, t: f32) -> bool {
+    let (x, y) = (pos.x, pos.y);
+    ui::rrect(x + 4.0, y + 8.0, WIN_W, WIN_H, 10.0, Color::new(0.0, 0.0, 0.0, 0.45));
+    ui::rrect(x, y, WIN_W, WIN_H, 10.0, Color::new(0.16, 0.42, 0.62, 0.92));
+    ui::gloss(x, y, WIN_W, 60.0, 10.0, 1.6);
+    ui::rrect(x + 8.0, y + 32.0, WIN_W - 16.0, WIN_H - 40.0, 6.0, Color::new(0.03, 0.07, 0.12, 0.97));
+    ui::rrect_lines(x, y, WIN_W, WIN_H, 10.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.45));
+    desk_icon_small(w, x + 22.0, y + 16.0);
+    ui::text(title, x + 38.0, y + 22.0, 16.0, WHITE);
+    let (bx, by) = (x + WIN_W - 46.0, y + 4.0);
+    let (over, c) = ui::hit(bx, by, 38.0, 20.0);
+    ui::rrect(bx, by, 38.0, 20.0, 5.0, if over { Color::new(0.95, 0.3, 0.25, 1.0) } else { Color::new(0.78, 0.22, 0.18, 1.0) });
+    ui::gloss(bx, by, 38.0, 20.0, 5.0, 1.5);
+    draw_line(bx + 14.0, by + 5.0, bx + 24.0, by + 15.0, 2.0, WHITE);
+    draw_line(bx + 24.0, by + 5.0, bx + 14.0, by + 15.0, 2.0, WHITE);
+    let _ = t;
+    c
+}
+
+fn desk_icon_small(w: usize, x: f32, y: f32) {
+    let i = match w { 0 => 1, 1 => 2, 2 => 3, 3 => 4, 4 => 5, 5 => 6, _ => 7 };
+    let c = [Color::new(0.12, 0.5, 0.85, 1.0), Color::new(0.2, 0.62, 0.5, 1.0), Color::new(0.85, 0.65, 0.2, 1.0), Color::new(0.55, 0.35, 0.85, 1.0),
+             Color::new(0.25, 0.55, 0.75, 1.0), Color::new(0.45, 0.5, 0.58, 1.0), Color::new(0.92, 0.93, 0.95, 1.0), Color::new(0.6, 0.65, 0.7, 1.0)][i];
+    ui::rrect(x - 8.0, y - 8.0, 16.0, 16.0, 4.0, c);
+}
+
+/// notes.txt. Nobody wrote it. It's there anyway.
+fn notes(pos: Vec2) {
+    let lines = [
+        "chapter 1.",
+        "",
+        "the launcher is a computer now.",
+        "a computer has files.",
+        "files can be left for you.",
+        "",
+        "i didn't make the trash.",
+        "something keeps putting things in it.",
+        "",
+        "the clock in the corner hasn't moved.",
+        "it's always 3:28 here. you get used to it.",
+        "",
+        "if one of them on the hill looks closer,",
+        "don't look at that one for too long.",
+        "",
+        "                                          - ",
+    ];
+    for (k, l) in lines.iter().enumerate() {
+        draw_text(l, pos.x + 28.0, pos.y + 66.0 + k as f32 * 26.0, 18.0, Color::new(0.85, 0.9, 0.95, 0.95));
+    }
+    let blink = (get_time() * 2.0) as i32 % 2 == 0;
+    if blink { draw_rectangle(pos.x + 28.0 + measure_text(lines[15], None, 18, 1.0).width + 2.0, pos.y + 52.0 + 15.0 * 26.0, 9.0, 18.0, Color::new(0.85, 0.9, 0.95, 0.9)); }
+}
+
+/// The Trash: things that were thrown away. Some of them weren't yours.
+fn trash(g: &mut Game, pos: Vec2) {
+    let items: [(&str, &str, &str); 6] = [
+        (".DS_Store", "10 KB", "the most useless file. it came back once. it won't again."),
+        ("PLAN-4.0.md", "4 KB", "useless .md"),
+        ("ember_backup.mem", "2.1 MB", "It's still warm."),
+        ("the_last_human.sav", "?", "Not yet."),
+        ("you.png", "0 KB", "There's nothing in it. Yet it took a while to delete."),
+        ("README (old).md", "38 KB", "It used to say something else."),
+    ];
+    let (x, y) = (pos.x + 24.0, pos.y + 48.0);
+    ui::text("NAME", x + 10.0, y + 10.0, 12.0, ui::dim());
+    ui::text("SIZE", x + 380.0, y + 10.0, 12.0, ui::dim());
+    for (k, (name, size, what)) in items.iter().enumerate() {
+        let ry = y + 22.0 + k as f32 * 40.0;
+        let (over, c) = ui::hit(x, ry, WIN_W - 48.0, 34.0);
+        if over { ui::rrect(x, ry, WIN_W - 48.0, 34.0, 6.0, Color::new(1.0, 1.0, 1.0, 0.06)); }
+        draw_rectangle(x + 10.0, ry + 8.0, 14.0, 18.0, Color::new(0.85, 0.88, 0.92, 1.0));
+        ui::text(name, x + 34.0, ry + 23.0, 17.0, ui::ink());
+        ui::text(size, x + 380.0, ry + 23.0, 15.0, ui::soft());
+        if c { g.launcher.msg = format!("{name}: {what}"); }
+    }
+    if !g.launcher.msg.is_empty() {
+        let msg = g.launcher.msg.clone();
+        ui::rrect(x, pos.y + WIN_H - 56.0, WIN_W - 48.0, 36.0, 8.0, Color::new(0.0, 0.0, 0.0, 0.7));
+        ui::text(&msg, x + 14.0, pos.y + WIN_H - 32.0, 15.0, ui::warm());
+    }
+    ui::text("Empty the Trash", x, pos.y + WIN_H - 70.0, 14.0, ui::dim());
+    let (_, c) = ui::hit(x, pos.y + WIN_H - 86.0, 140.0, 22.0);
+    if c { g.launcher.msg = "The Trash can't be emptied. It's not yours.".into(); }
+}
+
+/// A window's contents (the 7.1 tabs, unchanged inside): returns what was clicked.
+fn content(g: &mut Game, tab: usize, cx: f32, top: f32, cw: f32) -> Option<usize> {
+    let (ink, soft, dim, warm) = (ui::ink(), ui::soft(), ui::dim(), ui::warm());
+    let al = |c: Color, k: f32| Color::new(c.r, c.g, c.b, c.a * k);
     let sel = g.launcher.sel;
-    ui::text(&TABS[tab].to_uppercase(), cx, 52.0, 38.0, ink);
-    ui::rrect(cx, 62.0, 56.0, 4.0, 2.0, warm);
-    let sub = match tab {
-        0 => format!("Hollow Hours {}  ·  {}", env!("CARGO_PKG_VERSION"), platform::os_name()),
-        1 => "Your mods, from the mods/local folder. Switched-off ones stay installed.".into(),
-        2 => "A look laid over the whole game. It's live: this launcher is the preview.".into(),
-        3 => "Your Hollow Hours website account: online rooms, servers and shared mods.".into(),
-        _ => "Where the game keeps its files, and what it can throw away.".into(),
-    };
-    ui::text(&sub, cx, 90.0, 16.0, soft);
-    let top = 116.0;
     let mut clicked: Option<usize> = None;
     match tab {
         0 => {
@@ -421,7 +696,7 @@ pub fn draw(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> bool {
             if mods.is_empty() {
                 ui::panel(cx, y, cw, 96.0);
                 ui::text("No mods yet.", cx + 24.0, y + 38.0, 24.0, ink);
-                ui::text("Make one on the website, or put a mod's folder (hh.json + content.json) or a .hh file in the folder.", cx + 24.0, y + 66.0, 15.0, soft);
+                ui::text("Make one on the website, or drop a mod folder or .hh file in the folder.", cx + 24.0, y + 66.0, 15.0, soft);
                 y += 120.0;
             }
             let shown = mods.len().min(6);
@@ -564,32 +839,20 @@ pub fn draw(g: &mut Game, view: &RenderTarget, cam: &Camera2D) -> bool {
             if button("Reset cache", cx, by, 170.0, 38.0, sel == nv, false) { clicked = Some(nv); }
             if button("Open the data folder", cx + 182.0, by, 220.0, 38.0, sel == nv + 1, false) { clicked = Some(nv + 1); }
             if button("All game settings", cx + 414.0, by, 200.0, 38.0, sel == nv + 2, false) { clicked = Some(nv + 2); }
+            // 8.0 (chapter 7.1): where Xcode is (for the iPhone simulator), even on an external drive.
+            if let Some(p) = crate::phones::take_picked() { settings::set(|s| s.xcode_path = p.clone()); g.launcher.msg = format!("Xcode: {p}"); }
+            let xy = by + 62.0;
+            ui::text("XCODE", cx, xy, 14.0, warm);
+            let found = crate::phones::xcode();
+            let where_ = match &found {
+                Some(p) => format!("{}  ·  {}", p.display(), if p.starts_with("/Volumes") { "external" } else { "internal" }),
+                None => "not found (for the iPhone simulator: Deep meta > Phone emulators)".into(),
+            };
+            ui::text(&where_, cx + 70.0, xy, 14.0, if found.is_some() { soft } else { dim });
+            if button("Find Xcode", cx, xy + 12.0, 170.0, 34.0, sel == nv + 3, false) { clicked = Some(nv + 3); }
         }
     }
-    if let Some(i) = clicked { if act(g, i) { play = true; } }
-    // The message, and the keys.
-    if !g.launcher.msg.is_empty() {
-        let msg = g.launcher.msg.clone();
-        let c = if g.launcher.confirm.is_some() { ui::accent() } else { warm };
-        let lines = wrap(&msg, 16.0, cw - 30.0);
-        let h = 14.0 + lines.len() as f32 * 20.0;
-        let y = VH - 66.0 - h;
-        draw_rectangle(cx, y, cw, h, al(Color::new(0.0, 0.0, 0.0, 1.0), 0.6));
-        draw_rectangle(cx, y, 3.0, h, c);
-        for (k, l) in lines.iter().enumerate() { ui::text(l, cx + 16.0, y + 22.0 + k as f32 * 20.0, 16.0, c); }
-    }
-    let hy = VH - 22.0;
-    draw_rectangle(cx, hy - 26.0, cw, 1.0, al(ink, 0.1));
-    let mut x = cx;
-    let keys: &[(&str, &str)] = if tab == 2 { &[("Tab", "tabs"), ("↑↓", "choose"), ("Enter", "use"), ("←→", "strength"), ("P", "play"), ("Esc", "quit")] }
-        else { &[("Tab", "tabs"), ("1-5", "jump"), ("↑↓", "choose"), ("Enter", "do it"), ("P", "play"), ("Esc", "quit")] };
-    for (k, label) in keys {
-        x += ui::keycap(k, x, hy, 14.0) + 6.0;
-        ui::text(label, x, hy - 2.0, 15.0, soft);
-        x += measure_text(label, None, 15, 1.0).width + 18.0;
-    }
-    if !g.status.is_empty() && g.launcher.msg.is_empty() { ui::status(&g.status); }
-    play
+    clicked
 }
 
 #[cfg(test)]

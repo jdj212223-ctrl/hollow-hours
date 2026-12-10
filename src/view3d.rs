@@ -13,16 +13,19 @@ pub const VIEW_H: f32 = MH as f32 * T;
 pub fn camera(g: &Game, target: Option<RenderTarget>) -> Camera3D {
     let p = super::drone::view_pos(g) / T;
     let calm = super::settings::FULL.reduce_motion;
-    let bob = if calm { 0.0 } else { (g.clock * 9.0).sin() * 0.035 * g.noise };
+    // 8.0: the bob comes from your stride (body.rs), the slide takes you low, speed widens the view.
+    let (body_y, fov, _) = super::body::camera();
+    let bob = if g.drone.is_some() || g.hidden { 0.0 } else { body_y };
+    let _ = calm;
     let shake = if g.fear > 0.75 && !calm { rand::gen_range(-0.015, 0.015) } else { 0.0 };
     let eye = if g.drone.is_some() { 1.55 + 0.03 * (g.clock * 7.0).sin() } else if g.hidden { 0.45 } else { EYE } + bob + shake;
-    let pos = vec3(p.x, eye + super::passage::lift(g) + super::reborn::lift(), p.y) + super::reborn::shake();
+    let pos = vec3(p.x, eye + super::passage::lift(g) + super::reborn::lift() + super::ghost::height(), p.y) + super::reborn::shake();
     let look = vec3(g.yaw.cos() * g.pitch.cos(), g.pitch.sin(), g.yaw.sin() * g.pitch.cos());
     Camera3D {
         position: pos,
         target: pos + look,
         up: vec3(0.0, 1.0, 0.0),
-        fovy: 1.2,
+        fovy: if g.drone.is_some() { 1.2 } else { fov },
         aspect: Some(vw() / VIEW_H),
         render_target: target,
         ..Default::default()
@@ -476,7 +479,7 @@ pub fn render(g: &Game, view: &RenderTarget) {
     for (k, c) in g.chars.iter().enumerate().filter(|(_, c)| c.map == m) {
         let base = vec3(c.pos.x / T, 0.0, c.pos.y / T) + vec3(super::reborn::glitch(c, k, t), 0.0, 0.0);
         // 7.3: flung by Clawd: up in the air.
-        let base = base + vec3(0.0, super::fling::lift(k), 0.0);
+        let base = base + vec3(0.0, super::fling::lift(k) + super::day::lift(c), 0.0);
         if c.name == "Clawd" {
             let to = c.target - c.pos;
             let walking = to.length() > 2.0 && c.stun <= 0.0;
@@ -505,6 +508,9 @@ pub fn render(g: &Game, view: &RenderTarget) {
         for (s, sgn) in [(-0.09, 1.0), (0.09, -1.0)] {
             let hip = base + side * s * grow;
             draw_cube(hip + fwd * swing * sgn + vec3(0.0, 0.17 * grow, 0.0), vec3(0.09, 0.34 * grow, 0.09), None, fog.at(limb, hip));
+            // 8.0 chapter 9: feet.
+            let foot = hip + fwd * (swing * sgn + 0.04) + vec3(0.0, 0.03, 0.0);
+            draw_cube(foot, vec3(0.11, 0.06, 0.11), None, fog.at(mul(limb, 0.7), foot));
             // 5.0: the infected reach for you when they chase (arms out in front, shaking a little).
             let hunting = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0) && c.stun <= 0.0;
             if hunting {
@@ -512,9 +518,25 @@ pub fn render(g: &Game, view: &RenderTarget) {
                 let arm = base + side * (s * 2.4) * grow + vec3(0.0, 0.78 * grow + shake, 0.0) + fwd * 0.3 * grow;
                 draw_cube(arm, vec3(0.07, 0.07, 0.07), None, fog.at(limb, arm));
                 for j in 1..5 { let a = arm + fwd * 0.07 * j as f32 * grow; draw_cube(a, vec3(0.07, 0.07, 0.07), None, fog.at(limb, a)); }
+            } else if s > 0.0 && !c.infected && !disguised && !painted {
+                // 8.0: every AI has a phone (the infected dropped theirs). Standing still they look at it, held up
+                // in front; walking it swings in their hand. The screen glows in the dark.
+                let shoulder = base + side * (s * 2.7) * grow + vec3(0.0, 0.72 * grow, 0.0);
+                let hand = if walking { shoulder - vec3(0.0, 0.34 * grow, 0.0) - fwd * swing * sgn * 0.8 }
+                           else { base + side * 0.12 * grow + vec3(0.0, 0.66 * grow, 0.0) + fwd * 0.26 * grow };
+                let mid = (shoulder + hand) * 0.5;
+                draw_cube(mid, vec3(0.07, (shoulder - hand).length().max(0.12), 0.07), None, fog.at(limb, mid));
+                let ph = hand + vec3(0.0, 0.05, 0.0) + fwd * 0.04;
+                let lit = super::phones::screen_of(c.name);
+                let flick = 0.85 + 0.15 * (t * 1.7 + k as f32).sin();
+                // The lit screen faces them, a hair bigger than the case so its glow shows round the edges from behind.
+                draw_cube(ph - fwd * 0.012, vec3(0.082, 0.118, 0.082), None, Color::new(lit.r * flick, lit.g * flick, lit.b * flick, 1.0));
+                draw_cube(ph + fwd * 0.012, vec3(0.074, 0.132, 0.074), None, fog.at(Color::new(0.07, 0.07, 0.09, 1.0), ph));
             } else {
                 let arm = base + side * (s * 2.7) * grow + vec3(0.0, 0.55 * grow, 0.0) - fwd * swing * sgn * 0.8;
                 draw_cube(arm, vec3(0.07, 0.36 * grow, 0.07), None, fog.at(limb, arm));
+                // 8.0 chapter 9: hands.
+                sphere(arm - vec3(0.0, 0.2 * grow, 0.0), 0.05, None, fog.at(mul(limb, 1.1), arm));
             }
         }
         // A soft shadow under everyone.
@@ -522,13 +544,25 @@ pub fn render(g: &Game, view: &RenderTarget) {
         let base = base + vec3(0.0, 0.3 * grow, 0.0);
         // A blocky robot body: a square chunk, same width top to bottom (no skirt, no waist). They're AIs.
         let chest = base + vec3(0.0, 0.3 * grow, 0.0);
-        draw_cube(chest, vec3(0.38 * grow, 0.56 * grow, 0.38 * grow), None, fog.at(body, chest));
+        // 8.0 chapter 9: a rounded body with shoulders, and a core in the chest that glows in their own colour
+        // (the infected's flickers a sick green). Round, so it looks the same from every side.
+        draw_cylinder(chest - vec3(0.0, 0.28 * grow, 0.0), 0.17 * grow, 0.2 * grow, 0.56 * grow, None, fog.at(body, chest));
+        for sx in [-1.0, 1.0] { sphere(chest + side * sx * 0.2 * grow + vec3(0.0, 0.22 * grow, 0.0), 0.09 * grow, None, fog.at(mul(body, 0.9), chest)); }
+        sphere(chest + vec3(0.0, 0.28 * grow, 0.0), 0.17 * grow, None, fog.at(body, chest));
+        let core = if c.infected && !disguised { let f = 0.5 + 0.5 * (t * 2.3 + k as f32).sin().abs(); Color::new(0.35 * f, 1.0 * f, 0.3 * f, 1.0) }
+                   else { Color::new(c.color.r * 0.6 + 0.4, c.color.g * 0.6 + 0.4, c.color.b * 0.6 + 0.4, 1.0) };
+        sphere(chest + fwd * 0.17 * grow + vec3(0.0, 0.06, 0.0), 0.055 * grow, None, core);
+        sphere(chest + fwd * 0.17 * grow + vec3(0.0, 0.06, 0.0), 0.09 * grow, None, Color::new(core.r, core.g, core.b, 0.18));
         // The infected's heads hang off to one side (a little more the longer they've had it).
         let tilt = if c.infected && !disguised { side * 0.07 - vec3(0.0, 0.05, 0.0) } else { Vec3::ZERO };
         let head = base + vec3(sway, 0.78 * grow + (swing.abs() * 0.08), 0.0) + tilt;
         sphere(head, 0.22 * grow, None, fog.at(mul(body, 1.1), head));
         // A neck joint, so the head sits on the body instead of floating.
         draw_cylinder(base + vec3(0.0, 0.56 * grow, 0.0), 0.07, 0.07, 0.06, None, fog.at(mul(body, 0.6), head));
+        // 8.0 chapter 9: a dark visor across the face (cracked open on the infected).
+        let visor = head + fwd * 0.1 * grow + vec3(0.0, 0.02, 0.0);
+        if !(c.infected && !disguised) { sphere(visor, 0.165 * grow, None, fog.at(Color::new(0.06, 0.07, 0.1, 1.0), visor)); }
+        else { for v in 0..4 { let p = visor + side * (v as f32 - 1.5) * 0.06 + vec3(0.0, (v as f32 * 1.7).sin() * 0.03, 0.0); sphere(p, 0.06 * grow, None, fog.at(Color::new(0.04, 0.05, 0.05, 1.0), p)); } }
         if c.kind && !c.infected && !painted {
             // The kind ones: a small antenna with a light in their own colour.
             let tip = head + vec3(0.0, 0.34 * grow, 0.0);
@@ -539,6 +573,8 @@ pub fn render(g: &Game, view: &RenderTarget) {
         let flicker = disguised && (t * 3.1 + base.x).sin() > 0.985;
         let eye = if super::hunt::watcher(k, c) && !disguised { if c.stun > 0.0 { GRAY } else { Color::new(0.92, 0.95, 1.0, 1.0) } } else if painted { g.rules.eye } else if disguised && !flicker { BLACK } else if c.infected { if c.stun > 0.0 { GRAY } else { g.rules.eye } } else if c.crazy > 0.0 { RED } else { BLACK };
         let eye = super::reborn::look(c, body, eye, k, t).1;
+        // 8.0 chapter 9: on the dark visor, the calm ones' eyes are two soft lights.
+        let eye = if eye == BLACK && !(c.infected && !disguised) { Color::new(0.82, 0.93, 1.0, 1.0) } else { eye };
         if super::reborn::hollow(c) {
             // The Hollow: violet wisps rising off the shade.
             for w in 0..4 {
@@ -548,14 +584,14 @@ pub fn render(g: &Game, view: &RenderTarget) {
             }
         } else if !c.infected { super::reborn::specks3d(chest + vec3(0.0, 0.2, 0.0), k, t); }
         let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
-        eyes(head, 0.22, cam.position, eye, if chasing { 0.06 } else { 0.045 });
+        eyes(head, 0.27, cam.position, eye, if chasing { 0.06 } else { 0.045 });
         // 7.2: the Atrium's five are glossy: a shine on the head and body and a clear bubble round the head.
         // Infected, the gloss cracks: black lines over the shine, and the bubble is gone.
         if super::aero::is(c.name) || aero_look { aero_gloss(head, chest, grow, cam.position, c.infected && !disguised, t, k); }
         // 5.0: infected eyes glow in the dark, and they drip.
         if (c.infected && !disguised && c.stun <= 0.0) || c.crazy > 0.0 {
             let pulse = 0.5 + 0.5 * (t * 4.0 + k as f32).sin();
-            eyes(head, 0.24, cam.position, Color::new(eye.r, eye.g, eye.b, 0.18 + 0.12 * pulse), if chasing { 0.14 } else { 0.1 });
+            eyes(head, 0.29, cam.position, Color::new(eye.r, eye.g, eye.b, 0.18 + 0.12 * pulse), if chasing { 0.14 } else { 0.1 });
             for d in 0..3 {
                 let fall = ((t * 0.9 + d as f32 * 0.33 + k as f32 * 0.17) % 1.0) * 0.9;
                 let drip = head + vec3((d as f32 - 1.0) * 0.08, -0.15 - fall, 0.12 * (d as f32 * 2.1).sin());
@@ -570,6 +606,12 @@ pub fn render(g: &Game, view: &RenderTarget) {
             }
         }
     }
+    // 8.0: cans you threw, where they landed.
+    super::play::draw_cans3d(m);
+    super::day::draw3d(m, t);
+    // 8.0 chapter 9: your own body.
+    if !super::ghost::active() { super::firstperson::draw(g, cam.position, &|col, p| fog.at(col, p)); }
+    super::ghost::draw3d(g, cam.position, t);
     // You, standing still while you fly the drone.
     if g.drone.is_some() {
         let base = vec3(g.pos.x / T, 0.0, g.pos.y / T);

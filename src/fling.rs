@@ -52,6 +52,8 @@ pub fn lift(k: usize) -> f32 {
 /// Every frame in an Infection game (host only).
 pub fn update(g: &mut Game, dt: f32) {
     if !g.infection || g.peaceful || guest(g) { reset(); return; }
+    // The prologue's scene plays out first; Clawd only steps in if it lunges at you.
+    if prologue::active() && !prologue::lunging() { return; }
     let Some(ci) = g.chars.iter().position(|c| c.name == "Clawd") else { return };
     COOL.with(|c| { let mut c = c.borrow_mut(); for e in c.iter_mut() { e.1 -= dt; } c.retain(|e| e.1 > 0.0); });
 

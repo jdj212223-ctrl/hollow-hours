@@ -46,6 +46,70 @@ pub(crate) fn bubble(text: &str, via: &str, x: f32, y: f32) {
     }
 }
 
+thread_local! {
+    /// The jumpscare now showing: (which kind, seconds since it started, scare_t last frame).
+    static SCARE: std::cell::Cell<(u32, f32, f32)> = const { std::cell::Cell::new((0, 0.0, 0.0)) };
+}
+
+/// 8.0 chapter 9: the dark, then eyes. Everything goes black and silent; two eyes open right in front of you, far too
+/// big, far too close; the pupils find you; then the mouth below them opens all at once.
+fn scare_eyes(g: &Game, sw: f32, sh: f32, age: f32) {
+    let a = (g.scare_t * 3.0).min(1.0);
+    draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(0.0, 0.0, 0.0, a));
+    let glint = if g.infection { g.rules.eye } else { Color::new(1.0, 0.15, 0.08, 1.0) };
+    let open = (age / 0.18).min(1.0);
+    let jit = 7.0 * a;
+    let (cx, cy) = (sw / 2.0 + rand::gen_range(-jit, jit), sh / 2.0 - 40.0 + rand::gen_range(-jit, jit));
+    let s = sh / 520.0 * (1.0 + age.min(0.8) * 0.5);
+    for sx in [-1.0f32, 1.0] {
+        let (ex, ey) = (cx + sx * 120.0 * s, cy);
+        draw_ellipse(ex, ey, 95.0 * s, 70.0 * s * open, sx * 0.18, Color::new(0.78, 0.74, 0.55, a));
+        draw_ellipse(ex, ey - 34.0 * s * open, 100.0 * s, 26.0 * s * open, sx * 0.18, Color::new(0.0, 0.0, 0.0, 0.7 * a));
+        // veins
+        for v in 0..5 { let an = v as f32 * 1.2 + sx; draw_line(ex + an.cos() * 90.0 * s, ey + an.sin() * 60.0 * s * open, ex + an.cos() * 40.0 * s, ey + an.sin() * 25.0 * s * open, 2.0, Color::new(0.7, 0.05, 0.05, 0.8 * a)); }
+        let look = vec2(-sx * 18.0, 6.0) * s * (1.0 - open * 0.3);
+        draw_circle(ex + look.x, ey + look.y, 34.0 * s * open, Color::new(glint.r * 0.5, glint.g * 0.5, glint.b * 0.5, a));
+        draw_circle(ex + look.x, ey + look.y, 14.0 * s * open, Color::new(0.0, 0.0, 0.0, a));
+        draw_circle(ex + look.x + 6.0 * s, ey + look.y - 6.0 * s, 4.0 * s * open, Color::new(1.0, 1.0, 1.0, 0.8 * a));
+    }
+    if age > 0.3 {
+        let m = ((age - 0.3) / 0.08).min(1.0);
+        draw_ellipse(cx, cy + 190.0 * s, 150.0 * s, 110.0 * s * m, 0.0, Color::new(0.03, 0.0, 0.0, a));
+        for i in 0..11 {
+            let x = cx - 140.0 * s + i as f32 * 28.0 * s;
+            let top = cy + 190.0 * s - 100.0 * s * m;
+            draw_triangle(vec2(x - 10.0 * s, top), vec2(x + 10.0 * s, top), vec2(x, top + 40.0 * s * m), Color::new(0.85, 0.82, 0.7, a));
+        }
+    }
+}
+
+/// 8.0 chapter 9: the picture tears apart. The view breaks into slices that slide away from each other, and in the
+/// gaps between them is something that was behind the picture all along.
+fn scare_tear(g: &Game, sw: f32, sh: f32, age: f32) {
+    let a = (g.scare_t * 3.0).min(1.0);
+    let f = g.scare_face;
+    let n = 9;
+    for i in 0..n {
+        let y = sh * i as f32 / n as f32;
+        let h = sh / n as f32 + 1.0;
+        let push = ((i as f32 * 2.3).sin() * 260.0) * (age / 0.25).min(1.0);
+        // the gap: a rotten skin texture with an eye in it
+        draw_rectangle(-margin(), y, vw(), h, Color::new(f.r * 0.25 + 0.04, f.g * 0.3 + 0.04, f.b * 0.25 + 0.03, a));
+        // the torn slices of the picture, sliding off
+        draw_rectangle(-margin() + push, y, vw(), h, Color::new(0.0, 0.0, 0.0, 0.85 * a));
+        draw_line(-margin() + push, y, -margin() + push + vw(), y, 2.0, Color::new(0.6, 0.0, 0.0, a));
+    }
+    // One eye in the middle, looking straight at you.
+    let s = sh / 520.0 * (1.0 + age.min(0.8) * 0.6);
+    let jit = 6.0 * a;
+    let (cx, cy) = (sw / 2.0 + rand::gen_range(-jit, jit), sh / 2.0 + rand::gen_range(-jit, jit));
+    draw_ellipse(cx, cy, 120.0 * s, 70.0 * s, 0.0, Color::new(0.78, 0.74, 0.55, a));
+    for v in 0..7 { let an = v as f32 * 0.9; draw_line(cx + an.cos() * 115.0 * s, cy + an.sin() * 65.0 * s, cx + an.cos() * 45.0 * s, cy + an.sin() * 30.0 * s, 2.0, Color::new(0.7, 0.05, 0.05, 0.8 * a)); }
+    let glint = if g.infection { g.rules.eye } else { Color::new(1.0, 0.15, 0.08, 1.0) };
+    draw_circle(cx, cy, 40.0 * s, Color::new(glint.r * 0.6, glint.g * 0.6, glint.b * 0.6, a));
+    draw_circle(cx, cy, 16.0 * s, Color::new(0.0, 0.0, 0.0, a));
+}
+
 /// 6.2: the jumpscare. A rotten face rushes at you out of the dark: hollow eyes with a pinprick of light, a mouth
 /// that opens far too wide, cracks, the picture tearing and splitting, all of it shaking.
 fn jumpscare_face(g: &Game, sw: f32, sh: f32, flashing: bool) {
@@ -142,6 +206,16 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         // nothing: the HUD below and the overlays still draw
     } else if g.view3d {
         shaders::draw_opaque(&view.texture, -margin(), 0.0, DrawTextureParams { dest_size: Some(vec2(vw(), sh)), flip_y: true, ..Default::default() });
+        // 8.0: the movement vignette, and the dark that closes in when you're out of air.
+        if g.screen == Screen::Play && !reborn::on() { body::vignette(-margin(), vw(), sh); }
+        // 8.0: 3:28, the lights out.
+        play::draw_dark(-margin(), vw(), sh);
+        // 8.0: the played start of the night: HIDE, and THE NIGHT BEGINS.
+        prologue::draw(-margin(), vw(), sh);
+        // 8.0: the day before (what to do now, and the toast, the computer, the shop, the nightstand).
+        day::draw(g, -margin(), vw(), sh);
+        ghost::draw(g, -margin(), vw());
+        modes::draw(g, -margin(), vw(), sh);
         // 5.0: the picture splits as the infection takes you (a red and a green ghost of the view, drifting apart).
         let split = if g.infection { (g.inf - 0.25).max(0.0) * 8.0 + if g.lost_control { 4.0 } else { 0.0 } } else { 0.0 } + g.fear * 1.5;
         if split > 0.6 {
@@ -171,8 +245,9 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         if ly > 0.0 { draw_rectangle(left, 0.0, right - left, ly, edge); draw_rectangle(left, ly + r, right - left, sh - ly - r, edge); }
         if lx > left { draw_rectangle(left, ly.max(0.0), lx - left, r.min(sh), edge); }
         if lx + r < right { draw_rectangle(lx + r, ly.max(0.0), right - lx - r, r.min(sh), edge); }
+        if g.map == 4 && day::active() { if let Some(p) = at(day::SHOP * T, 2.4) { let s = "DEAL SHOP"; draw_text(s, p.x - measure_text(s, None, 18, 1.0).width / 2.0, p.y, 18.0, Color::new(0.5, 0.75, 1.0, 1.0)); } }
         // Names over heads (only the ones close enough to see).
-        for c in g.chars.iter().filter(|c| c.map == g.map && c.pos.distance(g.pos) < 9.0 * T) {
+        for c in g.chars.iter().filter(|c| c.map == g.map && c.pos.distance(g.pos) < 9.0 * T && !day::busy() && !(g.infection && modes::mode() == modes::Mode::Blackout)) {
             if let Some(p) = at(c.pos, 1.4) {
                 draw_text(c.name, p.x - measure_text(c.name, None, 16, 1.0).width / 2.0, p.y, 16.0, Color::new(1.0, 1.0, 1.0, 0.85));
             }
@@ -418,10 +493,11 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     }
 
     // Speech bubbles (drawn over the dark so you can read them).
-    for c in g.chars.iter().filter(|c| c.map == g.map && c.bubble_t > 0.0) {
+    for c in g.chars.iter().filter(|c| c.map == g.map && c.bubble_t > 0.0 && !matches!(day::step(), day::Step::Bed | day::Step::Sleep)) {
         if let Some(p) = at(c.pos, 1.3) { bubble(&c.bubble, &c.via, p.x, p.y); }
     }
-    let prompt = if let Some(h) = tube::hint(g) { if h.is_empty() { None } else { Some(h) } }
+    let prompt = if let Some(p) = day::prompt(g) { Some(p.to_string()) } else if day::busy() { None }
+        else if let Some(h) = tube::hint(g) { if h.is_empty() { None } else { Some(h) } }
         else if let (true, Some(i)) = (g.infection, disguise::robot_to_pay(g)) { Some(format!("E: pay {} H$ {}{}", g.chars[i].name, disguise::PAY, if g.disguise_t > 0.0 && !g.intel_from.contains(&g.chars[i].name) { " (receipt = intel)" } else { "" })) }
         else if story::can_face(g) { Some("E: face ASTRA".to_string()) }
         else if disguise::lab_ready(g) { Some("E: synthesize the ASTRA Cure (stay 15 s)".to_string()) }
@@ -448,8 +524,9 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     if flashing && g.flash_t > 0.0 {
         draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(0.9, 0.92, 1.0, (g.flash_t / 0.15).min(1.0) * 0.8));
     }
-    if flashing && jumpscares && g.scare_t > 0.45 && ((g.scare_t * 16.0) as i32) % 2 == 0 {
-        draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(1.0, 0.1, 0.1, 0.55));
+    // One red hit as a jumpscare starts (a single flash: never a strobe, whole-screen flashes stay under 3 a second).
+    if flashing && jumpscares && g.scare_t > 0.0 && SCARE.with(|s| s.get()).1 < 0.09 {
+        draw_rectangle(-margin(), 0.0, vw(), sh, Color::new(1.0, 0.1, 0.1, 0.5));
     }
     // High-contrast infected: a yellow ! over every infected you can see (shape, not colour).
     if high_contrast {
@@ -479,7 +556,21 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
     // 6.2: the camera meta's security feed.
     senses::draw(sw);
     // Jumpscare: a face rushes the screen (it strobes only with flashing lights on).
-    if g.scare_t > 0.0 && jumpscares { jumpscare_face(g, sw, sh, flashing); }
+    // 8.0 chapter 9: three kinds of jumpscare, a different one each time.
+    let (kind, age) = SCARE.with(|c| {
+        let (mut kind, mut age, last) = c.get();
+        if g.scare_t > last + 0.05 || (g.scare_t > 0.0 && last <= 0.0) {
+            // HOLLOW_SCARE_KIND=0/1/2 picks one (for testing).
+            kind = std::env::var("HOLLOW_SCARE_KIND").ok().and_then(|k| k.parse().ok()).unwrap_or_else(|| rand::gen_range(0, 3));
+            age = 0.0;
+        }
+        if g.scare_t > 0.0 { age += get_frame_time(); }
+        c.set((kind, age, g.scare_t));
+        (kind, age)
+    });
+    if g.scare_t > 0.0 && jumpscares {
+        match kind { 1 => scare_eyes(g, sw, sh, age), 2 => scare_tear(g, sw, sh, age), _ => jumpscare_face(g, sw, sh, flashing) }
+    }
 
     if g.weak_t > 0.0 && g.screen == Screen::Play {
         let t = format!("{}  {:.0} s", if g.water <= 0.0 { "DEHYDRATED: find water" } else { "STARVING: find food" }, (60.0 - g.weak_t).max(0.0).ceil());
@@ -619,7 +710,8 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         let (x, y) = (right, y0 + 10.0);
         draw_rectangle(x, y, w, h, Color::new(0.0, 0.0, 0.0, 0.35));
         let stress = if tube::robot() { 0.0 } else { (g.fear + if g.infection { g.inf } else { g.discomfort }).clamp(0.0, 1.5) };
-        let bpm = 62.0 + stress * 80.0;
+        // 8.0: the real heart (body.rs).
+        let bpm = if g.screen == Screen::Play || g.screen == Screen::Paused { body::get().bpm } else { 62.0 + stress * 80.0 };
         let col = if g.infection && g.inf > 0.5 { Color::new(0.4, 1.0, 0.4, 1.0) } else if stress > 0.8 { Color::new(1.0, 0.35, 0.3, 1.0) } else { Color::new(0.4, 0.9, 1.0, 1.0) };
         let t = get_time() as f32;
         let mut last: Option<Vec2> = None;
@@ -635,6 +727,14 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         let (num, unit) = if tube::robot() { ("--".to_string(), "NO HEART") } else if g.lost_control { ("---".to_string(), "BPM") } else { (format!("{}", bpm as i32), "BPM") };
         draw_text(&num, x + w + 8.0, y + 21.0, 18.0, col);
         draw_text(unit, x + w + 8.0, y + 33.0, 11.0, Color::new(col.r, col.g, col.b, 0.6));
+        // 8.0: your lungs, under the heart. "B" lights up when you need to breathe.
+        if !tube::robot() {
+            let (air, hint) = body::lungs();
+            let low = air < 0.3;
+            let (ax, ay) = (x + w + 48.0, y + 24.0);
+            ui::meter(ax, ay, "Air", air, if low { Color::new(1.0, 0.45, 0.35, 1.0) } else { Color::new(0.55, 0.85, 1.0, 1.0) }, if low { 1.0 } else { 0.0 });
+            if hint && (get_time() * 2.5).fract() < 0.6 { draw_text("B", ax + 6.0, ay - 2.0, 14.0, WHITE); }
+        }
     }
     if g.infection {
         let infected = g.chars.iter().filter(|c| c.infected).count();
@@ -657,10 +757,11 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         }
     }
     // The keys: the whole list for the first minute, then just the one that matters.
+    let throw_keys = format!("Ctrl slide · B breathe · H hide · T throw ({}) · F hit", play::cans());
     let keys = if pad::name().is_some() { "L3 run · A use · B hit · X hide · View PANIC" }
-        else if g.survived > 60.0 || !g.infection && g.clock > 60.0 { "P = panic  ·  Esc = menu" }
-        else if g.infection { if g.net.is_some() { "Space run · Shift sneak · H hide · V voice · R radio" } else { "Space run · Shift sneak · H hide · F hit · Q drone" } }
-        else { "WASD move · E talk · P PANIC · Esc menu" };
+        else if g.survived > 60.0 || !g.infection && g.clock > 60.0 { "B breathe  ·  P = panic  ·  Esc = menu" }
+        else if g.infection { if g.net.is_some() { "Space run · Ctrl slide · B breathe · H hide · V voice" } else { throw_keys.as_str() } }
+        else { "WASD move · Space run · Ctrl slide · B breathe · E talk" };
     draw_text(keys, right, y0 + 76.0, fit(keys, 12.0, sw - right - 8.0), Color::new(0.5, 0.52, 0.6, 1.0));
     if g.vest.enabled { draw_text("vest ON", sw - 70.0, y0 + 24.0, 16.0, Color::new(0.4, 0.9, 0.5, 1.0)); }
     story::draw(g, sw, sh);

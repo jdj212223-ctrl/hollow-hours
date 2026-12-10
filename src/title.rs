@@ -10,6 +10,9 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
         ('S', story_name, story_what),
         ('4', "INFECTION".to_string(), "You're the last human. Hide, eat, drink, survive.".to_string()),
         ('5', "NIGHTMARE INFECTION".into(), "Infection, but your fear and the world's wrongness are real. You will see things.".into()),
+        ('6', "BLACKOUT".into(), "Infection with the power out. Just you and a flashlight.".into()),
+        ('7', "HUNTED".into(), "Infection, but every 45 seconds they're all told where you are.".into()),
+        ('G', "HOLLOW HOURS GHOST".into(), "No legs. Two hands. Grab the ground, throw yourself, don't get tagged.".into()),
         ('W', "Worlds".into(), "Saved Infection games: carry on where you left off, or start a new one.".into()),
         ('1', "Brave".into(), "No fear, no chasing, friendly AIs.".into()),
         ('2', "Normal".into(), "The house at night, as it is.".into()),
@@ -17,6 +20,7 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
         ('I', "Watch the story".into(), "ASTRA 9.1, the park bench, one year later.".into()),
         ('J', "Play online".into(), "Join a server by its address (officialsmp).".into()),
         ('B', "Server list".into(), "Your saved servers.".into()),
+        ('H', "Ghost: private room".into(), "HOLLOW HOURS GHOST with friends. Make a room, share its code.".into()),
     ];
     m.push(match &g.account {
         Some(a) => ('L', format!("Log out ({})", a.name), "Online play and your phone link use your account.".into()),
@@ -56,7 +60,8 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
     m
 }
 
-const KEYS: [(KeyCode, char); 17] = [
+const KEYS: [(KeyCode, char); 21] = [
+    (KeyCode::G, 'G'), (KeyCode::H, 'H'), (KeyCode::Key6, '6'), (KeyCode::Key7, '7'),
     (KeyCode::W, 'W'), (KeyCode::S, 'S'),
     (KeyCode::Key1, '1'), (KeyCode::Key2, '2'), (KeyCode::Key3, '3'), (KeyCode::Key4, '4'), (KeyCode::Key5, '5'), (KeyCode::U, 'U'), (KeyCode::I, 'I'),
     (KeyCode::J, 'J'), (KeyCode::B, 'B'), (KeyCode::O, 'O'), (KeyCode::L, 'L'), (KeyCode::K, 'K'), (KeyCode::M, 'M'),
@@ -171,6 +176,41 @@ pub fn update(g: &mut Game, dt: f32) -> Option<char> {
     }
     let n = m.len();
     let before = g.title_sel;
+    if !reborn::on() {
+        // 8.0: you look around the room. Left/Right turn your head to the next thing, Up/Down pick from its menu.
+        let cur = station_of(&m, g.title_sel.min(n - 1));
+        let mut go = None;
+        if pressed(KeyCode::Right) { go = next_station(&m, cur, 1); }
+        if pressed(KeyCode::Left) { go = next_station(&m, cur, -1); }
+        if let Some(st) = go { if let Some(&i) = station_items(&m, st).first() { g.title_sel = i; } }
+        let items = station_items(&m, station_of(&m, g.title_sel.min(n - 1)));
+        let k = items.iter().position(|&i| i == g.title_sel).unwrap_or(0);
+        if pressed(KeyCode::Down) && !items.is_empty() { g.title_sel = items[(k + 1) % items.len()]; }
+        if pressed(KeyCode::Up) && !items.is_empty() { g.title_sel = items[(k + items.len() - 1) % items.len()]; }
+        // The mouse: the menu's rows, and the tags on the other things in the room.
+        let mouse = title_mouse();
+        let mut clicked = None;
+        let anchors = ANCHORS.with(|a| a.get());
+        for st in 0..4 {
+            if st == station_of(&m, g.title_sel.min(n - 1)) { continue; }
+            if let Some(r) = tag_rect(&m, st, anchors[st]) {
+                if inside(r, mouse) && is_mouse_button_pressed(MouseButton::Left) { if let Some(&i) = station_items(&m, st).first() { g.title_sel = i; } }
+            }
+        }
+        let st = station_of(&m, g.title_sel.min(n - 1));
+        for (row, &i) in station_items(&m, st).iter().enumerate() {
+            let r = row_rect(&m, st, anchors[st], g.title_sel, row);
+            if inside(r, mouse) {
+                if g.title_hover != Some(i) { g.title_sel = i; }
+                g.title_hover = Some(i);
+                if is_mouse_button_pressed(MouseButton::Left) { clicked = Some(m[i].0); }
+            }
+        }
+        // Your eyes follow, slowly.
+        let target = look_target(st);
+        LOOK.with(|l| { let cur = l.get(); l.set(cur + (target - cur) * (1.0 - (-dt * 4.0).exp())); });
+        return finish(g, &m, before, dt, clicked);
+    }
     // 7.0: Left/Right walk the cards (on into the next section), Up/Down jump between sections.
     if pressed(KeyCode::Right) { g.title_sel = (g.title_sel + 1) % n; }
     if pressed(KeyCode::Left) { g.title_sel = (g.title_sel + n - 1) % n; }
@@ -197,6 +237,12 @@ pub fn update(g: &mut Game, dt: f32) -> Option<char> {
             if is_mouse_button_pressed(MouseButton::Left) { clicked = Some(m[i].0); }
         }
     }
+    finish(g, &m, before, dt, clicked)
+}
+
+/// The rest of a title frame, after the selection moved: their reactions, the keys, Esc.
+fn finish(g: &mut Game, m: &[(char, String, String)], before: usize, dt: f32, clicked: Option<char>) -> Option<char> {
+    let n = m.len();
     if g.title_sel >= n { g.title_sel = 0; }
     // They react once you stop on an entry for a moment (scrolling past entries stays quiet).
     if g.title_sel != before {
@@ -242,7 +288,7 @@ fn title_mouse() -> Vec2 {
 
 /// 5.0: the menu in groups, each with a small heading.
 fn group(k: char) -> usize {
-    match k { 'U' | 'S' | '4' | '5' | 'W' => 0, '1' | '2' | '3' | 'I' => 1, 'J' | 'B' | 'L' | 'K' => 2, _ => 3 }
+    match k { 'U' | 'S' | '4' | '5' | '6' | '7' | 'G' | 'W' => 0, '1' | '2' | '3' | 'I' => 1, 'J' | 'B' | 'H' | 'L' | 'K' => 2, _ => 3 }
 }
 const GROUPS: [&str; 4] = ["PLAY", "CALMER / THE STORY", "ONLINE", "SYSTEM"];
 
@@ -274,6 +320,157 @@ fn card_rect(m: &[(char, String, String)], sel: usize, i: usize) -> Option<(f32,
     Some((x0 + k as f32 * (w + gap), CARD_Y, w, CARD_H))
 }
 
+// ---------------- 8.0: the diegetic title ----------------
+
+thread_local! {
+    /// Where you're looking (smoothed), and where the four things were on screen last frame.
+    static LOOK: std::cell::Cell<Vec3> = const { std::cell::Cell::new(Vec3::new(0.0, 1.0, 1.2)) };
+    static ANCHORS: std::cell::Cell<[Option<Vec2>; 4]> = const { std::cell::Cell::new([None; 4]) };
+}
+
+/// The four things in the room, left to right: (menu group, what it is).
+const STATION: [(usize, &str); 4] = [(0, "THE TV"), (3, "THE WINDOW"), (2, "THE RADIO"), (1, "THE BOOKSHELF")];
+
+fn station_of(m: &[(char, String, String)], i: usize) -> usize {
+    let gi = group(m[i].0);
+    STATION.iter().position(|(g, _)| *g == gi).unwrap_or(0)
+}
+fn station_items(m: &[(char, String, String)], st: usize) -> Vec<usize> {
+    (0..m.len()).filter(|&i| group(m[i].0) == STATION[st].0).collect()
+}
+/// The next thing (with something on its menu) to the left (-1) or right (+1); stops at the ends of the room.
+fn next_station(m: &[(char, String, String)], cur: usize, dir: i32) -> Option<usize> {
+    let mut s = cur as i32 + dir;
+    while (0..4).contains(&s) {
+        if !station_items(m, s as usize).is_empty() { return Some(s as usize); }
+        s += dir;
+    }
+    None
+}
+/// Where your eyes rest when you look at one: mostly at it, a little toward the family (so they stay in view).
+fn look_target(st: usize) -> Vec3 {
+    let p = cutscene3d::STATIONS[st];
+    let fam = vec3(0.0, 1.0, 1.3);
+    fam + (p - fam) * 0.62
+}
+fn inside(r: (f32, f32, f32, f32), p: Vec2) -> bool { p.x >= r.0 && p.x <= r.0 + r.2 && p.y >= r.1 && p.y <= r.1 + r.3 }
+
+const PW: f32 = 380.0;
+/// The menu panel next to the thing you're looking at: on the side toward the middle of the screen.
+fn panel_xy(m: &[(char, String, String)], st: usize, anchor: Option<Vec2>) -> (f32, f32) {
+    let a = anchor.unwrap_or(vec2(VW / 2.0, VH / 2.0));
+    let n = station_items(m, st).len() as f32;
+    let h = 58.0 + n * 42.0 + 30.0;
+    let x = if a.x < VW / 2.0 { a.x + 70.0 } else { a.x - 70.0 - PW };
+    let y = (a.y - h / 2.0).clamp(96.0, VH - 110.0 - h);
+    (x.clamp(20.0 - margin(), VW + margin() - 20.0 - PW), y)
+}
+fn row_rect(m: &[(char, String, String)], st: usize, anchor: Option<Vec2>, sel: usize, row: usize) -> (f32, f32, f32, f32) {
+    let (x, y) = panel_xy(m, st, anchor);
+    let items = station_items(m, st);
+    let selrow = items.iter().position(|&i| i == sel).unwrap_or(0);
+    let extra = if row > selrow { 30.0 } else { 0.0 };
+    (x + 10.0, y + 58.0 + row as f32 * 42.0 + extra, PW - 20.0, if row == selrow { 70.0 } else { 38.0 })
+}
+fn tag_rect(m: &[(char, String, String)], st: usize, anchor: Option<Vec2>) -> Option<(f32, f32, f32, f32)> {
+    let a = anchor?;
+    let _ = m;
+    let w = measure_text(STATION[st].1, None, 15, 1.0).width + 28.0;
+    Some((a.x - w / 2.0, a.y - 15.0, w, 30.0))
+}
+
+/// 8.0 chapter 1's title: the room, the four things, the menu beside the one you're looking at.
+fn draw8(g: &Game, view: &RenderTarget, cam: &Camera2D, who: &[(String, Color, bool)], fam: &[(String, Color)], flash: f32) {
+    let m = menu(g);
+    let sel = g.title_sel.min(m.len().saturating_sub(1));
+    let st = station_of(&m, sel);
+    let look = LOOK.with(|l| l.get());
+    let anchors = cutscene3d::title8(view, cam, g.title_t, who, flash, look, st);
+    ANCHORS.with(|a| a.set(anchors));
+    let (ink, soft, dim, warm) = (ui::ink(), ui::soft(), ui::dim(), ui::warm());
+    let al = |c: Color, k: f32| Color::new(c.r, c.g, c.b, c.a * k);
+    let (x0, w0) = (-margin(), vw());
+    let sh = ui::shade();
+    // A soft vignette: dark at the top (for the name) and the bottom (for the keys).
+    for k in 0..12 {
+        let f = k as f32 / 12.0;
+        draw_rectangle(x0, f * 110.0, w0, 110.0 / 12.0 + 1.0, Color::new(sh.r, sh.g, sh.b, 0.8 * (1.0 - f)));
+        draw_rectangle(x0, VH - 120.0 + f * 120.0, w0, 120.0 / 12.0 + 1.0, Color::new(sh.r, sh.g, sh.b, 0.85 * f));
+    }
+    // The name, small, top left. The chapter beside it.
+    let title = if g.rules.title.is_empty() { "HOLLOW HOURS".to_string() } else { g.rules.title.to_uppercase() };
+    ui::text(&title, x0 + 28.0, 46.0, 34.0, ink);
+    let tw = measure_text(&title, None, 34, 1.0).width;
+    let badge = format!("{}  ·  CHAPTER 9", rewrite::badge(g.title_t));
+    let bw = measure_text(&badge, None, 13, 1.0).width + 20.0;
+    ui::rrect(x0 + 40.0 + tw, 24.0, bw, 26.0, 13.0, al(warm, 0.22));
+    ui::gloss(x0 + 40.0 + tw, 24.0, bw, 26.0, 13.0, 1.2);
+    ui::rrect_lines(x0 + 40.0 + tw, 24.0, bw, 26.0, 13.0, 1.0, al(warm, 0.8));
+    ui::text(&badge, x0 + 50.0 + tw, 42.0, 13.0, ink);
+    ui::text("The characters are real AIs. Look around.", x0 + 30.0, 70.0, 14.0, soft);
+    let ver = match g.updater.get() {
+        update::State::Ready(v, _) => format!("{v} ready: press U"),
+        update::State::Downloading(v) => format!("downloading {v}..."),
+        _ => format!("v{}", update::version()),
+    };
+    ui::text(&ver, x0 + w0 - measure_text(&ver, None, 13, 1.0).width - 20.0, 30.0, 13.0, dim);
+    // Tags on the other three things.
+    for k in 0..4 {
+        if k == st || station_items(&m, k).is_empty() { continue; }
+        if let Some((x, y, w, h)) = tag_rect(&m, k, anchors[k]) {
+            // (not when it would sit under the menu)
+            let (px, py) = panel_xy(&m, st, anchors[st]);
+            let ph = 58.0 + station_items(&m, st).len() as f32 * 42.0 + 40.0;
+            if x + w > px && x < px + PW && y + h > py && y < py + ph { continue; }
+            ui::rrect(x, y, w, h, 15.0, Color::new(0.02, 0.06, 0.1, 0.6));
+            ui::rrect_lines(x, y, w, h, 15.0, 1.0, al(ink, 0.3));
+            ui::text(STATION[k].1, x + 14.0, y + 20.0, 15.0, soft);
+        }
+    }
+    // The menu beside the one you're looking at.
+    let (px, py) = panel_xy(&m, st, anchors[st]);
+    let items = station_items(&m, st);
+    let ph = 58.0 + items.len() as f32 * 42.0 + 40.0;
+    ui::rrect(px, py, PW, ph, 12.0, Color::new(0.02, 0.05, 0.09, 0.93));
+    ui::panel(px, py, PW, ph);
+    if let Some(a) = anchors[st] {
+        let edge = if a.x < px { px } else { px + PW };
+        draw_line(a.x, a.y, edge, py + 30.0, 1.5, al(warm, 0.6));
+        draw_circle(a.x, a.y, 5.0, warm);
+    }
+    ui::text(STATION[st].1, px + 20.0, py + 26.0, 13.0, warm);
+    ui::text(GROUPS[STATION[st].0], px + 20.0, py + 48.0, 22.0, ink);
+    for (row, &i) in items.iter().enumerate() {
+        let (rx, ry, rw, rh) = row_rect(&m, st, anchors[st], sel, row);
+        let on = i == sel;
+        ui::row(rx, ry, rw, rh, on);
+        let kw = ui::keycap(&m[i].0.to_string(), rx + 10.0, ry + 27.0, 14.0);
+        let name = rewrite::title_name(m[i].0, &m[i].1, g.title_t);
+        ui::text(&name, rx + 22.0 + kw, ry + 26.0, 19.0, if on { ink } else { soft });
+        if on {
+            for (k, l) in wrap(&m[i].2, rw - 40.0, 14.0).iter().take(2).enumerate() {
+                ui::text(l, rx + 22.0 + kw, ry + 46.0 + k as f32 * 17.0, 14.0, soft);
+            }
+        }
+    }
+    // What they're saying.
+    if let Some((name, line, t)) = &g.title_say {
+        let color = fam.iter().find(|(n, _)| n == name).map(|(_, c)| *c).unwrap_or(WHITE);
+        let a = (t * 3.0).min(1.0) * ((6.0 - t) * 2.0).clamp(0.0, 1.0);
+        let lines = wrap(&format!("{name}: {line}"), 560.0, 18.0);
+        let w = lines.iter().map(|l| measure_text(l, None, 18, 1.0).width).fold(0.0, f32::max);
+        let x = VW / 2.0 - w / 2.0;
+        let bh = lines.len() as f32 * 22.0 + 12.0;
+        let y0 = VH - 78.0 - bh;
+        ui::rrect(x - 16.0, y0, w + 32.0, bh, 12.0, Color::new(sh.r, sh.g, sh.b, 0.82 * a));
+        ui::rrect_lines(x - 16.0, y0, w + 32.0, bh, 12.0, 1.0, Color::new(color.r, color.g, color.b, 0.5 * a));
+        for (k, l) in lines.iter().enumerate() { draw_text(l, x, y0 + 20.0 + k as f32 * 22.0, 18.0, Color::new(color.r, color.g, color.b, a)); }
+    }
+    let hint = "Left/Right look around  ·  Up/Down choose  ·  Enter, a click or the letter key  ·  P = panic  ·  F11 = full screen  ·  Esc = launcher";
+    let hw = measure_text(hint, None, 13, 1.0).width;
+    ui::text(hint, VW / 2.0 - hw / 2.0, VH - 20.0, 13.0, dim);
+}
+
 pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     let fam = family(g);
     let who: Vec<(String, Color, bool)> = fam.iter().map(|(n, c)| {
@@ -282,6 +479,7 @@ pub fn draw(g: &Game, view: &RenderTarget, cam: &Camera2D) {
     }).collect();
     let flash = if g.title_t % 23.0 < 0.15 && settings::FULL.flashing { 0.5 } else { 0.0 };
     let reb = reborn::on();
+    if !reb { draw8(g, view, cam, &who, &fam, flash); return; }
     if reb { cutscene3d::reborn_title(view, cam, g.title_t, &who); } else { cutscene3d::title(view, cam, g.title_t, &who, flash); }
     let sh = ui::shade();
     let accent = ui::accent();

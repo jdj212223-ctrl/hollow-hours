@@ -8,12 +8,12 @@ use super::*;
 use std::cell::RefCell;
 
 /// Actions you can rebind: (name, the key the game checks for).
-pub const ACTIONS: [(&str, KeyCode); 18] = [
+pub const ACTIONS: [(&str, KeyCode); 20] = [
     ("Walk forward", KeyCode::W), ("Walk back", KeyCode::S), ("Walk left", KeyCode::A), ("Walk right", KeyCode::D),
     ("Sprint", KeyCode::Space), ("Sneak", KeyCode::LeftShift), ("Hide", KeyCode::H), ("Use / talk", KeyCode::E),
     ("Hit", KeyCode::F), ("Kick", KeyCode::G), ("Drone", KeyCode::Q), ("2D / 3D map", KeyCode::Tab),
     ("Voice chat (hold)", KeyCode::V), ("Radio (hold)", KeyCode::R), ("PANIC", KeyCode::P), ("Sound on/off", KeyCode::M),
-    ("Disguise", KeyCode::Z), ("Antidote", KeyCode::C),
+    ("Disguise", KeyCode::Z), ("Antidote", KeyCode::C), ("Breathe", KeyCode::B), ("Slide", KeyCode::LeftControl),
 ];
 
 /// Keys you can bind (Escape always stays Escape).
@@ -93,6 +93,23 @@ pub struct Settings {
     /// Local mods that are switched off in the launcher (their file or folder names).
     #[serde(default)]
     pub mods_off: Vec<String>,
+    /// 8.0: breathing happens by itself (you don't have to press B).
+    #[serde(default)]
+    pub auto_breathe: bool,
+    /// 8.0 (chapter 7.1): the infected get into the phone emulators (BlueStacks, Xcode's iPhone Simulator). Off by default.
+    #[serde(default)]
+    pub phones_meta: bool,
+    /// 8.0 (chapter 7.1): where Xcode is, when it's not in /Applications (an external drive). Empty: look by itself.
+    #[serde(default)]
+    pub xcode_path: String,
+    /// 8.0 (chapter 7.1): which iPhone the Simulator is (phones::IPHONES) and which phone BlueStacks is (phones::ANDROIDS).
+    #[serde(default)]
+    pub iphone_model: u8,
+    /// 8.0 chapter 9: the infected may hide your other apps for a while (always brought back). Off by default.
+    #[serde(default)]
+    pub your_apps: bool,
+    #[serde(default)]
+    pub android_model: u8,
     /// Rebound keys: action name -> key name.
     pub binds: std::collections::HashMap<String, String>,
 }
@@ -100,7 +117,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings { master: 1.0, ambience: 0.8, effects: 1.0, voices: 1.0, mic_on: false, hear_voice: true, ai_voices: true,
-            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, update_source: String::new(), channel: 0, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, shader: String::new(), shader_strength: 1.0, skip_launcher: false, mods_off: vec![], binds: Default::default() }
+            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, update_source: String::new(), channel: 0, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, shader: String::new(), shader_strength: 1.0, skip_launcher: false, mods_off: vec![], auto_breathe: false, phones_meta: false, xcode_path: String::new(), iphone_model: 0, your_apps: false, android_model: 0, binds: Default::default() }
     }
 }
 
@@ -185,7 +202,12 @@ pub fn open_meta(g: &mut Game) {
     g.screen = Screen::Settings;
 }
 
-enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String), Info(String, &'static str), Channel(usize) }
+fn phone_help(ios: bool) -> String {
+    if ios { "Which iPhone the Simulator is. If Xcode doesn't have it yet, the game makes one; if Xcode has no iOS at all, it downloads it first (a few GB). Left/Right to choose.".into() }
+    else { "Which phone BlueStacks pretends to be (its brand and model). It's set while BlueStacks is closed and used the next time it starts; the old settings are kept next to it (bluestacks.conf.before-hollow-hours). Left/Right to choose.".into() }
+}
+
+enum Row { Slider(&'static str, f32, fn(&mut Settings, f32)), Toggle(&'static str, bool, fn(&mut Settings, bool), &'static str), Text(String), Browser(String), Info(String, &'static str), Channel(usize), Phone(bool, usize) }
 
 /// The release channels as Settings shows them, and what each one means.
 const CHANNEL_NAMES: [&str; 5] = ["Release", "Beta", "Pre-beta", "Alpha", "Pre-alpha"];
@@ -228,7 +250,7 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
             Toggle("My microphone", s.mic_on, |s, v| s.mic_on = v, "Off: nobody can hear you, even if you press V or R. On: they hear you only while you HOLD V (nearby) or R (radio)."),
             Toggle("Hear other players", s.hear_voice, |s, v| s.hear_voice = v, "Turn off to play online without hearing anyone's voice."),
             Toggle("Container mode", s.container_mode, |s, v| s.container_mode = v, "For playing over a remote desktop or in a container (noVNC, VNC, RDP), where the mouse spins wildly. The mouse isn't locked: move it gently to look, or hold it near the left or right edge to keep turning. Turns on by itself inside Docker."),
-            Toggle("Gemini mode", s.gemini_mode, |s, v| s.gemini_mode = v, "The kind AIs become Gemini's family: Nova, Orbit, Prism, Glint, Halo, Rivet and Hue, talking through Gemini (the Gemini CLI signed in with your Google account, or GEMINI_API_KEY). Starts with the next run."),
+            Toggle("Gemini mode", s.gemini_mode, |s, v| s.gemini_mode = v, "The kind AIs become Gemini's family: Nova, Orbit, Prism, Glint, Aura, Rivet and Hue, talking through Gemini (the Gemini CLI signed in with your Google account, or GEMINI_API_KEY). Starts with the next run."),
             Toggle("AI voices", s.ai_voices, |s, v| s.ai_voices = v, "The characters read their lines aloud with your computer's own speech (offline). The infected sound corrupted."),
             Text("Your voice only ever goes to the players in your room, while you hold the key. Nothing is recorded or stored.".into()),
         ],
@@ -253,8 +275,13 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
             ]
         }
         7 => vec![
-            Toggle("Deep meta (4.0)", s.deep_meta, |s, v| s.deep_meta = v, "Needs Outside the window. The infected learn about your computer and say it: your username, your computer's name, your Wi-Fi, your battery, the apps and AIs you have. They only read and say things, never change anything, and it never leaves your computer. Offline games only."),
+            Toggle("Deep meta (4.0)", s.deep_meta, |s, v| s.deep_meta = v, "Needs Outside the window. The infected learn about your computer and say it: your username, your computer's name, your Wi-Fi, your battery, every app you have, the AIs you have, and your drive: how big and how full it is, its name, whether it says it's healthy, and how worn your SSD is (when your computer lets apps read that without admin rights; on a Mac that needs smartctl from smartmontools). 8.0: how many drives and SSDs you have, how many devices your computer has already seen on your Wi-Fi (its own list: nothing is scanned or contacted), AI apps on your other drives, and now and then a whisper comes as a real notification on your desktop. They only read and say things, never change anything, and it never leaves your computer. Offline games only."),
             Text("Clean up Deep meta: removes everything it made (calendar, reminders, notes, Desktop files) and brings back any deleted file (Enter)".into()),
+            Toggle("Your apps (8.0)", s.your_apps, |s, v| s.your_apps = v, "Needs Deep meta. Now and then, in an offline Infection game, the infected put every other app away (hidden on a Mac, minimized on Windows, the desktop shown on Linux). About 25 seconds later, on panic (P), or when the game closes, everything comes back where it was. They never quit, close or type into anything. On a Mac, the first time, macOS asks whether Hollow Hours may control System Events."),
+            Toggle("Phone emulators (8.0)", s.phones_meta, |s, v| s.phones_meta = v, "Needs Outside the window. The infected get into the phone emulators on this computer. BlueStacks: they install the game and HH Launcher, a home screen that draws every app in the Hollow Hours style, and make it the home screen (undo: Android Settings > Apps > Default apps > Home app). Xcode's iPhone Simulator: they install the game and open it (iOS lets nobody restyle other apps). Xcode can be on any drive: the launcher's Location tab finds it. Nothing on your real phone is touched."),
+            Phone(true, s.iphone_model as usize % crate::phones::IPHONES.len()),
+            Phone(false, s.android_model as usize % crate::phones::ANDROIDS.len()),
+            Text("Get into the phones now (Enter)".into()),
             Toggle("Streamer-safe", s.streamer_safe, |s, v| s.streamer_safe = v, "Deep meta never says names: no username, computer name, Wi-Fi or app names (for recording and streaming)."),
             Browser(if s.browser.is_empty() { "Your default browser".into() } else { s.browser.clone() }),
         ],
@@ -286,6 +313,7 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
             v.push(Text("Reset all keys to the defaults".into()));
             v.push(Slider("Mouse sensitivity", s.mouse_sens / 2.0, |s, v| s.mouse_sens = v * 2.0));
             v.push(Toggle("Invert mouse up/down", s.invert_y, |s, v| s.invert_y = v, ""));
+            v.push(Toggle("Auto-breathe", s.auto_breathe, |s, v| s.auto_breathe = v, "Your character breathes by itself. Off: you breathe with B, and the faster your heart beats the smaller each breath is (holding your breath is how you stay quiet)."));
             v
         }
     }
@@ -367,6 +395,12 @@ pub fn screen(g: &mut Game) {
                     if warn { Color::new(1.0, 0.45, 0.35, 1.0) } else { Color::new(0.85, 0.47, 0.32, 1.0) });
                 if on { desc = CHANNEL_HELP[*c].to_string(); }
             }
+            Row::Phone(ios, i) => {
+                draw_text(if *ios { "iPhone (Simulator)" } else { "Android (BlueStacks)" }, lx, y, size, col);
+                let name = if *ios { crate::phones::IPHONES[*i] } else { crate::phones::ANDROIDS[*i].0 };
+                draw_text(&format!("< {name} >"), value_x - 40.0, y, size, Color::new(0.85, 0.47, 0.32, 1.0));
+                if on { desc = phone_help(*ios); }
+            }
             Row::Info(t, d) => {
                 let hot = t.contains(">>");
                 let c = if hot { Color::new(1.0, 0.85, 0.3, 1.0) } else if t.contains("LINKED") { Color::new(0.5, 1.0, 0.6, 1.0) } else { col };
@@ -387,6 +421,7 @@ pub fn screen(g: &mut Game) {
             Row::Toggle(l, v, _, d) => format!("{l}, {}. {d}", if *v { "on" } else { "off" }),
             Row::Browser(b) => format!("Helix pages open in {b}. Left and right to choose."),
             Row::Channel(c) => format!("Release channel, {}. {}", CHANNEL_NAMES[*c], CHANNEL_HELP[*c]),
+            Row::Phone(ios, i) => format!("{}, {}. {}", if *ios { "iPhone" } else { "Android" }, if *ios { crate::phones::IPHONES[*i] } else { crate::phones::ANDROIDS[*i].0 }, phone_help(*ios)),
             Row::Info(t, d) => format!("{t}. {d}"),
             Row::Text(t) => t.clone(),
         };
@@ -500,6 +535,14 @@ pub fn screen(g: &mut Game) {
                 change(|s| s.browser = pick);
             }
         }
+        Row::Phone(ios, i) => {
+            if left || right || enter {
+                let n = if *ios { crate::phones::IPHONES.len() } else { crate::phones::ANDROIDS.len() };
+                let j = if left { (i + n - 1) % n } else { (i + 1) % n };
+                let ios = *ios;
+                change(|s| if ios { s.iphone_model = j as u8 } else { s.android_model = j as u8 });
+            }
+        }
         Row::Channel(c) => {
             if left || right || enter {
                 let n = CHANNEL_NAMES.len();
@@ -548,7 +591,12 @@ pub fn screen(g: &mut Game) {
             g.sfx.start_hum();
             g.status = "The world is back to how it was. The black hole comes 20 seconds into your next game.".into();
         }
-                Row::Text(t) if g.settings_ui.tab == 7 && enter && t.starts_with("Clean up") => {
+        Row::Text(t) if g.settings_ui.tab == 7 && enter && t.starts_with("Get into the phones") => {
+            g.status = if g.meta.allowed != Some(true) { "Allow Outside the window first (M on the title, then D).".into() }
+                else if !settings::with(|s| s.phones_meta) { "Turn on Phone emulators first.".into() }
+                else { crate::phones::infect_now(); "Looking for phones...".into() };
+        }
+        Row::Text(t) if g.settings_ui.tab == 7 && enter && t.starts_with("Clean up") => {
             let r = crate::spread::clean_up(g);
             g.status = r.clone();
             g.log.push(r);

@@ -560,8 +560,9 @@ pub fn render(g: &Game, view: &RenderTarget) {
         // A neck joint, so the head sits on the body instead of floating.
         draw_cylinder(base + vec3(0.0, 0.56 * grow, 0.0), 0.07, 0.07, 0.06, None, fog.at(mul(body, 0.6), head));
         // 8.0 chapter 9: a dark visor across the face (cracked open on the infected).
-        let visor = head + fwd * 0.1 * grow + vec3(0.0, 0.02, 0.0);
-        if !(c.infected && !disguised) { sphere(visor, 0.165 * grow, None, fog.at(Color::new(0.06, 0.07, 0.1, 1.0), visor)); }
+        // (only a little in front of the head, so from the side it's a face, not a ball sticking out)
+        let visor = head + fwd * 0.055 * grow + vec3(0.0, 0.02, 0.0);
+        if !(c.infected && !disguised) { sphere(visor, 0.175 * grow, None, fog.at(Color::new(0.06, 0.07, 0.1, 1.0), visor)); }
         else { for v in 0..4 { let p = visor + side * (v as f32 - 1.5) * 0.06 + vec3(0.0, (v as f32 * 1.7).sin() * 0.03, 0.0); sphere(p, 0.06 * grow, None, fog.at(Color::new(0.04, 0.05, 0.05, 1.0), p)); } }
         if c.kind && !c.infected && !painted {
             // The kind ones: a small antenna with a light in their own colour.
@@ -584,14 +585,14 @@ pub fn render(g: &Game, view: &RenderTarget) {
             }
         } else if !c.infected { super::reborn::specks3d(chest + vec3(0.0, 0.2, 0.0), k, t); }
         let chasing = c.infected && !disguised && (c.crazy > 0.0 || c.sprint > 0.0);
-        eyes(head, 0.27, cam.position, eye, if chasing { 0.06 } else { 0.045 });
+        eyes(head, 0.245, cam.position, eye, if chasing { 0.06 } else { 0.045 });
         // 7.2: the Atrium's five are glossy: a shine on the head and body and a clear bubble round the head.
         // Infected, the gloss cracks: black lines over the shine, and the bubble is gone.
         if super::aero::is(c.name) || aero_look { aero_gloss(head, chest, grow, cam.position, c.infected && !disguised, t, k); }
         // 5.0: infected eyes glow in the dark, and they drip.
         if (c.infected && !disguised && c.stun <= 0.0) || c.crazy > 0.0 {
             let pulse = 0.5 + 0.5 * (t * 4.0 + k as f32).sin();
-            eyes(head, 0.29, cam.position, Color::new(eye.r, eye.g, eye.b, 0.18 + 0.12 * pulse), if chasing { 0.14 } else { 0.1 });
+            eyes(head, 0.265, cam.position, Color::new(eye.r, eye.g, eye.b, 0.18 + 0.12 * pulse), if chasing { 0.14 } else { 0.1 });
             for d in 0..3 {
                 let fall = ((t * 0.9 + d as f32 * 0.33 + k as f32 * 0.17) % 1.0) * 0.9;
                 let drip = head + vec3((d as f32 - 1.0) * 0.08, -0.15 - fall, 0.12 * (d as f32 * 2.1).sin());

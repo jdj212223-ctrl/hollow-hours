@@ -121,7 +121,8 @@ pub fn calm(dt: f32) { B.with(|b| { let mut b = b.borrow_mut(); b.air = 1.0; b.b
 
 pub fn breathe(g: &mut Game, dt: f32) {
     if tube::robot() || g.lost_control { B.with(|b| { let mut b = b.borrow_mut(); b.air = 1.0; b.bpm = 0.0_f32.max(b.bpm - dt * 10.0); }); return; }
-    let auto = settings::with(|s| s.auto_breathe);
+    // Phones and tablets breathe by themselves (the BREATHE button still takes a breath when you want one).
+    let auto = settings::with(|s| s.auto_breathe) || pad::touch_mode();
     let key = pressed(KeyCode::B);
     let sprinting = g.sprinting;
     let mut gasped = false;
@@ -159,7 +160,8 @@ pub fn breathe(g: &mut Game, dt: f32) {
         }
         if !b.told && b.air < 0.6 && !auto {
             b.told = true;
-            g.log.push("Breathe: press B. The faster your heart beats, the smaller each breath. (Settings > Controls > Auto-breathe)".into());
+            g.log.push(if pad::touch_mode() { "Breathe: tap BREATHE (it also happens by itself). The faster your heart beats, the smaller each breath.".into() }
+                       else { "Breathe: press B. The faster your heart beats, the smaller each breath. (Settings > Controls > Auto-breathe)".into() });
         }
     });
     if breath_noise > 0.0 { g.noise = g.noise.max(breath_noise); }

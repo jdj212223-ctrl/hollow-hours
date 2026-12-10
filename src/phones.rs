@@ -232,7 +232,9 @@ fn iphone(xcode: &Path) -> Result<String, String> {
     };
     let booted = all.iter().any(|d| d["udid"].as_str() == Some(&udid) && d["state"] == "Booted");
     if !booted { run(&xcrun, &["simctl", "boot", &udid], &env).map_err(|e| format!("couldn't start the {want}: {e}"))?; }
-    let _ = Command::new("open").arg("-a").arg(dev.join("Applications/Simulator.app")).spawn();
+    // The window that shows it: "Simulator" in older Xcodes, "Device Hub" in newer ones.
+    let app = ["Simulator.app", "Device Hub.app"].iter().map(|n| dev.join("Applications").join(n)).find(|p| p.exists());
+    let _ = match app { Some(a) => Command::new("open").arg(a).spawn(), None => Command::new("open").args(["-a", "Device Hub"]).spawn() };
     let zip = fetch("Hollow-Hours-iOS-Simulator.zip")?;
     let out = dir().join("ios-sim");
     let _ = std::fs::remove_dir_all(&out);

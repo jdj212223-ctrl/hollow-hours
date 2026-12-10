@@ -54,6 +54,10 @@ pub struct Settings {
     pub browser: String,
     /// Official builds download new releases by themselves (installed with U on the title, or when you quit).
     pub auto_update: bool,
+    /// Where updates come from: a GitHub repository ("owner/repo") with releases built like the official ones
+    /// (your own version of the game). Empty: the official game.
+    #[serde(default)]
+    pub update_source: String,
     /// Which builds you get: 0 Release, 1 Beta, 2 Pre-beta, 3 Alpha, 4 Pre-alpha (update::CHANNELS).
     #[serde(default)]
     pub channel: u8,
@@ -96,7 +100,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings { master: 1.0, ambience: 0.8, effects: 1.0, voices: 1.0, mic_on: false, hear_voice: true, ai_voices: true,
-            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, channel: 0, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, shader: String::new(), shader_strength: 1.0, skip_launcher: false, mods_off: vec![], binds: Default::default() }
+            mouse_sens: 1.0, invert_y: false, browser: String::new(), auto_update: true, update_source: String::new(), channel: 0, deep_meta: false, streamer_safe: false, mc_build: false, gemini_mode: false, hue_lights: false, big_text: false, narrator: false, container_mode: false, shader: String::new(), shader_strength: 1.0, skip_launcher: false, mods_off: vec![], binds: Default::default() }
     }
 }
 
@@ -165,6 +169,8 @@ pub struct Ui {
     mc_i: usize,
     mc_w: usize,
     mc_confirm: bool,
+    /// Typing a new update source (what's typed so far).
+    pub src_edit: Option<String>,
 }
 
 pub fn open(g: &mut Game, from_pause: bool) {
@@ -256,7 +262,9 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
             let mut v = vec![
                 Toggle("Auto-update", s.auto_update, |s, v| s.auto_update = v, "Official downloads look for a new version when the game starts and get it in the background. It's installed when you press U on the title screen or when you quit. Builds you made yourself never update."),
                 Channel((s.channel as usize).min(CHANNEL_NAMES.len() - 1)),
+                Text(format!("Update source: {}  (Enter to change)", if s.update_source.trim().is_empty() { "the official game".to_string() } else { crate::update::source() })),
                 Text(format!("This game: v{}", crate::update::version())),
+                Text("Own version? Its releases need the official file names. Only trust ones you know.".into()),
             ];
             if s.channel >= 3 { v.push(Text(format!("WARNING: {} builds can be broken. Switch back to Release any time.", CHANNEL_NAMES[s.channel as usize % 5]))); }
             v
@@ -407,6 +415,32 @@ pub fn screen(g: &mut Game) {
     if g.settings_ui.tab == 4 { ui::hints(&[("↑↓", "choose"), ("Enter", "rebind"), ("Tab", "next section"), ("Esc", "back")]); }
     else { ui::hints(&[("↑↓", "choose"), ("←→", "change"), ("Enter", "switch"), ("Tab", "next section"), ("Esc", "back")]); }
 
+    // Typing where updates come from.
+    if let Some(mut t) = g.settings_ui.src_edit.take() {
+        if g.settings_ui.fresh { g.settings_ui.fresh = false; while get_char_pressed().is_some() {} g.settings_ui.src_edit = Some(t); return; }
+        if pressed(KeyCode::Escape) { g.status = "Update source unchanged.".into(); return; }
+        if let Some(p) = crate::pasted() { t = p; }
+        for ch in crate::typed() { if !ch.is_control() && t.len() < 200 { t.push(ch); } }
+        if pressed(KeyCode::Backspace) { t.pop(); }
+        if pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) {
+            if t.trim().is_empty() || t.trim().eq_ignore_ascii_case("official") {
+                change(|s| s.update_source.clear());
+                g.status = "Updates come from the official game again.".into();
+            } else if let Some(src) = crate::update::parse_source(&t) {
+                change(|s| s.update_source = src.clone());
+                g.status = format!("Updates now come from github.com/{src}. Checking...");
+            } else {
+                g.status = "That isn't a GitHub repository (like owner/repo, or its github.com link).".into();
+                g.settings_ui.src_edit = Some(t);
+                return;
+            }
+            g.updater.start(with(|s| s.auto_update));
+            return;
+        }
+        g.status = format!("Update source: {t}_   (Enter: save · empty = official · Cmd/Ctrl+V pastes · Esc: cancel)");
+        g.settings_ui.src_edit = Some(t);
+        return;
+    }
     // Waiting for the key to bind.
     if let Some(i) = g.settings_ui.binding {
         // Not the Enter that started it.
@@ -488,6 +522,10 @@ pub fn screen(g: &mut Game) {
             else if t.starts_with("I pressed") { if matches!(phase, Phase::Found(..)) { g.hue.link(); } else { g.status = "Find the bridge first (the row above).".into(); } }
             else if t.starts_with("Test") { g.hue.test(); }
             else if t.starts_with("Forget") { g.hue.forget(); }
+        }
+        Row::Text(t) if g.settings_ui.tab == 8 && enter && t.starts_with("Update source") => {
+            g.settings_ui.src_edit = Some(with(|s| s.update_source.clone()));
+            g.settings_ui.fresh = true;
         }
         Row::Text(t) if g.settings_ui.tab == 2 && enter && t.starts_with("VR emulator") => {
             crate::xr::sim_toggle();

@@ -986,5 +986,7 @@ fn atmosphere(g: &Game, fog: &Fog, eye: Vec3, inside: bool, t: f32) {
 /// ~0.4 MB buffer that is never freed) every few spheres. Heads and anything bigger keep full detail.
 pub fn sphere(center: Vec3, radius: f32, texture: Option<&Texture2D>, color: Color) {
     let (rings, slices) = if radius >= 0.15 { (16, 16) } else if radius >= 0.035 { (6, 8) } else { (3, 5) };
+    // 8.1.1: the iPhone Simulator draws on the CPU: rounder than it looks, half the triangles.
+    let (rings, slices) = if super::platform::simulator() { ((rings / 2).max(3), (slices / 2).max(4)) } else { (rings, slices) };
     draw_sphere_ex(center, radius, texture, color, DrawSphereParams { rings, slices, draw_mode: DrawMode::Triangles });
 }

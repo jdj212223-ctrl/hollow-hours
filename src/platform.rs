@@ -301,6 +301,15 @@ pub fn os_name() -> &'static str {
 /// GNOME looks it up to show "Hollow Hours" and the icon (instead of "miniquad-application").
 pub const APP_ID: &str = "io.github.jdj212223_ctrl.HollowHours";
 
+/// 8.1.1: running in Xcode's iPhone Simulator (Device Hub). Its 3D is drawn by the Mac's CPU, not a graphics chip,
+/// so the game draws fewer pixels there (see main.rs, view3d::sphere) and keeps to 30 frames a second.
+pub fn simulator() -> bool {
+    cfg!(target_abi = "sim") || std::env::var_os("SIMULATOR_DEVICE_NAME").is_some() || std::env::var_os("SIMULATOR_UDID").is_some()
+}
+
+/// How far in from the left edge things must stay on an iPhone held sideways (the Dynamic Island / notch side).
+pub fn safe_left() -> f32 { if cfg!(target_os = "ios") { 56.0 } else { 0.0 } }
+
 /// Installed by a package manager (Flatpak, or the .rpm in /opt/hollow-hours): updates and the launcher come from
 /// the package, so the game doesn't replace its own files or add a second launcher.
 pub fn packaged() -> bool {

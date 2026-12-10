@@ -3225,7 +3225,7 @@ fn cmd_held() -> bool {
 }
 
 /// ⌘V (Ctrl+V elsewhere): the clipboard as one line of text, without control characters.
-fn pasted() -> Option<String> {
+pub(crate) fn pasted() -> Option<String> {
     if !(cmd_held() && pressed(KeyCode::V)) { return None; }
     let t = macroquad::miniquad::window::clipboard_get()?;
     let t: String = t.chars().map(|c| if c == '\n' || c == '\t' { ' ' } else { c }).filter(|c| !c.is_control()).collect();
@@ -3233,7 +3233,7 @@ fn pasted() -> Option<String> {
 }
 
 /// Characters typed this frame, leaving out the ones typed while ⌘/Ctrl is held (shortcuts, not text).
-fn typed() -> Vec<char> {
+pub(crate) fn typed() -> Vec<char> {
     let mut v = vec![];
     while let Some(ch) = get_char_pressed() { v.push(ch); }
     if cmd_held() { v.clear(); }

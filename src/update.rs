@@ -7,8 +7,26 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-const API: &str = "https://api.github.com/repos/jdj212223-ctrl/hollow-hours/releases?per_page=40";
-const DL: &str = "https://github.com/jdj212223-ctrl/hollow-hours/releases/download";
+/// Where updates come from when Settings > Updates > Update source is empty.
+pub const OFFICIAL: &str = "jdj212223-ctrl/hollow-hours";
+
+/// "owner/repo" from what you typed: "owner/repo", "github.com/owner/repo" or "https://github.com/owner/repo(.git)(/...)".
+/// None if it isn't one (only GitHub releases are understood).
+pub fn parse_source(s: &str) -> Option<String> {
+    let s = s.trim().trim_end_matches('/');
+    let s = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")).unwrap_or(s);
+    let s = s.strip_prefix("www.").unwrap_or(s);
+    let s = s.strip_prefix("github.com/").unwrap_or(s);
+    let mut p = s.split('/');
+    let (owner, repo) = (p.next()?, p.next()?.trim_end_matches(".git"));
+    let ok = |x: &str| !x.is_empty() && x.len() <= 100 && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && x != "." && x != "..";
+    (ok(owner) && ok(repo)).then(|| format!("{owner}/{repo}"))
+}
+
+/// The repository updates come from: yours (Settings) or the official one.
+pub fn source() -> String {
+    parse_source(&crate::settings::with(|s| s.update_source.clone())).unwrap_or_else(|| OFFICIAL.to_string())
+}
 
 /// The release channels, steadiest first (Settings > Updates). A push to main is a Release; a push to the branch
 /// of the same name (beta, pre-beta, alpha, pre-alpha) is a pre-release tagged like v6.1.120-beta.
@@ -102,7 +120,8 @@ impl Updater {
         std::thread::spawn(move || {
             let (ma, mi) = major_minor(env!("CARGO_PKG_VERSION"));
             let r = (|| -> Result<State, String> {
-                let v: serde_json::Value = crate::tls::get(API).set("User-Agent", "HollowHours-updater").set("Accept", "application/vnd.github+json")
+                let src = source();
+                let v: serde_json::Value = crate::tls::get(&format!("https://api.github.com/repos/{src}/releases?per_page=40")).set("User-Agent", "HollowHours-updater").set("Accept", "application/vnd.github+json")
                     .timeout(std::time::Duration::from_secs(10)).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?;
                 // The newest release your channel takes (Settings > Updates). Drafts never count.
                 let channel = crate::settings::with(|s| s.channel as usize).min(CHANNELS.len() - 1);
@@ -116,7 +135,7 @@ impl Updater {
                 let _ = std::fs::remove_dir_all(dir());
                 std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
                 let zip = dir().join(file);
-                let resp = crate::tls::get(&format!("{DL}/{tag}/{file}")).set("User-Agent", "HollowHours-updater")
+                let resp = crate::tls::get(&format!("https://github.com/{src}/releases/download/{tag}/{file}")).set("User-Agent", "HollowHours-updater")
                     .timeout(std::time::Duration::from_secs(600)).call().map_err(|e| e.to_string())?;
                 let mut out = std::fs::File::create(&zip).map_err(|e| e.to_string())?;
                 std::io::copy(&mut resp.into_reader(), &mut out).map_err(|e| e.to_string())?;
@@ -211,6 +230,16 @@ fn run(c: &mut Command) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn update_sources() {
+        assert_eq!(parse_source("me/my-hh").as_deref(), Some("me/my-hh"));
+        assert_eq!(parse_source("https://github.com/me/my-hh.git").as_deref(), Some("me/my-hh"));
+        assert_eq!(parse_source("github.com/me/my-hh/releases").as_deref(), Some("me/my-hh"));
+        assert_eq!(parse_source(""), None);
+        assert_eq!(parse_source("not a repo"), None);
+        assert_eq!(parse_source("me/../x"), None);
+    }
+
     #[test]
     fn versions() {
         assert_eq!(parse("v3.0.47"), Some((3, 0, 47)));

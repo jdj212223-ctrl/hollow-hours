@@ -306,7 +306,7 @@ pub fn title_name(key: char, name: &str, t: f32) -> String {
 }
 
 /// The version badge.
-pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "8.0" } }
+pub fn badge(t: f32) -> &'static str { if aware::level() >= 1 && t % 17.0 < 0.4 { "OURS" } else { "8.1" } }
 
 /// The line under the logo.
 pub fn tagline() -> &'static str {
@@ -461,7 +461,7 @@ mod tests {
         // Level 0 (a fresh install in a test): names stay what they are.
         if aware::level() == 0 {
             for t in [0.0, 0.3, 11.2, 22.1] { assert_eq!(title_name('4', "INFECTION", t), "INFECTION"); }
-            assert_eq!(badge(0.1), "8.0");
+            assert_eq!(badge(0.1), "8.1");
         }
         assert!(NOTES.iter().any(|l| l.contains("lights")), "the changelog mentions the lights");
     }

@@ -20,6 +20,7 @@ mod hunt;
 mod pack;
 mod aero;
 mod prologue;
+mod possess;
 mod modes;
 mod ghost;
 mod apps;
@@ -1573,6 +1574,7 @@ fn start_classic(g: &mut Game, courage: Courage) {
 
 fn start_infection(g: &mut Game) {
     modes::set(modes::Mode::Normal);
+    possess::reset();
     hunt::reset();
     pack::reset();
     play::reset();
@@ -3444,6 +3446,8 @@ fn update(g: &mut Game, dt: f32) {
     }
     if g.infection {
         update_infection(g, dt);
+        // 8.1: the family possesses one of them and walks it home.
+        if g.screen == Screen::Play { possess::update(g, dt); }
         if g.screen != Screen::Play && !matches!(g.screen, Screen::Typing(_)) { return; }
     }
     // Player movement (not while typing, hiding, or once you've lost control). Shift = sneak: slow and silent.
@@ -3640,7 +3644,10 @@ fn update(g: &mut Game, dt: f32) {
     }
 
     // 5.0: flankers pick where you're going, Watchers you look at freeze.
-    let frozen = hunt::before(g, dt);
+    let mut frozen = hunt::before(g, dt);
+    // 8.1: whoever the family is walking home ignores all of that (no chasing, no freezing).
+    possess::enforce(g);
+    frozen.retain(|(i, _)| !possess::held(g.chars[*i].name));
     // Characters wander; a crazy one walks toward you.
     let chase_on = g.on(3);
     let crowds_on = g.on(4);
@@ -3672,7 +3679,7 @@ fn update(g: &mut Game, dt: f32) {
         if c.crazy > 0.0 && (c.map == g.map || infection_on) {
             c.target = if infection_on { c.chase } else { g.pos };
             c.crazy -= dt;
-        } else if !c.kind && !c.hunting && (c.pos.distance(c.target) < 4.0 || rand::gen_range(0.0, 1.0) < 0.002) {
+        } else if !c.kind && !c.hunting && !possess::held(c.name) && (c.pos.distance(c.target) < 4.0 || rand::gen_range(0.0, 1.0) < 0.002) {
             for _ in 0..10 {
                 let t = vec2(rand::gen_range(1.0, MW as f32 - 1.0), rand::gen_range(1.0, MH as f32 - 1.0)) * T;
                 if !solid(c.map, t.x, t.y) && tile(c.map, (t.x / T) as i32, (t.y / T) as i32) == tile(c.map, (c.pos.x / T) as i32, (c.pos.y / T) as i32) {

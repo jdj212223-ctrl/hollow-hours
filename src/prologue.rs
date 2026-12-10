@@ -108,7 +108,7 @@ pub fn update(g: &mut Game, dt: f32) {
         2 if t > 8.0 => {
             // The calm minutes teach the one thing you'll need: breathing.
             let w = pick(g, ["Lumen", "Ember", "Atlas"]);
-            if body::get().air < 0.75 && !settings::with(|s| s.auto_breathe) { say(g, w, "You're holding your breath. Breathe. (B)"); }
+            if body::get().air < 0.75 && !settings::with(|s| s.auto_breathe) && !pad::touch_mode() { say(g, w, "You're holding your breath. Breathe. (B)"); }
             else { say(g, w, "Good. Slow breaths. In here you're safe."); }
             next(25);
         }

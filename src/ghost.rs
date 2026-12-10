@@ -34,6 +34,12 @@ struct Ghost {
     /// The AIs taking part.
     players: Vec<usize>,
     banner: f32,
+    /// 0328: when it comes next (seconds), and while it's here: where, how long it stays, how long you've looked at
+    /// it, and whether it has already moved since you last looked.
+    next_0328: f32,
+    w_pos: Option<Vec2>,
+    w_left: f32,
+    w_seen: f32,
 }
 
 thread_local! {
@@ -82,7 +88,7 @@ pub fn begin(g: &mut Game, room: Option<String>) {
         g.net = Some(net::Net::join(code, &token));
     }
     let it = if online { It::You } else { players.first().map(|&i| It::Ai(i)).unwrap_or(It::You) };
-    with(|s| *s = Ghost { on: true, online, code: room.unwrap_or_default(), it, players, round: ROUND, banner: 3.0, grace: 3.0, ..Default::default() });
+    with(|s| *s = Ghost { on: true, online, code: room.unwrap_or_default(), it, players, round: ROUND, banner: 3.0, grace: 3.0, next_0328: std::env::var("HOLLOW_0328").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| rand::gen_range(70.0, 140.0)), ..Default::default() });
     g.log.push(if online { "HOLLOW HOURS GHOST: a private room. Share the code; whoever's IT glows red.".into() }
                else { "HOLLOW HOURS GHOST: grab the ground with the mouse buttons and throw yourself. Don't get tagged.".into() });
 }
@@ -229,6 +235,7 @@ pub fn update(g: &mut Game, dt: f32) {
         c.crazy = 0.0;
         c.stun = 0.0;
     }
+    wraith(g, dt);
     if grace > 0.0 { return; }
     // Tags.
     match it.clone() {
@@ -249,6 +256,65 @@ pub fn update(g: &mut Game, dt: f32) {
             else if let Some(&j) = players.iter().find(|&&j| j != i && g.chars[j].pos.distance(p) < TAG_RANGE * T) { tag(g, It::Ai(j)); }
         }
         It::Remote(_) => {}
+    }
+}
+
+// ---------------- 0328 ----------------
+// Our own ghost. Now and then the room says "0328 joined the room." (the player count never changes). It looks like
+// a ghost player, grey and see-through, no hands, standing far off. It's never IT and you can't tag it. Every time
+// you look away it's closer. Reach it and it's gone. Only you ever see it (online too). No flashes, no jumpscare:
+// just that.
+
+/// Where 0328 is (tiles), while it's here.
+pub fn wraith_pos() -> Option<Vec2> { with(|s| if s.on { s.w_pos } else { None }) }
+
+fn looking_at(g: &Game, p: Vec2) -> bool {
+    let to = p - g.pos / T;
+    let fwd = vec2(g.yaw.cos(), g.yaw.sin());
+    to.length() < 16.0 && to.normalize_or_zero().dot(fwd) > 0.82
+}
+
+fn wraith(g: &mut Game, dt: f32) {
+    let (pos, next) = with(|s| { s.next_0328 -= dt; (s.w_pos, s.next_0328) });
+    match pos {
+        None if next <= 0.0 => {
+            // Somewhere far from you, on open floor, out of sight if it can.
+            let me = g.pos / T;
+            let spot = (0..60).filter_map(|_| random_floor(g.map)).map(|p| p / T)
+                .find(|p| p.distance(me) > 8.0 && p.distance(me) < 14.0 && !looking_at(g, *p));
+            if let Some(p) = spot {
+                with(|s| { s.w_pos = Some(p); s.w_left = rand::gen_range(35.0, 55.0); s.w_seen = 0.0; });
+                g.log.push("0328 joined the room.".into());
+            } else {
+                with(|s| s.next_0328 = 10.0);
+            }
+        }
+        None => {}
+        Some(p) => {
+            let me = g.pos / T;
+            let left = with(|s| { s.w_left -= dt; s.w_left });
+            if left <= 0.0 {
+                with(|s| { s.w_pos = None; s.next_0328 = rand::gen_range(150.0, 300.0); });
+                g.log.push("0328 left the room.".into());
+                return;
+            }
+            if p.distance(me) < 1.3 {
+                // You reached it.
+                with(|s| { s.w_pos = None; s.next_0328 = rand::gen_range(200.0, 360.0); });
+                g.sfx.radio();
+                g.fear = (g.fear + 0.25).min(1.0);
+                g.log.push("0328: you can't tag what isn't here.".into());
+                return;
+            }
+            if looking_at(g, p) {
+                with(|s| s.w_seen += dt);
+            } else if with(|s| s.w_seen) > 0.8 {
+                // You looked, then looked away: it comes closer (half the way), somewhere you can stand.
+                let mut np = me + (p - me) * 0.5;
+                if solid(g.map, np.x * T, np.y * T) { np = p; }
+                with(|s| { s.w_pos = Some(np); s.w_seen = 0.0; });
+            }
+        }
     }
 }
 
@@ -294,6 +360,16 @@ pub fn draw3d(g: &Game, cam: Vec3, t: f32) {
                 else { cam + fwd * 0.55 + side * s * 0.24 - vec3(0.0, 0.2 - 0.02 * (t * 2.0 + i as f32).sin(), 0.0) };
         view3d::sphere(p, 0.05, None, hand_c);
         for f in 0..3 { view3d::sphere(p + fwd * 0.05 + side * (f as f32 - 1.0) * 0.026, 0.018, None, hand_c); }
+    }
+    // 0328: grey, see-through, no hands, floating a little, two dark hollows where eyes would be (facing you).
+    if let Some(p) = wraith_pos() {
+        let base = vec3(p.x, 0.12 + 0.04 * (t * 1.3).sin(), p.y);
+        let grey = Color::new(0.72, 0.75, 0.8, 0.5);
+        draw_cylinder(base + vec3(0.0, 0.1, 0.0), 0.12, 0.2, 0.62, None, grey);
+        view3d::sphere(base + vec3(0.0, 0.95, 0.0), 0.2, None, grey);
+        let to_cam = (vec3(cam.x, 0.0, cam.z) - vec3(base.x, 0.0, base.z)).normalize_or_zero();
+        let side = vec3(-to_cam.z, 0.0, to_cam.x);
+        for sx in [-1.0, 1.0] { view3d::sphere(base + vec3(0.0, 0.98, 0.0) + to_cam * 0.17 + side * sx * 0.07, 0.04, None, Color::new(0.0, 0.0, 0.0, 0.85)); }
     }
     let glow = |p: Vec3| view3d::sphere(p, 0.55 + 0.05 * (t * 5.0).sin(), None, Color::new(1.0, 0.1, 0.1, 0.16));
     match it {

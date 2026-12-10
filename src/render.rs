@@ -245,6 +245,13 @@ pub(crate) fn draw_world(g: &Game, light: &Texture2D, view: &RenderTarget) {
         if ly > 0.0 { draw_rectangle(left, 0.0, right - left, ly, edge); draw_rectangle(left, ly + r, right - left, sh - ly - r, edge); }
         if lx > left { draw_rectangle(left, ly.max(0.0), lx - left, r.min(sh), edge); }
         if lx + r < right { draw_rectangle(lx + r, ly.max(0.0), right - lx - r, r.min(sh), edge); }
+        // 0328's name tag: its letters never quite settle.
+        if let Some(w) = ghost::wraith_pos() {
+            if let Some(p) = at(w * T, 1.4) {
+                let tag: String = "0328".chars().map(|c| if rand::gen_range(0, 14) == 0 { ['3', '2', '8', '0', '?'][rand::gen_range(0, 5)] } else { c }).collect();
+                draw_text(&tag, p.x - measure_text(&tag, None, 16, 1.0).width / 2.0, p.y, 16.0, Color::new(0.8, 0.82, 0.86, 0.75));
+            }
+        }
         if g.map == 4 && day::active() { if let Some(p) = at(day::SHOP * T, 2.4) { let s = "DEAL SHOP"; draw_text(s, p.x - measure_text(s, None, 18, 1.0).width / 2.0, p.y, 18.0, Color::new(0.5, 0.75, 1.0, 1.0)); } }
         // Names over heads (only the ones close enough to see).
         for c in g.chars.iter().filter(|c| c.map == g.map && c.pos.distance(g.pos) < 9.0 * T && !day::busy() && !(g.infection && modes::mode() == modes::Mode::Blackout)) {

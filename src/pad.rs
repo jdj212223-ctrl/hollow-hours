@@ -226,6 +226,10 @@ fn buttons(mode: Mode, online: bool) -> Vec<Btn> {
                 b(r - 310.0, 54.0, 90.0, 54.0, "DRONE", K::Q, false),
                 b(r - 370.0, wh - 270.0, 100.0, 70.0, "HIT", K::F, false),
                 b(r - 250.0, wh - 290.0, 100.0, 70.0, "KICK", K::G, false),
+                // 8.0: breathing, throwing a can, the slide.
+                b(r - 130.0, wh - 330.0, 110.0, 80.0, "BREATHE", K::B, false),
+                b(r - 250.0, wh - 385.0, 100.0, 70.0, "THROW", K::T, false),
+                b(r - 130.0, wh - 435.0, 110.0, 80.0, "SLIDE", K::LeftControl, true),
             ];
             if online {
                 v.push(b(r - 370.0, wh - 90.0, 100.0, 70.0, "TALK", K::V, true));

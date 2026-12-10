@@ -40,6 +40,55 @@ pub enum Look {
     Hole,
     /// 6.0: the reborn world: a soft violet.
     Reborn,
+    /// 8.x: one of them is chasing you: a hot orange-red.
+    Chase,
+    /// 8.x: hiding, holding your breath: a dim deep blue.
+    Hidden,
+    /// 8.x: 3:28, the silence: the room almost goes out.
+    Silence,
+    /// 8.x: the day before: warm daylight.
+    Daylight,
+    /// 8.x: HOLLOW HOURS GHOST: pale icy blue, or red while you're IT.
+    Ghost,
+    GhostIt,
+    /// 8.x: HUNTED's ping: a moment of amber.
+    Ping,
+    /// 8.1: one of the family is walking an infected home: the room takes that one's colour (x, y in thousandths).
+    Tint(u16, u16),
+}
+
+/// In words, for Settings ("Your lights now: ...").
+pub fn describe(l: Look) -> &'static str {
+    match l {
+        Look::Normal => "your own colours (the game isn't changing them)",
+        Look::KindaGreen(_) => "a sick green (you're infected a bit)",
+        Look::Green => "full bright green (fully infected)",
+        Look::BloodRed => "blood red (every AI corrupted)",
+        Look::Blackout => "a faint deep red (the power's out)",
+        Look::Robot => "cold cyan",
+        Look::Flash => "white",
+        Look::Hole => "burning orange",
+        Look::Reborn => "soft violet",
+        Look::Chase => "hot orange-red (one of them is chasing you)",
+        Look::Hidden => "dim deep blue (you're hiding)",
+        Look::Silence => "almost dark (3:28)",
+        Look::Daylight => "warm daylight (the day before)",
+        Look::Ghost => "pale ghost blue",
+        Look::GhostIt => "red (you're IT)",
+        Look::Ping => "amber (HUNTED's ping)",
+        Look::Tint(..) => "the colour of the family member walking one home",
+    }
+}
+
+/// A game colour as Hue's (x, y): sRGB -> linear -> CIE XYZ -> xy.
+pub fn xy_of(r: f32, g: f32, b: f32) -> (f32, f32) {
+    let lin = |c: f32| if c > 0.04045 { ((c + 0.055) / 1.055).powf(2.4) } else { c / 12.92 };
+    let (r, g, b) = (lin(r), lin(g), lin(b));
+    let x = r * 0.4124 + g * 0.3576 + b * 0.1805;
+    let y = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    let z = r * 0.0193 + g * 0.1192 + b * 0.9505;
+    let s = (x + y + z).max(1e-4);
+    (x / s, y / s)
 }
 
 /// Where pairing is at (the Hue tab in Settings shows it).
@@ -71,7 +120,12 @@ pub struct Hue {
     was_on: bool,
     shown: String,
     shared: Arc<Mutex<Shared>>,
+    /// When the lights last changed: a new look waits until at least HOLD after it, so nothing ever flickers.
+    changed: Option<Instant>,
 }
+
+/// The shortest time a look stays on the lights (real lights fading in and out quickly would flicker).
+const HOLD: Duration = Duration::from_millis(1500);
 
 fn file() -> std::path::PathBuf { crate::platform::data_dir().join("hue.json") }
 
@@ -103,6 +157,14 @@ fn colour(l: Look) -> (f32, f32, u8) {
         Look::Flash => (0.32, 0.33, 254),
         Look::Hole => (0.60, 0.38, 220),
         Look::Reborn => (0.25, 0.12, 150),
+        Look::Chase => (0.62, 0.34, 230),
+        Look::Hidden => (0.17, 0.12, 40),
+        Look::Silence => (0.30, 0.30, 3),
+        Look::Daylight => (0.45, 0.41, 220),
+        Look::Ghost => (0.24, 0.28, 120),
+        Look::GhostIt => (0.68, 0.31, 200),
+        Look::Ping => (0.55, 0.42, 254),
+        Look::Tint(x, y) => (x as f32 / 1000.0, y as f32 / 1000.0, 170),
         Look::Green => (GREEN.0, GREEN.1, 254),
         Look::KindaGreen(k) => {
             // From a pale, washed-out green (1) to almost full green (4).
@@ -434,7 +496,7 @@ fn run(rx: std::sync::mpsc::Receiver<Msg>, shared: Arc<Mutex<Shared>>) {
 
 impl Hue {
     pub fn new() -> Hue {
-        Hue { tx: None, last: None, was_on: false, shown: String::new(), shared: Arc::new(Mutex::new(Shared::default())) }
+        Hue { tx: None, last: None, was_on: false, shown: String::new(), shared: Arc::new(Mutex::new(Shared::default())), changed: None }
     }
 
     /// Linked already (a key is saved)?
@@ -456,6 +518,9 @@ impl Hue {
     pub fn link(&mut self) { self.send(Msg::Link); }
     pub fn forget(&mut self) { self.send(Msg::Forget); }
     pub fn test(&mut self) { self.send(Msg::Test); }
+
+    /// What the lights are showing right now.
+    pub fn now(&self) -> Look { if self.was_on { self.last.unwrap_or(Look::Normal) } else { Look::Normal } }
 
     /// Where pairing is and what to tell you.
     pub fn info(&self) -> (Phase, String) {
@@ -481,8 +546,11 @@ impl Hue {
         if on && !self.was_on { self.enable(); }
         self.was_on = on;
         let l = if on { l } else { Look::Normal };
-        if self.last != Some(l) {
+        // Going back to normal (menus, quitting) is never held back; anything else waits out the last change.
+        let held = l != Look::Normal && self.changed.is_some_and(|t| t.elapsed() < HOLD);
+        if self.last != Some(l) && !held {
             self.last = Some(l);
+            self.changed = Some(Instant::now());
             if !(self.tx.is_none() && l == Look::Normal) { self.send(Msg::Look(l)); }
         }
         let now = self.info().1;
@@ -516,6 +584,11 @@ mod tests {
         assert_eq!(look(true, true, 0.0, false, 7, 7), Look::BloodRed, "every AI corrupted");
         assert_eq!(look(true, true, 1.0, true, 7, 7), Look::BloodRed, "blood red wins over green");
         assert_eq!(colour(Look::BloodRed).2, 254, "blood red is full brightness");
+        // 8.x: colours to xy: red is red, green is green, white is in the middle.
+        let (rx, _) = xy_of(1.0, 0.0, 0.0);
+        let (_, gy) = xy_of(0.0, 1.0, 0.0);
+        let (wx, wy) = xy_of(1.0, 1.0, 1.0);
+        assert!(rx > 0.6 && gy > 0.55 && (wx - 0.3127).abs() < 0.01 && (wy - 0.329).abs() < 0.01);
         assert_eq!(colour(Look::Green), (0.17, 0.70, 254), "full green: pure and full brightness");
         let (a, b) = (colour(Look::KindaGreen(1)), colour(Look::KindaGreen(4)));
         assert!(a.2 < b.2 && b.2 < 254 && a.1 < b.1, "kinda green gets greener and brighter, but never full");

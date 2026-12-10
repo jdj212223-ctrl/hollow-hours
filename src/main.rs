@@ -3240,6 +3240,18 @@ async fn main() {
             let (total, sick) = fam.fold((0, 0), |(t, s), c| (t + 1, s + c.infected as usize));
             let l = hue::look(matches!(g.screen, Screen::Play | Screen::Typing(_)), g.infection, g.inf, g.lost_control, total, sick);
             let playing = matches!(g.screen, Screen::Play | Screen::Typing(_));
+            // 8.x: what's happening right now shows too (the worst of the infection still wins).
+            let moment = if !playing { None }
+                else if day::active() { Some(hue::Look::Daylight) }
+                else if ghost::active() { Some(if ghost::you_are_it() { hue::Look::GhostIt } else { hue::Look::Ghost }) }
+                else if !g.infection { None }
+                else if play::silent() { Some(hue::Look::Silence) }
+                else if modes::pinged() { Some(hue::Look::Ping) }
+                else if let Some(c) = possess::colour(&g) { let (x, y) = hue::xy_of(c.r, c.g, c.b); Some(hue::Look::Tint((x * 1000.0) as u16, (y * 1000.0) as u16)) }
+                else if g.chars.iter().any(|c| c.infected && c.crazy > 0.0 && c.stun <= 0.0 && c.map == g.map && c.pos.distance(g.pos) < 12.0 * T) { Some(hue::Look::Chase) }
+                else if g.hidden { Some(hue::Look::Hidden) }
+                else { None };
+            let l = if matches!(l, hue::Look::BloodRed | hue::Look::Green) { l } else { moment.unwrap_or(l) };
             let l = reborn::hue(playing).or(rewrite::hue_override()).or(tube::hue()).or(hunt::hue()).unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }

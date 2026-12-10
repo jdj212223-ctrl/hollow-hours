@@ -3,6 +3,9 @@
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
+## 8.1.2: Hue lights that follow everything
+Your Philips Hue lights now show what's happening, not just how infected you are: hot orange-red while one of them is chasing you, dim blue while you hide, almost dark at 3:28, amber on HUNTED's ping, the colour of the family member walking an infected one home, warm daylight on the day before, and pale blue (red while you're IT) in HOLLOW HOURS GHOST. Settings > Hue lights shows what your lights are doing right now. Changes are held for at least 1.5 seconds, so your lights never flicker.
+
 ## 8.1.1: smoother in Xcode's Device Hub
 Want to try Hollow Hours somewhere sealed off first? Xcode's iPhone Simulator (Device Hub) is a sandbox. The game now notices it's there and draws fewer pixels, simpler shapes and 30 frames a second, so it plays smoothly even though the Simulator draws everything on your Mac's CPU. The HollowOS icons also stay clear of the Dynamic Island on iPhones.
 

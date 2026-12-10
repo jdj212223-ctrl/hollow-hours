@@ -266,12 +266,13 @@ fn rows(tab: usize, s: &Settings, ui: &Ui, hue: &crate::hue::Hue) -> Vec<Row> {
                 Phase::NotFound => "Bridge: none found on this network".to_string(),
             };
             vec![
-                Toggle("Hue lights", s.hue_lights, |s, v| s.hue_lights = v, "Your Philips Hue lights follow the infection: kinda green when you're infected a bit (greener as it spreads), FULL bright green when you're fully infected, and blood red when every AI is corrupted. Back to normal on the menus and when you quit. Turning it on starts looking for your bridge. (Pause the Hue Sync app's sync while you play.)"),
+                Toggle("Hue lights", s.hue_lights, |s, v| s.hue_lights = v, "Your Philips Hue lights follow the game: kinda green when you're infected a bit (greener as it spreads), FULL bright green when you're fully infected, blood red when every AI is corrupted, hot orange-red while you're chased, dim blue while you hide, almost dark at 3:28, and more. Back to normal on the menus and when you quit. Turning it on starts looking for your bridge. (Pause the Hue Sync app's sync while you play.)"),
                 Info(bridge, "The bridge the game found. When it says 'press its button': press the big round button on top of your Hue Bridge, then come back and press Enter or click this row. There's no time limit: take as long as you need."),
                 Info("Find my Hue Bridge (Enter or click)".into(), "Looks everywhere: the address from last time, your network (SSDP and mDNS), Philips' lookup, then every address on your network. Set HOLLOW_HUE_IP to its address to skip the search."),
                 Info("I pressed the button: link it now (Enter or click)".into(), "After pressing the round button on top of the bridge. If the bridge says it wasn't pressed, press it again and come back: no timer, no rush."),
                 Info("Test: turn my lights blood red for a moment (Enter)".into(), "Every reachable light goes blood red for two seconds, then back to exactly how it was."),
                 Info("Forget this bridge (Enter)".into(), "Deletes the saved address and key (hue.json). Your lights go back to how they were."),
+                Info(format!("Your lights now: {}", crate::hue::describe(hue.now())), "What the game is showing on your lights this moment. In a game they also turn hot orange-red when one of them is chasing you, dim blue while you hide, almost dark at 3:28, amber on HUNTED's ping, the colour of the family member walking an infected one home, warm daylight on the day before, and pale blue (red while you're IT) in HOLLOW HOURS GHOST."),
             ]
         }
         7 => vec![

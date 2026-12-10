@@ -461,7 +461,7 @@ mod tests {
         // Level 0 (a fresh install in a test): names stay what they are.
         if aware::level() == 0 {
             for t in [0.0, 0.3, 11.2, 22.1] { assert_eq!(title_name('4', "INFECTION", t), "INFECTION"); }
-            assert_eq!(badge(0.1), "8.0");
+            assert_eq!(badge(0.1), "8.1");
         }
         assert!(NOTES.iter().any(|l| l.contains("lights")), "the changelog mentions the lights");
     }

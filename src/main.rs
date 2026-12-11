@@ -20,6 +20,7 @@ mod hunt;
 mod pack;
 mod aero;
 mod prologue;
+mod localserver;
 mod possess;
 mod modes;
 mod ghost;
@@ -2747,6 +2748,8 @@ async fn main() {
             Screen::Title if rewrite::updating() => { title::draw(&g, &view, &cam); rewrite::fake_update(get_frame_time()); }
             Screen::Title => {
                 if ghost::active() { ghost::end(&mut g); }
+                // Back on the title: a localhost server this game was hosting closes its doors.
+                if localserver::running() { localserver::stop(); }
                 ghost::set_joining(false);
                 let act = title::update(&mut g, get_frame_time());
                 title::draw(&g, &view, &cam);
@@ -2806,6 +2809,25 @@ async fn main() {
                     }
                 }
                 if act == Some('G') { ghost::begin(&mut g, None); }
+                if act == Some('N') {
+                    // 8.2.1: a localhost server, here, then into it as its first player (the host).
+                    match localserver::start() {
+                        Ok(()) => {
+                            let local = local_mods();
+                            apply_contents(&mut g, &local);
+                            g.world = None;
+                            let name = g.account.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| g.my_name.clone());
+                            g.net = Some(net::Net::join_at(&format!("ws://127.0.0.1:{}", localserver::PORT), "LOCAL", &format!("Local {name}")));
+                            start_infection(&mut g);
+                            g.screen = Screen::Play;
+                            g.log.push(match localserver::lan_ip() {
+                                Some(ip) => format!("Your localhost server is on. Friends on your Wi-Fi: Play online, type {ip}"),
+                                None => "Your localhost server is on (port 7328). Friends on your network join with this computer's address.".into(),
+                            });
+                        }
+                        Err(e) => g.status = format!("Couldn't start the local server: {e}"),
+                    }
+                }
                 if act == Some('H') {
                     if g.account.is_some() { g.room_input.clear(); while get_char_pressed().is_some() {} ghost::set_joining(true); g.screen = Screen::JoinRoom; }
                     else { g.login_email.clear(); g.login_pw.clear(); g.login_field = 0; g.status = "Private rooms need an account: log in first.".into(); while get_char_pressed().is_some() {} g.screen = Screen::Login; }
@@ -2970,6 +2992,14 @@ async fn main() {
                         ghost::set_joining(false);
                         ghost::begin(&mut g, Some(code));
                     }
+                } else if pressed(KeyCode::Enter) && localserver::address(&g.room_input).is_some() {
+                    // 8.2.1: a localhost server on this computer or your network ("localhost", "192.168.1.23").
+                    let addr = localserver::address(&g.room_input).unwrap_or_default();
+                    let name = g.account.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| g.my_name.clone());
+                    g.net = Some(net::Net::join_at(&addr, "LOCAL", &format!("Local {name}")));
+                    start_infection(&mut g);
+                    g.screen = Screen::Play;
+                    g.log.push(format!("Joining the local server at {}.", addr.trim_start_matches("ws://")));
                 } else if pressed(KeyCode::Enter) && g.room_input.trim().len() >= 3 {
                     let typed = g.room_input.trim().to_string();
                     match serverlist::resolve(&typed) {

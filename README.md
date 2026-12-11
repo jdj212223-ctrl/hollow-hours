@@ -24,7 +24,7 @@ Want to try Hollow Hours somewhere sealed off first? Xcode's iPhone Simulator (D
 - **A body**: look down and you see yourself. Momentum, sprinting, a ninja slide (Ctrl), a heartbeat, and breathing (B): the faster your heart, the harder it is to breathe.
 - **Throw cans** (T) to lure them away. Hide by holding your breath. Something happens at 3:28.
 - **New Infection modes**: BLACKOUT (just a flashlight) and HUNTED (they're told where you are).
-- **HOLLOW HOURS GHOST**: no legs, two hands. Grab the ground, throw yourself, play ghost tag offline or in a private room.
+- **HOLLOW HOURS GHOST**: no legs, two hands. Grab the ground, throw yourself, play ghost tag in a private room (Online > Ghost: private room).
 - **A new look** for everyone, and new jumpscares.
 - **Deep meta, deeper** (opt-in, Settings > Deep meta): your apps, your drives and SSD health, your weather, and more. Phone emulators (BlueStacks, Xcode's iPhone Simulator) too, if you allow it.
 

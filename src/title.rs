@@ -12,7 +12,6 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
         ('5', "NIGHTMARE INFECTION".into(), "Infection, but your fear and the world's wrongness are real. You will see things.".into()),
         ('6', "BLACKOUT".into(), "Infection with the power out. Just you and a flashlight.".into()),
         ('7', "HUNTED".into(), "Infection, but every 45 seconds they're all told where you are.".into()),
-        ('G', "HOLLOW HOURS GHOST".into(), "No legs. Two hands. Grab the ground, throw yourself, don't get tagged.".into()),
         ('W', "Worlds".into(), "Saved Infection games: carry on where you left off, or start a new one.".into()),
         ('1', "Brave".into(), "No fear, no chasing, friendly AIs.".into()),
         ('2', "Normal".into(), "The house at night, as it is.".into()),
@@ -60,8 +59,8 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
     m
 }
 
-const KEYS: [(KeyCode, char); 21] = [
-    (KeyCode::G, 'G'), (KeyCode::H, 'H'), (KeyCode::Key6, '6'), (KeyCode::Key7, '7'),
+const KEYS: [(KeyCode, char); 20] = [
+    (KeyCode::H, 'H'), (KeyCode::Key6, '6'), (KeyCode::Key7, '7'),
     (KeyCode::W, 'W'), (KeyCode::S, 'S'),
     (KeyCode::Key1, '1'), (KeyCode::Key2, '2'), (KeyCode::Key3, '3'), (KeyCode::Key4, '4'), (KeyCode::Key5, '5'), (KeyCode::U, 'U'), (KeyCode::I, 'I'),
     (KeyCode::J, 'J'), (KeyCode::B, 'B'), (KeyCode::O, 'O'), (KeyCode::L, 'L'), (KeyCode::K, 'K'), (KeyCode::M, 'M'),
@@ -288,7 +287,7 @@ fn title_mouse() -> Vec2 {
 
 /// 5.0: the menu in groups, each with a small heading.
 fn group(k: char) -> usize {
-    match k { 'U' | 'S' | '4' | '5' | '6' | '7' | 'G' | 'W' => 0, '1' | '2' | '3' | 'I' => 1, 'J' | 'B' | 'H' | 'L' | 'K' => 2, _ => 3 }
+    match k { 'U' | 'S' | '4' | '5' | '6' | '7' | 'W' => 0, '1' | '2' | '3' | 'I' => 1, 'J' | 'B' | 'H' | 'L' | 'K' => 2, _ => 3 }
 }
 const GROUPS: [&str; 4] = ["PLAY", "CALMER / THE STORY", "ONLINE", "SYSTEM"];
 

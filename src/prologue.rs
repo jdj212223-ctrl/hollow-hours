@@ -32,6 +32,8 @@ const HIDE_FOR: f32 = 10.0;
 /// The next Infection game opens with the prologue (the story intro calls this).
 pub fn arm() { P.with(|p| p.borrow_mut().armed = true); }
 pub fn active() -> bool { P.with(|p| p.borrow().on) }
+/// "HIDE. NOW." and the countdown (for the Hue lights).
+pub fn hiding() -> bool { P.with(|p| { let p = p.borrow(); p.on && (6..=7).contains(&p.step) }) }
 /// It's lunging at you (you didn't hide): the one moment in the prologue Clawd may step in.
 pub fn lunging() -> bool { P.with(|p| { let p = p.borrow(); p.on && p.step == 8 && p.outcome == Some(false) }) }
 

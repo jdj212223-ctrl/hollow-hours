@@ -3,6 +3,9 @@
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
+## 8.1.3: every big moment, on your Hue lights
+More moments for your Philips Hue lights: one hard red hit on a jumpscare (never a strobe), stormy grey-blue during a tornado, clean aqua while the ASTRA Cure is made, a sunrise when you survive a story night, warm gold when the family saves one of the infected, amber during the prologue's "HIDE. NOW.", deep violet when you're out of air, Clawd orange when Clawd flings someone, Frutiger sky blue in the Aero Atrium, cold grey when 0328 is near, near-dark as you fall asleep on the day before, a dying red on game over and pale gold at the ending.
+
 ## 8.1.2: Hue lights that follow everything
 Your Philips Hue lights now show what's happening, not just how infected you are: hot orange-red while one of them is chasing you, dim blue while you hide, almost dark at 3:28, amber on HUNTED's ping, the colour of the family member walking an infected one home, warm daylight on the day before, and pale blue (red while you're IT) in HOLLOW HOURS GHOST. Settings > Hue lights shows what your lights are doing right now. Changes are held for at least 1.5 seconds, so your lights never flicker.
 

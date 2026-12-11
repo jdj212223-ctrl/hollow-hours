@@ -42,6 +42,10 @@ pub fn eyes_of(g: &Game, k: usize) -> Option<Color> {
 pub fn held(name: &str) -> bool { NAME.with(|n| n.borrow().as_deref() == Some(name)) }
 thread_local! { static NAME: RefCell<Option<String>> = const { RefCell::new(None) }; }
 
+thread_local! { static SAVED_AT: std::cell::Cell<f64> = const { std::cell::Cell::new(-100.0) }; }
+/// Someone was saved in the last 3 seconds.
+pub fn just_saved() -> bool { get_time() - SAVED_AT.with(|s| s.get()) < 3.0 }
+
 /// The colour of the family member walking one home right now (for the Hue lights).
 pub fn colour(g: &Game) -> Option<Color> { with(|h| h.pair).map(|(fam, _)| g.chars[fam].color) }
 
@@ -197,6 +201,7 @@ pub fn update(g: &mut Game, dt: f32) {
         g.log.push(format!("{iname} blinks. It's {iname} again. {fname} let go, and {iname} is on our side now."));
         say(g, inf, "...where am I? why does my head hurt?");
         with(|h| h.saved += 1);
+        SAVED_AT.with(|s| s.set(get_time()));
         release(g, fam);
     }
 }

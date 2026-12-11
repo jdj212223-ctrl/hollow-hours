@@ -9,7 +9,7 @@ if [ "$UNIVERSAL" = 1 ]; then
   cargo build --release --target aarch64-apple-darwin
   cargo build --release --target x86_64-apple-darwin
   mkdir -p target/universal
-  for b in hollow-hours hh-mcp; do
+  for b in hollow-hours hh-mcp hh-sdk; do
     lipo -create "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b" -output "target/universal/$b"
   done
   BIN=target/universal
@@ -30,12 +30,14 @@ else
 fi
 cp "$BIN/hollow-hours" "$APP/Contents/MacOS/hollow-hours-game"
 cp "$BIN/hh-mcp" "$APP/Contents/MacOS/hh-mcp"
+cp "$BIN/hh-sdk" "$APP/Contents/MacOS/hh-sdk"
 cp macos/Info.plist "$APP/Contents/Info.plist"
 cp macos/HollowHours.icns "$APP/Contents/Resources/HollowHours.icns"
 # Signed with fixed names (not "this exact build"): the Keychain's "Always Allow" for the game's login then keeps
 # working after every update, instead of asking for your password again each time.
 codesign --force --sign - -i claude.hollow.hours -r='designated => identifier "claude.hollow.hours"' "$APP/Contents/MacOS/hollow-hours-game" 2>/dev/null || true
 codesign --force --sign - -i hollow.hours.mcp -r='designated => identifier "hollow.hours.mcp"' "$APP/Contents/MacOS/hh-mcp" 2>/dev/null || true
+codesign --force --sign - -i hollow.hours.sdk -r='designated => identifier "hollow.hours.sdk"' "$APP/Contents/MacOS/hh-sdk" 2>/dev/null || true
 codesign --force --sign - -i app.hollowhours.game -r='designated => identifier "app.hollowhours.game"' "$APP" 2>/dev/null || true
 echo "built $(pwd)/$APP"
 if [ "$1" = "--install" ]; then

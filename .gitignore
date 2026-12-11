@@ -8,3 +8,8 @@ hh-link/.gradle/
 prints/stl/
 __pycache__/
 .DS_Store
+
+# SDK build copies
+sdk/vscode/schema/
+sdk/vscode/LICENSE
+*.vsix

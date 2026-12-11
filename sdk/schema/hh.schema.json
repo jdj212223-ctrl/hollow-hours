@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/jdj212223-ctrl/hollow-hours/main/sdk/schema/hh.schema.json",
+  "title": "Hollow Hours mod: hh.json",
+  "description": "The mod's name card. Sits next to content.json (and script.py if the mod has one).",
+  "type": "object",
+  "required": ["name", "version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown in the launcher's Mods tab and the game's log." },
+    "version": { "type": "string", "maxLength": 16, "description": "Your mod's version, like 1.0." },
+    "description": { "type": "string", "maxLength": 200, "description": "One or two sentences: what the mod does." },
+    "author": { "type": "string", "maxLength": 40 }
+  },
+  "additionalProperties": false
+}

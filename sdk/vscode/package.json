@@ -1,0 +1,33 @@
+{
+  "name": "hollow-hours-sdk",
+  "displayName": "Hollow Hours SDK",
+  "description": "Make Hollow Hours mods: autocomplete and checking for hh.json / content.json, map and character snippets, and Check / Play / Pack commands.",
+  "version": "8.2.0",
+  "publisher": "hollow-hours",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/jdj212223-ctrl/hollow-hours" },
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages", "Snippets", "Other"],
+  "keywords": ["hollow hours", "mod", "modding", "game"],
+  "main": "./extension.js",
+  "activationEvents": ["workspaceContains:hh.json", "workspaceContains:content.json"],
+  "contributes": {
+    "jsonValidation": [
+      { "fileMatch": "hh.json", "url": "./schema/hh.schema.json" },
+      { "fileMatch": "content.json", "url": "./schema/content.schema.json" }
+    ],
+    "snippets": [ { "language": "json", "path": "./snippets/content.json" } ],
+    "commands": [
+      { "command": "hollowHours.new", "title": "Hollow Hours: New mod" },
+      { "command": "hollowHours.check", "title": "Hollow Hours: Check this mod" },
+      { "command": "hollowHours.play", "title": "Hollow Hours: Play this mod" },
+      { "command": "hollowHours.pack", "title": "Hollow Hours: Pack (.hh)" }
+    ],
+    "configuration": {
+      "title": "Hollow Hours",
+      "properties": {
+        "hollowHours.sdkPath": { "type": "string", "default": "hh-sdk", "description": "Where hh-sdk is (it ships next to the game: Hollow Hours.app/Contents/MacOS/hh-sdk, the game's folder on Windows and Linux)." }
+      }
+    }
+  }
+}

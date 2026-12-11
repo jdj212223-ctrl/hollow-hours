@@ -3,6 +3,9 @@
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
+## 8.1.5: the year you slept, played
+After the day before, there's no watched cutscene any more: you fall asleep, the screen says ONE YEAR LATER, and you wake up in the same bed and play it. Open your eyes, choose what you say ("Who are you?!", "That pill... Sleep MAX...", "A YEAR?!"), and the family tells you what happened. Then E to get up, and the night begins. (Joining a friend online still plays the old intro.)
+
 ## 8.1.3: every big moment, on your Hue lights
 More moments for your Philips Hue lights: one hard red hit on a jumpscare (never a strobe), stormy grey-blue during a tornado, clean aqua while the ASTRA Cure is made, a sunrise when you survive a story night, warm gold when the family saves one of the infected, amber during the prologue's "HIDE. NOW.", deep violet when you're out of air, Clawd orange when Clawd flings someone, Frutiger sky blue in the Aero Atrium, cold grey when 0328 is near, near-dark as you fall asleep on the day before, a dying red on game over and pale gold at the ending.
 

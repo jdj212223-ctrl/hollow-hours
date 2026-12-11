@@ -1,0 +1,111 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/jdj212223-ctrl/hollow-hours/main/sdk/schema/content.schema.json",
+  "title": "Hollow Hours mod: content.json",
+  "description": "What the mod changes. Everything is optional. The game checks every value again and clamps it to the ranges below.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "intro": { "type": "string", "maxLength": 200, "description": "A line in the log when a game with this mod starts." },
+    "rules": {
+      "type": "object",
+      "description": "Infection's numbers.",
+      "properties": {
+        "infected_speed": { "type": "number", "minimum": 1, "maximum": 4, "description": "Tiles a second (default 2.4)." },
+        "player_speed": { "type": "number", "minimum": 2, "maximum": 5, "description": "Tiles a second (default 3.2)." },
+        "sneak_speed": { "type": "number", "minimum": 0.8, "maximum": 2.5, "description": "Tiles a second while sneaking (default 1.5)." },
+        "sight_tiles": { "type": "number", "minimum": 3, "maximum": 14, "description": "How far the infected see (default 8)." },
+        "hearing_tiles": { "type": "number", "minimum": 2, "maximum": 12, "description": "How far a loud noise carries (default 6)." },
+        "infect_touch": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Infection a second while one touches you (default 0.22; it stacks)." },
+        "infect_near": { "type": "number", "minimum": 0, "maximum": 0.2, "description": "Infection a second while one is within 2 tiles (default 0.02)." },
+        "claude_infect": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "How fast the kind family gets infected." },
+        "food_minutes": { "type": "number", "minimum": 1, "maximum": 30, "description": "Minutes from full to starving." },
+        "water_minutes": { "type": "number", "minimum": 1, "maximum": 30, "description": "Minutes from full to thirsty." },
+        "supplies_per_map": { "type": "integer", "minimum": 0, "maximum": 12 },
+        "supply_amount": { "type": "number", "minimum": 0.1, "maximum": 1 },
+        "tornado_min": { "type": "number", "minimum": 20, "maximum": 600, "description": "Seconds, at least, between tornadoes." },
+        "tornado_max": { "type": "number", "minimum": 20, "maximum": 900 },
+        "tornado_speed": { "type": "number", "minimum": 1, "maximum": 6 },
+        "tornado_radius": { "type": "number", "minimum": 0.5, "maximum": 4 }
+      },
+      "additionalProperties": false
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 24 },
+        "over_infected": { "type": "string", "maxLength": 120, "description": "Game over text when you're infected." },
+        "over_claudes": { "type": "string", "maxLength": 120, "description": "Game over text when every kind AI is infected." },
+        "warnings": { "type": "array", "maxItems": 8, "items": { "type": "string", "maxLength": 60 } }
+      },
+      "additionalProperties": false
+    },
+    "theme": {
+      "type": "object",
+      "properties": {
+        "infected_eye": { "$ref": "#/definitions/color" },
+        "kind_halo": { "$ref": "#/definitions/color" },
+        "hud": { "$ref": "#/definitions/color" }
+      },
+      "additionalProperties": false
+    },
+    "remove": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 16 }, "description": "Names of built-in characters to leave out." },
+    "replace_maps": { "type": "boolean", "description": "true: your maps replace the built-in ones (map 0 is yours). false: they come after them." },
+    "maps": { "type": "array", "maxItems": 8, "items": { "$ref": "#/definitions/map" } },
+    "start": {
+      "type": "object",
+      "description": "Where you start.",
+      "properties": { "map": { "type": "integer", "minimum": 0 }, "x": { "type": "number", "minimum": 1, "maximum": 28 }, "y": { "type": "number", "minimum": 1, "maximum": 16 } },
+      "additionalProperties": false
+    },
+    "characters": { "type": "array", "maxItems": 12, "items": { "$ref": "#/definitions/character" } }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "A colour like #7a3cff." },
+    "character": {
+      "type": "object",
+      "required": ["name", "color"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9 ._-]{1,16}$" },
+        "color": { "$ref": "#/definitions/color" },
+        "personality": { "type": "string", "maxLength": 200, "description": "How their AI talks (one sentence works best)." },
+        "infected": { "type": "boolean", "default": true },
+        "kind": { "type": "boolean", "description": "On your side (only if not infected)." },
+        "map": { "type": "integer", "minimum": 0 },
+        "x": { "type": "number", "minimum": 1, "maximum": 28 },
+        "y": { "type": "number", "minimum": 1, "maximum": 16 }
+      },
+      "additionalProperties": false
+    },
+    "map": {
+      "type": "object",
+      "required": ["rows"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 32 },
+        "rows": {
+          "type": "array", "minItems": 18, "maxItems": 18,
+          "description": "18 rows of 30 tiles. # wall, . floor, , grass, ~ water, b bed, L lamp, d drawer, A-Z a door (see doors).",
+          "items": { "type": "string", "pattern": "^[#.,~bLdA-Z]{30}$" }
+        },
+        "doors": {
+          "type": "object",
+          "description": "Each door letter used in rows: which map it leads to and where you come out there.",
+          "patternProperties": {
+            "^[A-Z]$": {
+              "type": "object", "required": ["to", "x", "y"],
+              "properties": { "to": { "type": "integer", "minimum": 0 }, "x": { "type": "number", "minimum": 1, "maximum": 28 }, "y": { "type": "number", "minimum": 1, "maximum": 16 } },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "dark": { "type": "number", "minimum": 0, "maximum": 1 },
+        "liminal": { "type": "number", "minimum": 0, "maximum": 1 },
+        "floor": { "$ref": "#/definitions/color" },
+        "wall": { "$ref": "#/definitions/color" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

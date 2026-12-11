@@ -92,6 +92,7 @@ jobs:
           New-Item -ItemType Directory -Force "Hollow Hours" | Out-Null
           Copy-Item target/release/hollow-hours.exe "Hollow Hours/Hollow Hours.exe"
           Copy-Item target/release/hh-mcp.exe "Hollow Hours/hh-mcp.exe"
+          Copy-Item target/release/hh-sdk.exe "Hollow Hours/hh-sdk.exe"
           Copy-Item windows/README.txt "Hollow Hours/README.txt"
           $name = if ("${{ matrix.name }}" -eq "Windows-ARM64") { "Hollow-Hours-Windows-ARM64.zip" } else { "Hollow-Hours-Windows.zip" }
           Compress-Archive -Path "Hollow Hours" -DestinationPath $name
@@ -100,8 +101,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p hollow-hours
-          cp target/release/hollow-hours target/release/hh-mcp linux/hollow-hours.desktop linux/hollow-hours.png linux/README.txt hollow-hours/
-          chmod +x hollow-hours/hollow-hours hollow-hours/hh-mcp
+          cp target/release/hollow-hours target/release/hh-mcp target/release/hh-sdk linux/hollow-hours.desktop linux/hollow-hours.png linux/README.txt hollow-hours/
+          chmod +x hollow-hours/hollow-hours hollow-hours/hh-mcp hollow-hours/hh-sdk
           tar czf "Hollow-Hours-Linux-$(uname -m).tar.gz" hollow-hours
 
       - uses: actions/upload-artifact@v4
@@ -354,7 +355,7 @@ jobs:
             echo "**What's new**"
             if [ -n "$last" ]; then git log --pretty='- %s' "$last"..HEAD; else git log -20 --pretty='- %s'; fi
             echo
-            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Fedora / Red Hat (.rpm, x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload; AltStore source: add https://github.com/${{ github.repository }}/releases/latest/download/altstore.json), and HH-Link for Minecraft (NeoForge 1.21.1)."
+            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Fedora / Red Hat (.rpm, x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload; AltStore source: add https://github.com/${{ github.repository }}/releases/latest/download/altstore.json), HH-Link for Minecraft (NeoForge 1.21.1), and the Hollow Hours SDK for making mods (Hollow-Hours-SDK.zip; hh-sdk comes with the game)."
             echo "First launch: macOS right-click → Open; Windows \"More info\" → \"Run anyway\"."
             echo
             echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
@@ -367,6 +368,14 @@ jobs:
             python3 ios/altstore-source.py "${tag#v}" "${{ github.run_number }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(stat -c %s $ipa)" \
               "https://github.com/${{ github.repository }}/releases/download/$tag/Hollow-Hours-iOS.ipa" > dist/altstore.json
           fi
+          # 8.2: the SDK: schemas, Python hints, the VS Code extension and the official mods as examples (hh-sdk itself
+          # ships inside each game download).
+          mkdir -p sdkzip/Hollow-Hours-SDK/examples
+          cp -r sdk/schema sdk/python sdk/README.md sdkzip/Hollow-Hours-SDK/
+          cp -r mods/FastInfected mods/KindRadio mods/NightMall sdkzip/Hollow-Hours-SDK/examples/
+          cp -r sdk/schema sdk/vscode/ && cp LICENSE sdk/vscode/LICENSE
+          (cd sdk/vscode && npx --yes @vscode/vsce@3 package --no-dependencies --out ../../sdkzip/Hollow-Hours-SDK/hollow-hours-sdk.vsix) || echo "VS Code extension skipped"
+          (cd sdkzip && zip -qr ../dist/Hollow-Hours-SDK.zip Hollow-Hours-SDK)
           # 8.0: the files only the phone-emulator feature uses (HH Launcher, the iPhone Simulator build) stay out of
           # the downloads players see: they go to one separate pre-release ("emulator-files") the game fetches itself.
           mkdir -p emu

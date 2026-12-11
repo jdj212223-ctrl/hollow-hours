@@ -3,6 +3,9 @@
 A small horror game where the characters are **real AIs**. Inspired by the *kind* of game The Mita is (AI characters,
 cozy house, a crazy mode), with our own characters, maps and look.
 
+## 8.2: the Hollow Hours SDK
+Make mods, or your own version of the game, in the editor you already use. `hh-sdk` comes with the game (`hh-sdk new`, `check`, `play`, `pack`, `fork`), and **Hollow-Hours-SDK.zip** has the JSON Schemas, Python hints for mod scripts, a VS Code extension and the official mods as examples. Mods it makes open ready in **IntelliJ IDEA** (schemas and run buttons), **Visual Studio** (`$schema`) and **VS Code** (schemas, tasks, extension). See [sdk/README.md](sdk/README.md).
+
 ## 8.1.5: the year you slept, played
 After the day before, there's no watched cutscene any more: you fall asleep, the screen says ONE YEAR LATER, and you wake up in the same bed and play it. Open your eyes, choose what you say ("Who are you?!", "That pill... Sleep MAX...", "A YEAR?!"), and the family tells you what happened. Then E to get up, and the night begins. (Joining a friend online still plays the old intro.)
 

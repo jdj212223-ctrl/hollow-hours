@@ -3241,17 +3241,33 @@ async fn main() {
             let l = hue::look(matches!(g.screen, Screen::Play | Screen::Typing(_)), g.infection, g.inf, g.lost_control, total, sick);
             let playing = matches!(g.screen, Screen::Play | Screen::Typing(_));
             // 8.x: what's happening right now shows too (the worst of the infection still wins).
-            let moment = if !playing { None }
-                else if day::active() { Some(hue::Look::Daylight) }
+            let out = g.screen == Screen::Over || g.screen == Screen::Ending;
+            let moment = if g.scare_t > 0.0 && playing { Some(hue::Look::Scare) }
+                else if g.screen == Screen::Over { Some(hue::Look::Dead) }
+                else if g.screen == Screen::Ending { Some(hue::Look::Ending) }
+                else if !playing { None }
+                else if possess::just_saved() { Some(hue::Look::Saved) }
+                else if g.synth_t.is_some() { Some(hue::Look::Cure) }
+                else if g.story.as_ref().is_some_and(|s| s.dawn > 0.0) { Some(hue::Look::Dawn) }
+                else if prologue::hiding() { Some(hue::Look::Ping) }
+                else if day::active() { Some(if matches!(day::step(), day::Step::Bed | day::Step::Sleep) { hue::Look::Sleep } else { hue::Look::Daylight }) }
+                else if ghost::active() && ghost::wraith_pos().is_some() { Some(hue::Look::Wraith) }
                 else if ghost::active() { Some(if ghost::you_are_it() { hue::Look::GhostIt } else { hue::Look::Ghost }) }
                 else if !g.infection { None }
                 else if play::silent() { Some(hue::Look::Silence) }
                 else if modes::pinged() { Some(hue::Look::Ping) }
                 else if let Some(c) = possess::colour(&g) { let (x, y) = hue::xy_of(c.r, c.g, c.b); Some(hue::Look::Tint((x * 1000.0) as u16, (y * 1000.0) as u16)) }
                 else if g.chars.iter().any(|c| c.infected && c.crazy > 0.0 && c.stun <= 0.0 && c.map == g.map && c.pos.distance(g.pos) < 12.0 * T) { Some(hue::Look::Chase) }
+                else if g.tornado.is_some() { Some(hue::Look::Storm) }
+                else if body::get().air < 0.15 { Some(hue::Look::Breathless) }
                 else if g.hidden { Some(hue::Look::Hidden) }
+                else if (0..g.chars.len()).any(|k| fling::lift(k) > 0.05) { let (x, y) = hue::xy_of(0.85, 0.47, 0.34); Some(hue::Look::Tint((x * 1000.0) as u16, (y * 1000.0) as u16)) }
+                else if aero::here(g.map) { Some(hue::Look::Aero) }
                 else { None };
-            let l = if matches!(l, hue::Look::BloodRed | hue::Look::Green) { l } else { moment.unwrap_or(l) };
+            // The worst of the infection still wins, except over a jumpscare and the end screens.
+            let urgent = matches!(moment, Some(hue::Look::Scare | hue::Look::Dead | hue::Look::Ending));
+            let l = if matches!(l, hue::Look::BloodRed | hue::Look::Green) && !urgent { l } else { moment.unwrap_or(l) };
+            let playing = playing || out;
             let l = reborn::hue(playing).or(rewrite::hue_override()).or(tube::hue()).or(hunt::hue()).unwrap_or(l);
             if let Some(m) = g.hue.frame(settings::with(|s| s.hue_lights), l) { g.log.push(m); }
         }

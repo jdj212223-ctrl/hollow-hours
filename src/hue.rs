@@ -55,6 +55,28 @@ pub enum Look {
     Ping,
     /// 8.1: one of the family is walking an infected home: the room takes that one's colour (x, y in thousandths).
     Tint(u16, u16),
+    /// 8.1.3: a jumpscare: one hard red hit (no strobe).
+    Scare,
+    /// A tornado: a cold, stormy grey-blue.
+    Storm,
+    /// The ASTRA Cure being made: a clean aqua.
+    Cure,
+    /// A story night won: a soft sunrise.
+    Dawn,
+    /// Game over: a faint, dying red.
+    Dead,
+    /// The ending: a pale gold.
+    Ending,
+    /// The Aero Atrium: Frutiger sky blue.
+    Aero,
+    /// Out of air: a deep, dim violet.
+    Breathless,
+    /// 0328 is in the room: a cold dim grey.
+    Wraith,
+    /// The day before, going to sleep: almost dark, warm.
+    Sleep,
+    /// Someone was just saved (8.1's possession worked): warm gold for a moment.
+    Saved,
 }
 
 /// In words, for Settings ("Your lights now: ...").
@@ -77,6 +99,17 @@ pub fn describe(l: Look) -> &'static str {
         Look::GhostIt => "red (you're IT)",
         Look::Ping => "amber (HUNTED's ping)",
         Look::Tint(..) => "the colour of the family member walking one home",
+        Look::Scare => "one hard red hit (a jumpscare)",
+        Look::Storm => "stormy grey-blue (a tornado)",
+        Look::Cure => "clean aqua (the ASTRA Cure is being made)",
+        Look::Dawn => "a soft sunrise (you made it through the night)",
+        Look::Dead => "a faint, dying red (game over)",
+        Look::Ending => "pale gold (the ending)",
+        Look::Aero => "Frutiger sky blue (the Aero Atrium)",
+        Look::Breathless => "deep dim violet (you're out of air)",
+        Look::Wraith => "cold dim grey (0328 is here)",
+        Look::Sleep => "almost dark, warm (falling asleep)",
+        Look::Saved => "warm gold (someone was just saved)",
     }
 }
 
@@ -165,6 +198,17 @@ fn colour(l: Look) -> (f32, f32, u8) {
         Look::GhostIt => (0.68, 0.31, 200),
         Look::Ping => (0.55, 0.42, 254),
         Look::Tint(x, y) => (x as f32 / 1000.0, y as f32 / 1000.0, 170),
+        Look::Scare => (0.69, 0.30, 254),
+        Look::Storm => (0.22, 0.24, 60),
+        Look::Cure => (0.17, 0.33, 220),
+        Look::Dawn => (0.50, 0.38, 170),
+        Look::Dead => (0.68, 0.30, 12),
+        Look::Ending => (0.47, 0.43, 200),
+        Look::Aero => (0.18, 0.24, 230),
+        Look::Breathless => (0.24, 0.12, 25),
+        Look::Wraith => (0.29, 0.30, 15),
+        Look::Sleep => (0.52, 0.41, 4),
+        Look::Saved => (0.50, 0.44, 254),
         Look::Green => (GREEN.0, GREEN.1, 254),
         Look::KindaGreen(k) => {
             // From a pale, washed-out green (1) to almost full green (4).
@@ -490,7 +534,7 @@ fn run(rx: std::sync::mpsc::Receiver<Msg>, shared: Arc<Mutex<Shared>>) {
         // Send only when the look changes (each step greener is a change).
         if !matches!(msg, Ok(Msg::Look(_))) { continue; }
         let (x, y, bri) = colour(look);
-        paint(&a, &base, &before, x, y, bri, match look { Look::BloodRed => 2, Look::Blackout => 20, _ => 15 });
+        paint(&a, &base, &before, x, y, bri, match look { Look::BloodRed | Look::Scare => 0, Look::Blackout | Look::Sleep | Look::Dawn => 20, _ => 15 });
     }
 }
 
@@ -547,7 +591,8 @@ impl Hue {
         self.was_on = on;
         let l = if on { l } else { Look::Normal };
         // Going back to normal (menus, quitting) is never held back; anything else waits out the last change.
-        let held = l != Look::Normal && self.changed.is_some_and(|t| t.elapsed() < HOLD);
+        // (A jumpscare is one single hit, never repeated: it doesn't wait, or it would come too late.)
+        let held = l != Look::Normal && l != Look::Scare && self.changed.is_some_and(|t| t.elapsed() < HOLD);
         if self.last != Some(l) && !held {
             self.last = Some(l);
             self.changed = Some(Instant::now());

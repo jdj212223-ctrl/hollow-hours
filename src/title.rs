@@ -19,6 +19,7 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
         ('I', "Watch the story".into(), "ASTRA 9.1, the park bench, one year later.".into()),
         ('J', "Play online".into(), "Join a server by its address (officialsmp).".into()),
         ('B', "Server list".into(), "Your saved servers.".into()),
+        ('N', "Host on this computer".into(), "A localhost server: friends on your Wi-Fi join with this computer's address. No website needed.".into()),
         ('H', "Ghost: private room".into(), "HOLLOW HOURS GHOST with friends. Make a room, share its code.".into()),
     ];
     m.push(match &g.account {
@@ -59,8 +60,8 @@ fn menu(g: &Game) -> Vec<(char, String, String)> {
     m
 }
 
-const KEYS: [(KeyCode, char); 20] = [
-    (KeyCode::H, 'H'), (KeyCode::Key6, '6'), (KeyCode::Key7, '7'),
+const KEYS: [(KeyCode, char); 21] = [
+    (KeyCode::H, 'H'), (KeyCode::N, 'N'), (KeyCode::Key6, '6'), (KeyCode::Key7, '7'),
     (KeyCode::W, 'W'), (KeyCode::S, 'S'),
     (KeyCode::Key1, '1'), (KeyCode::Key2, '2'), (KeyCode::Key3, '3'), (KeyCode::Key4, '4'), (KeyCode::Key5, '5'), (KeyCode::U, 'U'), (KeyCode::I, 'I'),
     (KeyCode::J, 'J'), (KeyCode::B, 'B'), (KeyCode::O, 'O'), (KeyCode::L, 'L'), (KeyCode::K, 'K'), (KeyCode::M, 'M'),
@@ -287,7 +288,7 @@ fn title_mouse() -> Vec2 {
 
 /// 5.0: the menu in groups, each with a small heading.
 fn group(k: char) -> usize {
-    match k { 'U' | 'S' | '4' | '5' | '6' | '7' | 'W' => 0, '1' | '2' | '3' | 'I' => 1, 'J' | 'B' | 'H' | 'L' | 'K' => 2, _ => 3 }
+    match k { 'U' | 'S' | '4' | '5' | '6' | '7' | 'W' => 0, '1' | '2' | '3' | 'I' => 1, 'J' | 'B' | 'N' | 'H' | 'L' | 'K' => 2, _ => 3 }
 }
 const GROUPS: [&str; 4] = ["PLAY", "CALMER / THE STORY", "ONLINE", "SYSTEM"];
 

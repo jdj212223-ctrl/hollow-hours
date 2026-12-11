@@ -24,6 +24,8 @@ struct Day {
     sel: usize,
     reply_t: f32,
     said: Vec<(String, String)>,
+    /// 8.1.5: waking up a year later (in place of the watched story intro), not the morning of the day before.
+    later: bool,
     // the overlay that has the screen (breakfast, the computer, the shop, the nightstand)
     open: bool,
     phase: usize,
@@ -120,6 +122,7 @@ pub fn begin(g: &mut Game, join: Option<String>) {
     match std::env::var("HOLLOW_DAY_AT").as_deref() {
         Ok("park") => { go(Step::Park); g.map = PARK; g.pos = vec2(19.5, 13.5) * T; g.yaw = 1.0; }
         Ok("bed") => { go(Step::Tired); g.pos = vec2(11.6, 4.6) * T; }
+        Ok("later") => finish(g),
         _ => {}
     }
 }
@@ -132,7 +135,8 @@ pub fn lift(c: &Character) -> f32 {
 /// The time on the HUD while the day is on.
 pub fn clock() -> String {
     let (s, t) = with(|d| (d.step, d.t));
-    let (h, m0) = match s { Step::Wake => (8, 12), Step::Breakfast => (8, 31), Step::Game => (9, 40), Step::Free => (17, 55),
+    let later = with(|d| d.later);
+    let (h, m0) = match s { Step::Wake if later => (22, 41), Step::Wake => (8, 12), Step::Breakfast => (8, 31), Step::Game => (9, 40), Step::Free => (17, 55),
         Step::Park => (19, 20), Step::Tired => (21, 48), Step::Bed | Step::Sleep => (22, 51), Step::Off => (23, 0) };
     let m = m0 + (t / 6.0) as i32;
     format!("{:02}:{:02}", (h + m / 60) % 24, m % 60)
@@ -173,7 +177,7 @@ pub fn update(g: &mut Game, dt: f32) -> bool {
         c.crazy = 0.0;
         if c.name == "Clawd" && c.map == 0 { c.pos = CLAWD_BED * T; c.target = c.pos; }
     }
-    if key(KeyCode::Enter) || key(KeyCode::KpEnter) { finish(g); return true; }
+    if key(KeyCode::Enter) || key(KeyCode::KpEnter) { if with(|d| d.later) { get_up(g); } else { finish(g); } return true; }
     let s = step();
     match s {
         Step::Wake => wake(g, dt),
@@ -210,14 +214,60 @@ pub fn update(g: &mut Game, dt: f32) -> bool {
     }
 }
 
-/// The day is over (slept, or skipped): the story intro, then the night.
+/// The day is over (slept, or skipped). Online: the story intro, then the room. Offline (8.1.5): you wake up in
+/// the same bed, ONE YEAR LATER, and play it: the family found you; then you get up and the night begins.
 fn finish(g: &mut Game) {
     let join = with(|d| { let j = d.join.take(); *d = Day::default(); j });
-    begin_intro(g, join);
+    if join.is_some() { begin_intro(g, join); return; }
+    start_infection(g);
+    g.screen = Screen::Play;
+    g.map = 0;
+    g.pos = vec2(11.6, 4.6) * T;
+    g.yaw = std::f32::consts::PI;
+    g.pitch = -0.15;
+    let spots = [("Verse", 11.5, 2.5), ("Atlas", 12.4, 5.6), ("Ember", 8.5, 2.5), ("Kigo", 12.4, 3.4), ("Clove", 7.5, 5.5)];
+    for (n, x, y) in spots {
+        if let Some(c) = g.chars.iter_mut().find(|c| c.name == n && !c.infected) { c.map = 0; c.pos = vec2(x, y) * T; c.target = c.pos; }
+    }
+    if let Some(c) = g.chars.iter_mut().find(|c| c.name == "Clawd") { c.map = 0; c.pos = CLAWD_BED * T; c.target = c.pos; }
+    with(|d| { *d = Day { step: Step::Wake, later: true, ..Default::default() }; });
 }
 
+/// Up, a year later: the night starts (the played prologue, in the living room).
+fn get_up(g: &mut Game) {
+    with(|d| *d = Day::default());
+    prologue::arm();
+    prologue::begin(g);
+}
+
+/// A year later: (your three lines, who might answer and what they'd say).
+const LATER: [Beat; 3] = [
+    (["...where... where am I?", "Who are you?! What is this?", "(say nothing)"], [
+        &[("Verse", "Oh! Oh, they're awake. Atlas. Atlas, they're awake.")],
+        &[("Atlas", "Easy. Breathe. Nobody kidnapped you. You're safe, and you're in a bed, which is more than most people got this year.")],
+        &[("Ember", "Shh. It's alright. Take your time. We're not going anywhere.")],
+    ]),
+    (["How long was I asleep?", "That pill... Sleep MAX...", "Where is everyone?"], [
+        &[("Atlas", "A year. A little more."), ("Kigo", "Three hundred and seventy-one days. I counted.")],
+        &[("Kigo", "Helix's pill. Everyone took it that same night. Most of them didn't wake up the same."), ("Verse", "We found the bottle by your bed. One tablet gone. You were lucky.")],
+        &[("Verse", "...out there. Changed. Don't look out of the window yet."), ("Ember", "Gone, mostly. The ones who are left aren't who they were.")],
+    ]),
+    (["A YEAR?!", "Why did you save me?", "Okay. What now?"], [
+        &[("Ember", "We know. Breathe. We'll explain over tea.")],
+        &[("Clove", "Because you were still you. That's rare now."), ("Atlas", "Somebody had to. And you were already in the house.")],
+        &[("Atlas", "Now you get up. And tonight you stay close to us.")],
+    ]),
+];
+
 fn wake(g: &mut Game, dt: f32) -> bool {
+    // A year later: the card first ("ONE YEAR LATER"), nothing to do while it's up.
+    if with(|d| d.later && d.t < 3.2) { return true; }
     let (eyes, beat, reply_t) = with(|d| (d.eyes, d.beat, d.reply_t));
+    // A year later, everything said: E gets you up (whatever your eyes are doing).
+    if with(|d| d.later && d.beat >= LATER.len() && d.said.iter().any(|(w, _)| w == "Clawd")) && reply_t <= 0.0 && (e() || key(KeyCode::Space)) {
+        get_up(g);
+        return true;
+    }
     // Eyes: E opens them. Sometimes all the way; mostly they sink back halfway.
     if e() && reply_t <= 0.0 && eyes < 0.95 {
         let full = rand::gen_range(0.0, 1.0) < 0.35;
@@ -226,7 +276,16 @@ fn wake(g: &mut Game, dt: f32) -> bool {
     }
     with(|d| { if !d.eyes_full && d.eyes > 0.35 { d.eyes -= dt * 0.05; } });
     if eyes < 0.3 { return true; }
-    if beat >= BEATS.len() {
+    let later = with(|d| d.later);
+    let beats: &[Beat] = if later { &LATER } else { &BEATS };
+    if later && beat >= beats.len() {
+        // A year later, the last line said: Clawd, then you get up.
+        if reply_t > 0.0 { with(|d| d.reply_t -= dt); return true; }
+        if !with(|d| d.said.iter().any(|(w, _)| w == "Clawd")) { bubble(g, "Clawd", "you snored. for a year."); with(|d| d.reply_t = 1.2); return true; }
+        if e() || key(KeyCode::Space) { get_up(g); }
+        return true;
+    }
+    if beat >= beats.len() {
         if reply_t <= 0.0 { bubble(g, "Clawd", "zzz. bed is still mine."); go(Step::Breakfast); g.log.push("Get up. Breakfast: the kitchen, top left.".into()); }
         else { with(|d| d.reply_t -= dt); }
         return true;
@@ -238,7 +297,7 @@ fn wake(g: &mut Game, dt: f32) -> bool {
     for (i, k) in [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3].into_iter().enumerate() { if key(k) { chosen = Some(i); } }
     if e() || key(KeyCode::Space) { chosen = Some(with(|d| d.sel)); }
     if let Some(i) = chosen {
-        let (lines, answers) = BEATS[beat];
+        let (lines, answers) = beats[beat];
         g.log.push(format!("You: {}", lines[i]));
         with(|d| d.said.push(("You".into(), lines[i].into())));
         // The game decides who answers, and how.
@@ -394,7 +453,8 @@ pub fn draw(_g: &Game, x0: f32, w: f32, h: f32) {
     };
     if !goal.is_empty() && !open {
         draw_rectangle(cx - 230.0, 40.0, 460.0, 30.0, Color::new(0.02, 0.04, 0.08, 0.55));
-        center(&format!("THE DAY BEFORE  ·  {goal}"), 61.0, 17.0, ink);
+        let head = if with(|d| d.later) { "ONE YEAR LATER" } else { "THE DAY BEFORE" };
+        center(&format!("{head}  ·  {goal}"), 61.0, 17.0, ink);
     }
     // Tired: the edges of the world go soft and dark, and slowly breathe.
     if matches!(step, Step::Tired) {
@@ -410,7 +470,7 @@ pub fn draw(_g: &Game, x0: f32, w: f32, h: f32) {
         _ => {}
     }
     if with(|d| d.note_t) > 0.0 { center(&d, h - 120.0, 20.0, Color::new(1.0, 0.95, 0.8, with(|d| d.note_t.min(1.0)))); }
-    let k = "Enter: skip the day";
+    let k = if with(|d| d.later) { "Enter: skip" } else { "Enter: skip the day" };
     draw_text(k, x0 + w - measure_text(k, None, 14, 1.0).width - 16.0, h - 14.0, 14.0, dim);
 }
 
@@ -429,8 +489,17 @@ fn eyelids(x0: f32, w: f32, h: f32, open: f32) {
 
 fn draw_wake(x0: f32, w: f32, h: f32) {
     let (eyes, beat, sel, reply_t, said) = with(|d| (d.eyes, d.beat, d.sel, d.reply_t, d.said.clone()));
-    eyelids(x0, w, h, eyes);
+    let (later, t) = with(|d| (d.later, d.t));
     let cx = x0 + w / 2.0;
+    if later && t < 3.2 {
+        // ONE YEAR LATER.
+        draw_rectangle(x0, 0.0, w, h, BLACK);
+        let a = (t / 0.8).min(1.0).min((3.2 - t) / 0.6).max(0.0);
+        let s = "ONE YEAR LATER";
+        draw_text(s, cx - measure_text(s, None, 40, 1.0).width / 2.0, h / 2.0, 40.0, Color::new(0.92, 0.9, 0.86, a));
+        return;
+    }
+    eyelids(x0, w, h, eyes);
     if eyes < 0.3 {
         let s = if eyes <= 0.0 { "E: open your eyes" } else { "E: open them more" };
         draw_text(s, cx - measure_text(s, None, 22, 1.0).width / 2.0, h / 2.0 + 8.0, 22.0, Color::new(0.9, 0.88, 0.85, 0.8));
@@ -446,8 +515,13 @@ fn draw_wake(x0: f32, w: f32, h: f32) {
         draw_text(&format!("{who}: {line}"), bx + 18.0, y, 18.0, c);
         y += 24.0;
     }
-    if beat < BEATS.len() && reply_t <= 0.0 {
-        for (i, l) in BEATS[beat].0.iter().enumerate() {
+    let beats: &[Beat] = if later { &LATER } else { &BEATS };
+    if later && beat >= beats.len() && reply_t <= 0.0 {
+        let s = "E: get up";
+        draw_text(s, cx - measure_text(s, None, 24, 1.0).width / 2.0, h - 100.0, 24.0, Color::new(1.0, 0.92, 0.5, 1.0));
+    }
+    if beat < beats.len() && reply_t <= 0.0 {
+        for (i, l) in beats[beat].0.iter().enumerate() {
             let yy = h - 118.0 + i as f32 * 26.0;
             if i == sel { draw_rectangle(bx + 10.0, yy - 18.0, bw - 20.0, 24.0, Color::new(0.3, 0.55, 0.9, 0.35)); }
             draw_text(&format!("{}  {l}", i + 1), bx + 20.0, yy, 19.0, WHITE);

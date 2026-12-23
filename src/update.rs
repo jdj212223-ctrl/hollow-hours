@@ -117,7 +117,7 @@ impl Updater {
         if !enabled || cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
         let me = self.clone();
         me.set(State::Checking);
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             let (ma, mi) = major_minor(env!("CARGO_PKG_VERSION"));
             let r = (|| -> Result<State, String> {
                 let src = source();

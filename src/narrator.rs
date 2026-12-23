@@ -138,7 +138,7 @@ fn worker() -> &'static Mutex<Sender<Cmd>> {
     static W: OnceLock<Mutex<Sender<Cmd>>> = OnceLock::new();
     W.get_or_init(|| {
         let (tx, rx) = channel::<Cmd>();
-        std::thread::spawn(move || {
+        crate::platform::service(move || {
             let mut queue: VecDeque<String> = VecDeque::new();
             let mut talking: Option<(Child, Instant)> = None;
             loop {

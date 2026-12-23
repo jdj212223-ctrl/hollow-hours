@@ -416,8 +416,8 @@ fn search(a: &ureq::Agent, set: &dyn Fn(Phase, &str)) -> Option<(String, String,
     set(Phase::Searching, "Looking for your Hue Bridge (2 of 4: asking your network, SSDP and mDNS)...");
     let (tx, rx) = channel();
     let t2 = tx.clone();
-    std::thread::spawn(move || { let _ = tx.send(ssdp()); });
-    std::thread::spawn(move || { let _ = t2.send(mdns()); });
+    crate::platform::spawn(move || { let _ = tx.send(ssdp()); });
+    crate::platform::spawn(move || { let _ = t2.send(mdns()); });
     let mut local = vec![];
     for _ in 0..2 { if let Ok(v) = rx.recv_timeout(Duration::from_secs(5)) { local.extend(v); } }
     if let Some(b) = check(local) { return Some(b); }
@@ -550,7 +550,7 @@ impl Hue {
         if self.tx.is_none() {
             let (tx, rx) = channel::<Msg>();
             let shared = self.shared.clone();
-            std::thread::spawn(move || run(rx, shared));
+            crate::platform::service(move || run(rx, shared));
             self.tx = Some(tx);
         }
         if let Some(tx) = &self.tx { let _ = tx.send(m); }
@@ -648,7 +648,7 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         let pressed = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let p2 = pressed.clone();
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             for s in l.incoming() {
                 let Ok(mut s) = s else { continue };
                 let mut buf = [0u8; 4096];
@@ -684,7 +684,7 @@ mod tests {
         let real_port = real.local_addr().unwrap().port();
         let got_put = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let g2 = got_put.clone();
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             for s in real.incoming() {
                 let Ok(mut s) = s else { continue };
                 let mut buf = [0u8; 4096];
@@ -700,7 +700,7 @@ mod tests {
         });
         let front = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let front_port = front.local_addr().unwrap().port();
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             for s in front.incoming() {
                 let Ok(mut s) = s else { continue };
                 let mut buf = [0u8; 4096];

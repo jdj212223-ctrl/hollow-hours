@@ -102,7 +102,7 @@ fn on_path(name: &str) -> bool {
 pub fn start() {
     static STARTED: OnceLock<()> = OnceLock::new();
     if STARTED.set(()).is_err() || cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
-    std::thread::spawn(|| {
+    crate::platform::spawn(|| {
         let f = gather();
         if let Ok(mut s) = store().lock() { *s = Some(f); }
     });

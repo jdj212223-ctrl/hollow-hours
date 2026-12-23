@@ -120,7 +120,7 @@ pub fn spawn(name: &str, src: &str) -> Result<Script, String> {
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
     let stdout = child.stdout.take().ok_or("no stdout")?;
     let (tx, rx) = channel();
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) { if tx.send(v).is_err() { break; } }
         }

@@ -29,12 +29,12 @@ pub fn start(token: String) -> Option<Receiver<Request>> {
     std::fs::write(&file, json!({"port": port(), "token": token}).to_string()).ok()?;
     crate::platform::private(&file);
     let (tx, rx) = channel::<Request>();
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         for conn in listener.incoming() {
             let Ok(mut conn) = conn else { continue };
             let tx = tx.clone();
             let token = token.clone();
-            std::thread::spawn(move || {
+            crate::platform::spawn(move || {
                 let _ = conn.set_read_timeout(Some(Duration::from_secs(5)));
                 let mut buf = vec![0u8; 65536];
                 let mut n = 0;

@@ -37,7 +37,7 @@ pub fn start(base_wss: &str, token: &str) -> PcLink {
     let (st, sp) = (status.clone(), stop.clone());
     let url = base_wss.trim_end_matches('/').to_string() + "/api/pc/connect";
     let auth = format!("Bearer {token}");
-    std::thread::spawn(move || {
+    crate::platform::service(move || {
         let set = |s: &str| { if let Ok(mut x) = st.lock() { *x = s.to_string(); } };
         let mut wait = 2;
         while !sp.load(Ordering::Relaxed) {

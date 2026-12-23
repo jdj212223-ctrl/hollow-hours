@@ -26,7 +26,7 @@ fn queue() -> &'static (Mutex<Sender<Job>>, Mutex<Receiver<Made>>) {
         let (jobs_tx, jobs_rx) = channel::<Job>();
         let (done_tx, done_rx) = channel::<Made>();
         // One worker: lines are spoken in order, and only one speech program runs at a time.
-        std::thread::spawn(move || {
+        crate::platform::service(move || {
             for job in jobs_rx {
                 if job.gen != gen() { continue; }
                 if let Some((samples, rate)) = synth(&job.who, &job.text) {

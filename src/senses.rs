@@ -63,7 +63,7 @@ pub fn weather() -> Option<(&'static str, f32, bool)> {
     let w = W.get_or_init(|| Mutex::new(None));
     if !ASKED.swap(true, Ordering::SeqCst) {
         if let Some(city) = place() {
-            std::thread::spawn(move || {
+            crate::platform::spawn(move || {
                 let get = |u: &str| -> Option<serde_json::Value> { crate::tls::get(u).timeout(std::time::Duration::from_secs(8)).call().ok()?.into_json().ok() };
                 let enc: String = city.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_string() } else { format!("%{:02X}", c as u32 & 0xff) }).collect();
                 let geo = get(&format!("https://geocoding-api.open-meteo.com/v1/search?name={enc}&count=1"))?;
@@ -91,7 +91,7 @@ pub fn sky(code: i64) -> &'static str {
 pub fn camera_start() {
     if RUN.swap(true, Ordering::SeqCst) { return; }
     if let Ok(mut f) = FRAME.lock() { *f = None; }
-    std::thread::spawn(|| {
+    crate::platform::spawn(|| {
         let ok = capture();
         if !ok { NO_CAMERA.store(true, Ordering::SeqCst); }
         RUN.store(false, Ordering::SeqCst);

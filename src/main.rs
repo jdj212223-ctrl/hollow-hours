@@ -791,7 +791,7 @@ fn start_browser_login() -> std::sync::mpsc::Receiver<Result<Account, String>> {
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     platform::open_url(&format!("{}/link?port={port}&state={state}&challenge={challenge}", site()));
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         use std::io::{Read, Write};
         let _ = listener.set_nonblocking(true);
         let start = std::time::Instant::now();
@@ -847,7 +847,7 @@ fn take_pending_login() -> Option<std::sync::mpsc::Receiver<Result<Account, Stri
     let code = code.trim().to_string();
     if code.len() != 48 || !code.chars().all(|c| c.is_ascii_hexdigit()) { return None; }
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         let r = crate::tls::post(&format!("{}/api/link/redeem", site())).timeout(std::time::Duration::from_secs(10)).send_json(json!({"code": code}))
             .map_err(|_| "that login link expired: open it again from the website".to_string())
             .and_then(|r| r.into_json::<serde_json::Value>().map_err(|e| e.to_string()))

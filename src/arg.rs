@@ -101,7 +101,7 @@ pub fn start(site: String) {
         _ => {}
     }
     if marker().exists() { return; }
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         let seen = crate::tls::get(&format!("{site}/8.0/seen")).timeout(std::time::Duration::from_secs(6)).call().ok()
             .and_then(|r| r.into_json::<serde_json::Value>().ok()).and_then(|v| v["seen"].as_bool()).unwrap_or(false);
         if seen { HEARD.store(true, Ordering::Relaxed); }

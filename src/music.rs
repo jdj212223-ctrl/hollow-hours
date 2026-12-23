@@ -20,7 +20,7 @@ impl Music {
         if self.started || cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
         self.started = true;
         let now = self.now.clone();
-        std::thread::spawn(move || loop {
+        crate::platform::spawn(move || loop {
             let t = playing();
             if let Ok(mut n) = now.lock() { *n = t; }
             std::thread::sleep(std::time::Duration::from_secs(12));

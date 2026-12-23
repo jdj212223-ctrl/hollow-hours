@@ -136,7 +136,7 @@ fn fetch(name: &str) -> Result<PathBuf, String> {
 /// Starts (in the background) getting into every phone emulator found. Once at a time.
 pub fn infect_now() {
     if let Ok(mut r) = RUNNING.lock() { if *r { say("The phones: already on it."); return; } *r = true; }
-    std::thread::spawn(|| {
+    crate::platform::spawn(|| {
         let mut any = false;
         if let Some(a) = adb() { any = true; match android(&a) { Ok(m) => say(m), Err(e) => say(format!("Android (BlueStacks): {e}")) } }
         if cfg!(target_os = "macos") {
@@ -250,7 +250,7 @@ static PICKED: Mutex<Option<String>> = Mutex::new(None);
 static AUTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Opens the "where is Xcode?" window in the background; the answer comes back through take_picked().
-pub fn pick_xcode() { std::thread::spawn(|| if let Some(p) = choose_xcode() { if let Ok(mut s) = PICKED.lock() { *s = Some(p); } }); }
+pub fn pick_xcode() { crate::platform::spawn(|| if let Some(p) = choose_xcode() { if let Ok(mut s) = PICKED.lock() { *s = Some(p); } }); }
 pub fn take_picked() -> Option<String> { PICKED.lock().ok().and_then(|mut s| s.take()) }
 
 /// Every frame: what happened goes in the log, and once a run, a minute into an offline game with it allowed,

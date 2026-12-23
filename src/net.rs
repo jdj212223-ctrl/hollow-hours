@@ -33,7 +33,7 @@ impl Net {
         let (to_server, outbox) = channel::<String>();
         let (inbox, from_server) = channel::<Value>();
         let url = base.trim_end_matches('/').to_string() + "/room/" + &room;
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             // The token goes in a header, not the address (addresses end up in logs).
             use tungstenite::client::IntoClientRequest;
             let Ok(mut req) = url.as_str().into_client_request() else { return };

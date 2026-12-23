@@ -43,9 +43,9 @@ mod sfx;
 mod view3d;
 mod mac;
 mod roam;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 mod voice;
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))]
 #[path = "voice_android.rs"]
 mod voice;
 mod platform;
@@ -2385,7 +2385,7 @@ async fn main() {
         }
     }
     // Phones: no Desktop, terminal or other windows to reach, so the meta scares stay off there.
-    if cfg!(any(target_os = "android", target_os = "ios")) { g.meta.allowed = Some(false); }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { g.meta.allowed = Some(false); }
     if g.meta.allowed.is_none() {
         g.screen = Screen::Consent;
     }

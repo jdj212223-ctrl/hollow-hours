@@ -413,7 +413,7 @@ fn talk(name: &str, backend: &str, cloud: &str, model: &str, system: &str, histo
             Some((v["content"][0]["text"].as_str()?.to_string(), format!("Claude API ({model})")))
         }
         // Phones and tablets: real Claude from your own computer, if it lends it (K on its title screen).
-        "anthropic" if cfg!(any(target_os = "android", target_os = "ios")) => via_your_computer(name, cloud, system, history),
+        "anthropic" if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) => via_your_computer(name, cloud, system, history),
         "anthropic" => via_claude_cli(name, cloud, system, history),
         "openai" if key("OPENAI_API_KEY").is_some() => {
             let model = std::env::var("HOLLOW_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into());

@@ -144,7 +144,7 @@ impl Script {
 /// The scripts of the local mods being played (restarted for each game).
 pub fn load(g: &mut Game, mods: &[serde_json::Value]) {
     g.py = Scripts::default();
-    if cfg!(any(target_os = "android", target_os = "ios")) { return; }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
     for m in mods.iter().filter(|m| m["local"].as_bool() == Some(true)) {
         let (Some(name), Some(src)) = (m["name"].as_str(), m["script"].as_str()) else { continue };
         match spawn(name, src) {

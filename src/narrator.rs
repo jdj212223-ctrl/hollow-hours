@@ -129,7 +129,7 @@ pub fn sentences(lines: &[&str]) -> String {
 }
 
 fn send(cmd: Cmd) {
-    if cfg!(any(target_os = "android", target_os = "ios")) { return; }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
     if let Ok(tx) = worker().lock() { let _ = tx.send(cmd); }
 }
 

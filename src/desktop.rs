@@ -20,7 +20,7 @@ pub fn name() -> String {
 
 /// Shows a system notification (at most one every few minutes). True if one was sent.
 pub fn notify(title: &str, body: &str) -> bool {
-    if cfg!(any(target_os = "android", target_os = "ios")) { return false; }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return false; }
     {
         let Ok(mut last) = LAST.lock() else { return false };
         if last.is_some_and(|t| t.elapsed().as_secs() < GAP_SECS) { return false; }

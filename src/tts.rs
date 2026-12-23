@@ -43,7 +43,7 @@ fn queue() -> &'static (Mutex<Sender<Job>>, Mutex<Receiver<Made>>) {
 
 /// Says a line (in the background). `corrupt` 0 = clean, 1 = fully infected.
 pub fn speak(who: &str, text: &str, corrupt: f32, gain: f32) {
-    if cfg!(any(target_os = "android", target_os = "ios")) || gain <= 0.01 { return; }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) || gain <= 0.01 { return; }
     let text: String = text.chars().filter(|c| !c.is_control()).take(300).collect();
     if text.trim().is_empty() { return; }
     if let Ok(tx) = queue().0.lock() {

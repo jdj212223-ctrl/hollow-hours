@@ -75,7 +75,7 @@ thread_local! {
 /// Touch controls are on: on Android, or when HOLLOW_TOUCH is set (to try them with a mouse).
 pub fn touch_mode() -> bool {
     // Not in a VR headset (Meta Quest is Android, but there's no touch screen in there).
-    (cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) || std::env::var("HOLLOW_TOUCH").is_ok()) && !crate::xr::active()
+    (cfg!(any(target_os = "android", target_os = "ios")) || std::env::var("HOLLOW_TOUCH").is_ok()) && !crate::xr::active()
 }
 
 // ---------------- Controllers ----------------
@@ -283,7 +283,7 @@ fn read_touch(p: &mut State, mode: Mode) {
     p.look = Vec2::ZERO;
     let dpi = macroquad::miniquad::window::dpi_scale();
     let mut list: Vec<(u64, TouchPhase, Vec2)> = touches().into_iter().map(|t| (t.id, t.phase, to_canvas(t.position / dpi))).collect();
-    if !cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) {
+    if !cfg!(any(target_os = "android", target_os = "ios")) {
         // Trying it on a computer: the mouse is one finger.
         let m = to_canvas(Vec2::from(mouse_position()));
         if is_mouse_button_pressed(MouseButton::Left) { list.push((0, TouchPhase::Started, m)); }

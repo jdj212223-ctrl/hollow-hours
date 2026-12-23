@@ -322,9 +322,38 @@ jobs:
           name: hh-link
           path: hh-link/build/libs/HH-Link-NeoForge-1.21.1.jar
 
+  tandem:
+    # Tandem OS: the whole game as a Tandem program, and a Tandem OS 1.1.16 disk image with it on the dock.
+    # (It never holds up the other downloads: if it fails, the release goes out without the Tandem files.)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - name: Tools Tandem's build needs
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang nasm xorriso seabios
+      - name: Build Tandem OS with Hollow Hours
+        run: |
+          git clone -q https://github.com/tandemos/tandem-os tandem-src
+          cd tandem-src
+          git checkout -q 5166497
+          git -c user.name=build -c user.email=build@localhost am -q ../tandem/patches/*.patch
+          RUSTFLAGS="-C target-cpu=mvp -C target-feature=+sign-ext,+bulk-memory,+nontrapping-fptoint" tools/hollow_build.sh ..
+          FONTROM=/usr/share/seabios/vgabios-stdvga.bin ./build.sh
+          cp build/tandem.iso ../Hollow-Hours-Tandem-OS.iso
+          cp apps/hollow/app.wasm ../Hollow-Hours-Tandem.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tandem
+          path: |
+            Hollow-Hours-Tandem-OS.iso
+            Hollow-Hours-Tandem.wasm
+
   release:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || contains(fromJSON('["beta","pre-beta","alpha","pre-alpha"]'), github.ref_name))
-    needs: [build, flatpak, rpm, android, ios, hh-link]
+    needs: [build, flatpak, rpm, android, ios, hh-link, tandem]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -355,7 +384,7 @@ jobs:
             echo "**What's new**"
             if [ -n "$last" ]; then git log --pretty='- %s' "$last"..HEAD; else git log -20 --pretty='- %s'; fi
             echo
-            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Fedora / Red Hat (.rpm, x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload; AltStore source: add https://github.com/${{ github.repository }}/releases/latest/download/altstore.json), HH-Link for Minecraft (NeoForge 1.21.1), and the Hollow Hours SDK for making mods (Hollow-Hours-SDK.zip; hh-sdk comes with the game)."
+            echo "**Downloads:** macOS (Apple Silicon + Intel, .dmg installer or .zip), Windows, Windows ARM64 (Snapdragon), Linux / SteamOS, Linux ARM64 (Raspberry Pi, Asahi), Flatpak (x86_64 + ARM), Fedora / Red Hat (.rpm, x86_64 + ARM), Android (.apk), Meta Quest (VR .apk, sideload), iPhone/iPad (.ipa, sideload; AltStore source: add https://github.com/${{ github.repository }}/releases/latest/download/altstore.json), HH-Link for Minecraft (NeoForge 1.21.1), the Hollow Hours SDK for making mods (Hollow-Hours-SDK.zip; hh-sdk comes with the game), and Tandem OS (early preview: Hollow-Hours-Tandem-OS.iso is Tandem OS 1.1.16 with the game on the dock; boot it in QEMU with UEFI or from a USB stick)."
             echo "First launch: macOS right-click → Open; Windows \"More info\" → \"Run anyway\"."
             echo
             echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"

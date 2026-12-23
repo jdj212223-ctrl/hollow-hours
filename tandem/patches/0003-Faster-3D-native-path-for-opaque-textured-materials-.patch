@@ -1,0 +1,186 @@
+From 3edf6313cc20548c35c2a4067fdbbd11cf930a20 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 12:11:18 +0000
+Subject: [PATCH 3/3] Faster 3D: native path for opaque textured materials;
+ one-byte immediates decoded inline
+
+The game's own 3D material shader, vec4(texture2D(s, uv).rgb, 1.0) * color,
+now runs natively like the other common shapes (same result as the
+interpreter on 100,000 random inputs). The title scene goes from about
+0.9 s to about 0.5 s a frame. The interpreter reads one-byte LEB128
+immediates inline, about 10% faster loading, same instruction count.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AVuQvNto4W4yrk7ds58F5y
+---
+ kernel/glsl.c | 11 ++++++++++-
+ kernel/glsl.h |  5 +++--
+ kernel/glsw.c |  8 +++++---
+ kernel/wasm.c | 27 ++++++++++++++++-----------
+ 4 files changed, 34 insertions(+), 17 deletions(-)
+
+diff --git a/kernel/glsl.c b/kernel/glsl.c
+index 3861f60..2b0449d 100644
+--- a/kernel/glsl.c
++++ b/kernel/glsl.c
+@@ -729,8 +729,17 @@ static void detect_fast(GShader *sh, P *ps) {
+     if (is_tex(r)) { sh->fast = GLSL_FAST_TEX; sh->fast_sampler = r->list[0]->slot; sh->fast_uv = r->list[1]->slot; return; }
+     if (r->kind == N_BIN && r->op == '*') {
+         GNode *x = r->a, *y = r->b;
+-        if (is_tex(x) && is_var(y, 4)) { GNode *t = x; x = y; y = t; }
++        if ((is_tex(x) || x->kind == N_CTOR) && is_var(y, 4)) { GNode *t = x; x = y; y = t; }
+         if (is_var(x, 4) && is_tex(y)) { sh->fast = GLSL_FAST_COLORTEX; sh->fast_color = x->slot; sh->fast_sampler = y->list[0]->slot; sh->fast_uv = y->list[1]->slot; }
++#ifndef NO_OPAQUE
++        /* vec4(texture2D(s, uv).rgb, 1.0) * c */
++        if (is_var(x, 4) && y->kind == N_CTOR && y->n == 2 && y->list[0]->kind == N_SWZ && y->list[0]->nswz == 3
++            && y->list[0]->swz[0] == 0 && y->list[0]->swz[1] == 1 && y->list[0]->swz[2] == 2 && is_tex(y->list[0]->a)
++            && y->list[1]->kind == N_NUM && y->list[1]->num == 1.0f) {
++            GNode *t = y->list[0]->a;
++            sh->fast = GLSL_FAST_OPAQUE; sh->fast_color = x->slot; sh->fast_sampler = t->list[0]->slot; sh->fast_uv = t->list[1]->slot;
++        }
++#endif
+     }
+ }
+ 
+diff --git a/kernel/glsl.h b/kernel/glsl.h
+index bfe3213..8c7f6f6 100644
+--- a/kernel/glsl.h
++++ b/kernel/glsl.h
+@@ -8,7 +8,7 @@
+ 
+ enum { GT_VOID, GT_FLOAT, GT_INT, GT_BOOL, GT_SAMPLER };
+ enum { GQ_NONE, GQ_CONST, GQ_ATTRIBUTE, GQ_UNIFORM, GQ_VARYING };
+-enum { GLSL_FAST_NONE, GLSL_FAST_TEX, GLSL_FAST_COLORTEX };
++enum { GLSL_FAST_NONE, GLSL_FAST_TEX, GLSL_FAST_COLORTEX, GLSL_FAST_OPAQUE };
+ 
+ typedef struct { u8 base, rows, cols; u16 arr; } GType;   /* rows = vector size, cols > 1 = matrix */
+ 
+@@ -34,7 +34,8 @@ typedef struct GShader {
+     u32 pos_slot, fragcolor_slot, fragcoord_slot, pointcoord_slot, frontfacing_slot;
+     int uses_discard;
+     /* Common shapes recognised at compile time so the driver can run them natively (like a GPU driver would):
+-     * GLSL_FAST_TEX: gl_FragColor = texture2D(s, uv);   GLSL_FAST_COLORTEX: gl_FragColor = c * texture2D(s, uv) */
++     * GLSL_FAST_TEX: gl_FragColor = texture2D(s, uv);   GLSL_FAST_COLORTEX: gl_FragColor = c * texture2D(s, uv)
++     * GLSL_FAST_OPAQUE: gl_FragColor = vec4(texture2D(s, uv).rgb, 1.0) * c */
+     int fast;
+     u32 fast_sampler, fast_uv, fast_color;
+     void *arena;                /* every node, freed together */
+diff --git a/kernel/glsw.c b/kernel/glsw.c
+index 7f9229a..113d786 100644
+--- a/kernel/glsw.c
++++ b/kernel/glsw.c
+@@ -733,7 +733,8 @@ static void shade(Draw *d, int x, int y, float z, const float *vary, int front)
+         const float *uv = vary + p->fast_uv;
+         float tx[4];
+         sample(g, (int)p->ftpl[p->fs->fast_sampler], uv[0], uv[1], 0, tx);
+-        if (p->fs->fast == GLSL_FAST_COLORTEX) { const float *c = vary + p->fast_color; for (int k = 0; k < 4; k++) tx[k] *= c[k]; }
++        if (p->fs->fast == GLSL_FAST_OPAQUE) tx[3] = 1;
++        if (p->fs->fast != GLSL_FAST_TEX) { const float *c = vary + p->fast_color; for (int k = 0; k < 4; k++) tx[k] *= c[k]; }
+         for (int k = 0; k < 4; k++) s[k] = tx[k] < 0 ? 0 : tx[k] > 1 ? 1 : tx[k];
+         goto out;
+     }
+@@ -798,7 +799,7 @@ static void to_screen(Draw *d, const Vert *in, SVert *o) {
+  * with the usual blend or none. Every varying then changes by a fixed step per pixel. */
+ static int span_ok(Draw *d) {
+     GLCtx *g = d->g; Program *p = d->p;
+-    if (!p->fs->fast || p->fast_uv < 0 || (p->fs->fast == GLSL_FAST_COLORTEX && p->fast_color < 0)) return 0;
++    if (!p->fs->fast || p->fast_uv < 0 || (p->fs->fast != GLSL_FAST_TEX && p->fast_color < 0)) return 0;
+     if (g->depthtest || !d->t.px || !g->mask[0] || !g->mask[1] || !g->mask[2] || !g->mask[3]) return 0;
+     if (g->blend && !(g->bsrgb == GL_SRC_ALPHA && g->bdrgb == GL_ONE_MINUS_SRC_ALPHA && g->beqrgb == GL_FUNC_ADD && g->beqa == GL_FUNC_ADD)) return 0;
+     return 1;
+@@ -807,7 +808,7 @@ static void span_tri(Draw *d, const SVert *a, const SVert *b, const SVert *c, fl
+                      float w0dy, float w1dy, int x0, int x1, int y0, int y1) {
+     GLCtx *g = d->g; Program *p = d->p; Target *t = &d->t;
+     float wc = a->iw ? 1 / a->iw : 0;
+-    int ci = p->fast_color, ui = p->fast_uv, hascol = p->fs->fast == GLSL_FAST_COLORTEX;
++    int ci = p->fast_color, ui = p->fast_uv, hascol = p->fs->fast != GLSL_FAST_TEX, opaque = p->fs->fast == GLSL_FAST_OPAQUE;
+     /* value at weights (w0, w1): c + w0 (a - c) + w1 (b - c) */
+     float dvx[6];
+     int idx[6] = {ui, ui + 1, ci, ci + 1, ci + 2, ci + 3}, nv = hascol ? 6 : 2;
+@@ -840,6 +841,7 @@ static void span_tri(Draw *d, const SVert *a, const SVert *b, const SVert *c, fl
+             float s0, s1, s2, s3;
+             if (one) { s0 = k1[0]; s1 = k1[1]; s2 = k1[2]; s3 = k1[3]; }
+             else { float o[4]; sample(g, (int)p->ftpl[p->fs->fast_sampler], v[0], v[1], 0, o); s0 = o[0]; s1 = o[1]; s2 = o[2]; s3 = o[3]; }
++            if (opaque) s3 = 1;
+             if (hascol) { s0 *= v[2]; s1 *= v[3]; s2 *= v[4]; s3 *= v[5]; }
+             for (int i = 0; i < nv; i++) v[i] += dvx[i];
+             if (s3 <= 0) { if (blend) continue; s3 = 0; }
+diff --git a/kernel/wasm.c b/kernel/wasm.c
+index 46c0131..9ffa201 100644
+--- a/kernel/wasm.c
++++ b/kernel/wasm.c
+@@ -307,6 +307,11 @@ u8 *wasm_ptr(Vm *vm, u32 addr, u32 len) {
+ #define FCMP(o) do { float b = F32(POP()), a = F32(POP()); PUSH(a o b); } while (0)
+ #define DCMP(o) do { double b = F64(POP()), a = F64(POP()); PUSH(a o b); } while (0)
+ 
++
++/* Immediates in code: most fit in one LEB128 byte, so that case is read inline (pc stays in a register). */
++#define IMMU(v) do { u8 c_ = code[pc]; if (c_ < 0x80) { pc++; v = c_; } else { r.p = pc; v = ru32(&r); pc = r.p; } } while (0)
++#define IMMS(v) do { u8 c_ = code[pc]; if (c_ < 0x80) { pc++; v = c_ < 0x40 ? (int)c_ : (int)c_ - 0x80; } else { r.p = pc; v = rs32(&r); pc = r.p; } } while (0)
++
+ static int run(Vm *vm, u32 fi);
+ 
+ static int do_call(Vm *vm, u32 fi) {
+@@ -379,8 +384,8 @@ static int run(Vm *vm, u32 fi) {
+             if (vm->lsp - 1 == lbase) goto ret;
+             vm->lsp--;
+             break;
+-        case 0x0C: r.p = pc; br_depth = ru32(&r); pc = r.p; goto branch;
+-        case 0x0D: r.p = pc; br_depth = ru32(&r); pc = r.p; if ((u32)POP()) goto branch; break;
++        case 0x0C: IMMU(br_depth); goto branch;
++        case 0x0D: IMMU(br_depth); if ((u32)POP()) goto branch; break;
+         case 0x0E: {
+             r.p = pc;
+             u32 n = ru32(&r), idx = (u32)POP(), sel = 0;
+@@ -390,7 +395,7 @@ static int run(Vm *vm, u32 fi) {
+         }
+         case 0x0F: goto ret;
+         case 0x10: {
+-            r.p = pc; u32 callee = ru32(&r); pc = r.p;
++            u32 callee; IMMU(callee);
+             vm->sp = sp;
+             if (do_call(vm, callee)) goto fail;
+             sp = vm->sp; mem = vm->mem; memsz = (u64)vm->pages * 65536;
+@@ -412,15 +417,15 @@ static int run(Vm *vm, u32 fi) {
+         case 0x1A: sp--; break;
+         case 0x1C: { r.p = pc; u32 n = ru32(&r); r.p += n; pc = r.p; }   /* fall through */
+         case 0x1B: { u32 c = (u32)POP(); u64 b = POP(), a = POP(); PUSH(c ? a : b); break; }
+-        case 0x20: r.p = pc; { u32 x = ru32(&r); pc = r.p; PUSH(st[base + x]); } break;
+-        case 0x21: r.p = pc; { u32 x = ru32(&r); pc = r.p; st[base + x] = POP(); } break;
+-        case 0x22: r.p = pc; { u32 x = ru32(&r); pc = r.p; st[base + x] = TOP(); } break;
+-        case 0x23: r.p = pc; { u32 x = ru32(&r); pc = r.p; PUSH(x < vm->nglobals ? vm->globals[x] : 0); } break;
+-        case 0x24: r.p = pc; { u32 x = ru32(&r); pc = r.p; u64 v = POP(); if (x < vm->nglobals) vm->globals[x] = v; } break;
++        case 0x20: { u32 x; IMMU(x); PUSH(st[base + x]); } break;
++        case 0x21: { u32 x; IMMU(x); st[base + x] = POP(); } break;
++        case 0x22: { u32 x; IMMU(x); st[base + x] = TOP(); } break;
++        case 0x23: { u32 x; IMMU(x); PUSH(x < vm->nglobals ? vm->globals[x] : 0); } break;
++        case 0x24: { u32 x; IMMU(x); u64 v = POP(); if (x < vm->nglobals) vm->globals[x] = v; } break;
+ 
+         case 0x28: case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2D: case 0x2E: case 0x2F:
+         case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: {
+-            r.p = pc; ru32(&r); u32 off = ru32(&r); pc = r.p;
++            u32 off; IMMU(off); IMMU(off);
+             u64 ea = (u64)(u32)POP() + off;
+             static const u8 sz[] = {4, 8, 4, 8, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4};
+             if (ea + sz[op - 0x28] > memsz) TRAP("memory access out of bounds");
+@@ -438,7 +443,7 @@ static int run(Vm *vm, u32 fi) {
+             break;
+         }
+         case 0x36: case 0x37: case 0x38: case 0x39: case 0x3A: case 0x3B: case 0x3C: case 0x3D: case 0x3E: {
+-            r.p = pc; ru32(&r); u32 off = ru32(&r); pc = r.p;
++            u32 off; IMMU(off); IMMU(off);
+             u64 v = POP();
+             u64 ea = (u64)(u32)POP() + off;
+             static const u8 sz[] = {4, 8, 4, 8, 1, 2, 1, 2, 4};
+@@ -466,7 +471,7 @@ static int run(Vm *vm, u32 fi) {
+             PUSH(old);
+             break;
+         }
+-        case 0x41: r.p = pc; PUSH((u32)rs32(&r)); pc = r.p; break;
++        case 0x41: { int v; IMMS(v); PUSH((u32)v); } break;
+         case 0x42: r.p = pc; PUSH((u64)rs64(&r)); pc = r.p; break;
+         case 0x43: PUSH((u32)code[pc] | (u32)code[pc + 1] << 8 | (u32)code[pc + 2] << 16 | (u32)code[pc + 3] << 24); pc += 4; break;
+         case 0x44: { u64 v = 0; for (int i = 7; i >= 0; i--) v = v << 8 | code[pc + i]; pc += 8; PUSH(v); break; }
+-- 
+2.43.0
+

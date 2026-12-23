@@ -129,7 +129,7 @@ pub fn sentences(lines: &[&str]) -> String {
 }
 
 fn send(cmd: Cmd) {
-    if cfg!(any(target_os = "android", target_os = "ios")) { return; }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
     if let Ok(tx) = worker().lock() { let _ = tx.send(cmd); }
 }
 
@@ -138,7 +138,7 @@ fn worker() -> &'static Mutex<Sender<Cmd>> {
     static W: OnceLock<Mutex<Sender<Cmd>>> = OnceLock::new();
     W.get_or_init(|| {
         let (tx, rx) = channel::<Cmd>();
-        std::thread::spawn(move || {
+        crate::platform::service(move || {
             let mut queue: VecDeque<String> = VecDeque::new();
             let mut talking: Option<(Child, Instant)> = None;
             loop {

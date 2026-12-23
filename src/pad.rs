@@ -14,7 +14,7 @@
 //!               buttons for use, hide, sprint, sneak, 2D/3D, panic and menu
 //!   Elsewhere:  big buttons for every choice; the on-screen keyboard opens where you type
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 use gilrs::{Axis, Button, Gilrs};
 use macroquad::prelude::*;
 use std::cell::RefCell;
@@ -43,15 +43,15 @@ enum Role {
 
 #[derive(Default)]
 struct State {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     gilrs: Option<Gilrs>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     tried: bool,
     name: Option<String>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     prev: HashSet<Button>,
     /// 6.2: rumbles playing on the controller (an effect stops when it's dropped), with when each ends.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     rumbles: Vec<(gilrs::ff::Effect, f64)>,
     // ---- VR controllers (xr.rs): the buttons held and the two sticks, and last frame's buttons ----
     vr: Option<(HashSet<Vb>, Vec2, Vec2)>,
@@ -80,7 +80,7 @@ pub fn touch_mode() -> bool {
 
 // ---------------- Controllers ----------------
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 fn dead(v: f32) -> f32 {
     if v.abs() < 0.2 { 0.0 } else { (v - 0.2 * v.signum()) / 0.8 }
 }
@@ -132,7 +132,7 @@ fn keys_for(mode: Mode, b: Vb) -> &'static [KeyCode] {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 fn vb(b: Button) -> Option<Vb> {
     Some(match b {
         Button::South => Vb::South, Button::East => Vb::East, Button::West => Vb::West, Button::North => Vb::North,
@@ -160,7 +160,7 @@ fn read_vr(p: &mut State, mode: Mode) {
     if p.name.is_none() { p.name = Some("VR controllers".into()); }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 fn read_controller(p: &mut State, mode: Mode) {
     if !p.tried {
         p.tried = true;
@@ -352,7 +352,7 @@ pub fn update(mode: Mode, online: bool) {
         p.left = Vec2::ZERO;
         p.right = Vec2::ZERO;
         p.online = online;
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
         read_controller(&mut p, mode);
         read_vr(&mut p, mode);
         if touch_mode() {
@@ -398,7 +398,7 @@ pub fn down(k: KeyCode) -> bool { PAD.with(|p| p.borrow().held_keys.contains(&k)
 /// The sticks: (left = walk, right = look). Up is +y. The touch joystick is the left stick.
 /// 6.2: rumble the controller. `strong` is the big low motor, `weak` the small fast one (0..1), for `secs`.
 /// Nothing happens without a controller that can rumble (or on phones).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 pub fn rumble(strong: f32, weak: f32, secs: f32) {
     use gilrs::ff::{BaseEffect, BaseEffectType, EffectBuilder, Replay, Ticks};
     PAD.with(|p| {
@@ -419,7 +419,7 @@ pub fn rumble(strong: f32, weak: f32, secs: f32) {
         }
     });
 }
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))]
 pub fn rumble(_strong: f32, _weak: f32, _secs: f32) {}
 
 /// 6.2: is a controller being used right now (a stick pushed)?

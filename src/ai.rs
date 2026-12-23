@@ -61,7 +61,7 @@ impl Brains {
         let name = name.to_string();
         let backend = backend.to_string();
         let cloud = cloud.to_string();
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             // A cloud brain that fails (no key, offline, unknown model) falls back to the local one.
             let (text, via) = match talk(&name, &backend, &cloud, &model, &system, &history).or_else(|| talk(&name, "ollama", "", &model, &system, &history)) {
                 Some(r) => r,
@@ -155,7 +155,7 @@ fn claude_from_login_shell() -> Option<String> {
     let cell = FOUND.get_or_init(|| {
         let cell = Arc::new(Mutex::new(None));
         let out = cell.clone();
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             let found = ask_login_shell();
             if let Ok(mut g) = out.lock() { *g = Some(found); }
         });
@@ -413,7 +413,7 @@ fn talk(name: &str, backend: &str, cloud: &str, model: &str, system: &str, histo
             Some((v["content"][0]["text"].as_str()?.to_string(), format!("Claude API ({model})")))
         }
         // Phones and tablets: real Claude from your own computer, if it lends it (K on its title screen).
-        "anthropic" if cfg!(any(target_os = "android", target_os = "ios")) => via_your_computer(name, cloud, system, history),
+        "anthropic" if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) => via_your_computer(name, cloud, system, history),
         "anthropic" => via_claude_cli(name, cloud, system, history),
         "openai" if key("OPENAI_API_KEY").is_some() => {
             let model = std::env::var("HOLLOW_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into());

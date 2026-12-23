@@ -120,7 +120,7 @@ pub fn spawn(name: &str, src: &str) -> Result<Script, String> {
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
     let stdout = child.stdout.take().ok_or("no stdout")?;
     let (tx, rx) = channel();
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) { if tx.send(v).is_err() { break; } }
         }
@@ -144,7 +144,7 @@ impl Script {
 /// The scripts of the local mods being played (restarted for each game).
 pub fn load(g: &mut Game, mods: &[serde_json::Value]) {
     g.py = Scripts::default();
-    if cfg!(any(target_os = "android", target_os = "ios")) { return; }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
     for m in mods.iter().filter(|m| m["local"].as_bool() == Some(true)) {
         let (Some(name), Some(src)) = (m["name"].as_str(), m["script"].as_str()) else { continue };
         match spawn(name, src) {

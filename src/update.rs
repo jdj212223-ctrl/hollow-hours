@@ -114,10 +114,10 @@ impl Updater {
     /// Checks (and downloads) in the background. Does nothing for hand-made builds or with auto-update off.
     pub fn start(&self, enabled: bool) {
         let Some(b) = build() else { return };
-        if !enabled || cfg!(any(target_os = "android", target_os = "ios")) { return; }
+        if !enabled || cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { return; }
         let me = self.clone();
         me.set(State::Checking);
-        std::thread::spawn(move || {
+        crate::platform::spawn(move || {
             let (ma, mi) = major_minor(env!("CARGO_PKG_VERSION"));
             let r = (|| -> Result<State, String> {
                 let src = source();

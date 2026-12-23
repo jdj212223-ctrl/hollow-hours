@@ -11,6 +11,7 @@ pub fn config() -> Arc<rustls::ClientConfig> {
     C.get_or_init(|| {
         let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
         // Honours SSL_CERT_FILE / SSL_CERT_DIR too. Unreadable or odd certificates are skipped.
+        #[cfg(not(target_arch = "wasm32"))]
         for c in rustls_native_certs::load_native_certs().certs { let _ = roots.add(c); }
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         Arc::new(rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions()

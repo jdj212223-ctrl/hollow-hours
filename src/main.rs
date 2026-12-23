@@ -43,9 +43,9 @@ mod sfx;
 mod view3d;
 mod mac;
 mod roam;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
 mod voice;
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))]
 #[path = "voice_android.rs"]
 mod voice;
 mod platform;
@@ -791,7 +791,7 @@ fn start_browser_login() -> std::sync::mpsc::Receiver<Result<Account, String>> {
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     platform::open_url(&format!("{}/link?port={port}&state={state}&challenge={challenge}", site()));
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         use std::io::{Read, Write};
         let _ = listener.set_nonblocking(true);
         let start = std::time::Instant::now();
@@ -847,7 +847,7 @@ fn take_pending_login() -> Option<std::sync::mpsc::Receiver<Result<Account, Stri
     let code = code.trim().to_string();
     if code.len() != 48 || !code.chars().all(|c| c.is_ascii_hexdigit()) { return None; }
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         let r = crate::tls::post(&format!("{}/api/link/redeem", site())).timeout(std::time::Duration::from_secs(10)).send_json(json!({"code": code}))
             .map_err(|_| "that login link expired: open it again from the website".to_string())
             .and_then(|r| r.into_json::<serde_json::Value>().map_err(|e| e.to_string()))
@@ -2385,7 +2385,7 @@ async fn main() {
         }
     }
     // Phones: no Desktop, terminal or other windows to reach, so the meta scares stay off there.
-    if cfg!(any(target_os = "android", target_os = "ios")) { g.meta.allowed = Some(false); }
+    if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { g.meta.allowed = Some(false); }
     if g.meta.allowed.is_none() {
         g.screen = Screen::Consent;
     }

@@ -54,13 +54,13 @@ pub fn start() -> Result<(), String> {
     let listener = TcpListener::bind(("0.0.0.0", PORT)).map_err(|e| format!("port {PORT} is busy ({e})"))?;
     RUNNING.store(true, Ordering::SeqCst);
     let hub = Arc::new(Mutex::new(Hub::default()));
-    std::thread::spawn(move || {
+    crate::platform::spawn(move || {
         for stream in listener.incoming().flatten() {
             if !running() { break; }
             let ok = stream.peer_addr().map(|a| local_peer(a.ip())).unwrap_or(false);
             if !ok { let _ = stream.shutdown(std::net::Shutdown::Both); continue; }
             let hub = hub.clone();
-            std::thread::spawn(move || serve(stream, hub));
+            crate::platform::spawn(move || serve(stream, hub));
         }
     });
     Ok(())

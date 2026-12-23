@@ -58,7 +58,7 @@ pub fn refresh(g: &mut Game) {
     let (tx, rx) = channel();
     let addrs: Vec<String> = g.servers.entries.iter().map(|e| e.address.clone()).collect();
     for a in &addrs { g.servers.status.remove(a); }
-    std::thread::spawn(move || for a in addrs { let v = resolve(&a); if tx.send((a, v)).is_err() { break; } });
+    crate::platform::spawn(move || for a in addrs { let v = resolve(&a); if tx.send((a, v)).is_err() { break; } });
     g.servers.rx = Some(rx);
 }
 

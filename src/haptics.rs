@@ -34,7 +34,7 @@ impl Vest {
         let found = PLAYER.parse::<SocketAddr>().ok().and_then(|a| TcpStream::connect_timeout(&a, Duration::from_millis(250)).ok()).is_some();
         let tx = found.then(|| {
             let (tx, rx) = channel::<(Effect, f32)>();
-            std::thread::spawn(move || {
+            crate::platform::spawn(move || {
                 let Ok((mut ws, _)) = tungstenite::connect(format!("ws://{PLAYER}/v2/feedbacks?app_id=hollow-hours&app_name=Hollow%20Hours")) else { return };
                 for (effect, level) in rx {
                     let msg = frame(effect, level);

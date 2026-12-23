@@ -6,6 +6,24 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Runs `f` in the background. On Tandem OS (WebAssembly, WASI) a program has no threads, so the job runs
+/// right away instead: the ones that wait on the network or the system return quickly there.
+pub fn spawn<T: Send + 'static, F: FnOnce() -> T + Send + 'static>(f: F) {
+    #[cfg(not(target_arch = "wasm32"))]
+    { std::thread::spawn(f); }
+    #[cfg(target_arch = "wasm32")]
+    { let _ = f(); }
+}
+
+/// Starts a long-running background service (a loop that waits for work). Tandem OS programs have no threads
+/// yet, so there the service doesn't start: what it would do (speech, Hue lights, the PC link) is off there.
+pub fn service<T: Send + 'static, F: FnOnce() -> T + Send + 'static>(f: F) {
+    #[cfg(not(target_arch = "wasm32"))]
+    { std::thread::spawn(f); }
+    #[cfg(target_arch = "wasm32")]
+    { let _ = f; }
+}
+
 pub fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default())
 }
